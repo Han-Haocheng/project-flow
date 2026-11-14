@@ -63,7 +63,7 @@ function check(name, fn) {
 // ------------------------------------------------------------- probe source
 const ANCHOR = "    return {\n      inject: ['slots', 'locale', 'sidebarRightTabs', 'sidebarRight'],";
 const PROBE_NAME =
-  "    return {\n      __probe: { zh, en, normalize, PanelView, readDisplayPrefs, writeDisplayPrefs, cardCollapsed, FoldCard, DisplayBar, DisplayRow: DisplayBar, Panel, PanelRoot, PanelBody, PanelTitle, HeaderAction, ExperimentTree, TasksCard, FrameworkCard, SettingsCard, TaskRow, TaskDetail, GatesCard, SignalsCard, TopBar, Footer, ErrorState, DetailBlock, PanelIcon, PanelGlyph, relativeFromSeconds, ageText, runPanel: Panel, CSS, DecisionsCard, normalizeDecisions, decisionAnswerCommand },\n      inject: ['slots', 'locale', 'sidebarRightTabs', 'sidebarRight'],";
+  "    return {\n      __probe: { zh, en, normalize, PanelView, readDisplayPrefs, writeDisplayPrefs, cardCollapsed, FoldCard, DisplayBar, DisplayRow: DisplayBar, Panel, PanelRoot, PanelBody, PanelTitle, HeaderAction, ExperimentTree, TasksCard, FrameworkCard, SettingsCard, InstructionCard, TaskRow, TaskDetail, GatesCard, SignalsCard, TopBar, Footer, ErrorState, DetailBlock, PanelIcon, PanelGlyph, relativeFromSeconds, ageText, runPanel: Panel, CSS, DecisionsCard, normalizeDecisions, decisionAnswerCommand },\n      inject: ['slots', 'locale', 'sidebarRightTabs', 'sidebarRight'],";
 
 const source = readFileSync(SRC, 'utf8');
 assert.equal(source.split(ANCHOR).length - 1, 1, 'probe anchor not found exactly once');
@@ -724,7 +724,7 @@ check('i18n: zh/en dictionaries stay in lockstep (keys, placeholders, ASCII-only
   assert.deepEqual(chinese, [], `en still contains Chinese: ${chinese.join(', ')}`);
   // Every literal t('…') must resolve; the dynamic prefixes are whitelisted but
   // must exist in the dictionary (so a renamed bucket cannot go silent).
-  const dynamic = ['tasks.status.', 'gates.phase.', 'hb.status.', 'tasks.stage.', 'tasks.dispatch.status.', 'settings.autoDispatch.source.'];
+  const dynamic = ['tasks.status.', 'gates.phase.', 'hb.status.', 'tasks.stage.', 'tasks.dispatch.status.', 'settings.autoDispatch.source.', 'instruction.delivery.'];
   const used = [...source.matchAll(/\bt\(\s*'([^']+)'/g)].map((m) => m[1]);
   const missing = [...new Set(used)].filter((key) => !(key in zh) && !dynamic.some((prefix) => key.startsWith(prefix)));
   assert.deepEqual(missing, [], `t() keys with no zh definition: ${missing.join(', ')}`);
@@ -1680,10 +1680,10 @@ check('PanelView: each switch removes exactly its own card (and the grid re-flow
   const view = probe.normalize(payload);
   withStorage({}, (store) => {
     const full = renderWithState(probe.PanelView, panelViewProps(view), { reset: true });
-    assert.equal(collect(full, 'project-flow-cardFold').length, 5, 'every card needs a fold caret');
+    assert.equal(collect(full, 'project-flow-cardFold').length, 6, 'every card needs a fold caret');
     assert.equal(collect(full, 'project-flow-trend').length, 1, 'the trend row starts visible');
     const titles = cardTitleTexts(full);
-    for (const wanted of ['任务进度', '实验树', '实时信号', '待决策']) {
+    for (const wanted of ['任务进度', '实验树', '实时信号', '待决策', '面板指令']) {
       assert.ok(titles.some((text) => text.includes(wanted)), 'missing card: ' + wanted + ' in ' + titles.join(' | '));
     }
     const gridFull = collect(full, 'project-flow-grid')[0];
@@ -1693,7 +1693,7 @@ check('PanelView: each switch removes exactly its own card (and the grid re-flow
     store.setItem(PREF_KEY(view), JSON.stringify({ v: 1, showHeartbeats: false }));
     const noBeats = renderWithState(probe.PanelView, panelViewProps(view), { reset: true });
     assert.ok(!cardTitleTexts(noBeats).some((text) => text.includes('实时信号')), 'the heartbeat card must disappear');
-    assert.equal(collect(noBeats, 'project-flow-cardFold').length, 4);
+    assert.equal(collect(noBeats, 'project-flow-cardFold').length, 5);
     assert.equal(collect(noBeats, 'project-flow-trend').length, 1, 'the other cards stay');
 
     // trend off
@@ -1723,22 +1723,22 @@ check('PanelView: 全部收起 wins over a per-card caret, and the preferences s
   const view = probe.normalize(panelViewPayload());
   withStorage({}, (store) => {
     const mounted = renderWithState(probe.PanelView, panelViewProps(view), { reset: true });
-    assert.deepEqual(bodyHidden(mounted), new Array(5).fill(false), 'every card starts open');
+    assert.deepEqual(bodyHidden(mounted), new Array(6).fill(false), 'every card starts open');
 
     collect(mounted, 'project-flow-displayAll')[0].props.onClick({});
     const collapsed = renderWithState(probe.PanelView, panelViewProps(view));
-    assert.deepEqual(bodyHidden(collapsed), new Array(5).fill(true), 'collapse-all folds every card');
+    assert.deepEqual(bodyHidden(collapsed), new Array(6).fill(true), 'collapse-all folds every card');
 
     // A per-card caret cannot punch a hole in the 总控 mode (D-13).
     collect(collapsed, 'project-flow-cardFold')[0].props.onClick({});
     const afterCaret = renderWithState(probe.PanelView, panelViewProps(view));
-    assert.deepEqual(bodyHidden(afterCaret), new Array(5).fill(true), 'a caret click must not open one card while all are collapsed');
+    assert.deepEqual(bodyHidden(afterCaret), new Array(6).fill(true), 'a caret click must not open one card while all are collapsed');
     assert.equal(collect(afterCaret, 'project-flow-cardFold')[0].props['aria-expanded'], false);
 
     // Only 「全部展开」 resets the mode.
     collect(afterCaret, 'project-flow-displayAll')[0].props.onClick({});
     const expanded = renderWithState(probe.PanelView, panelViewProps(view));
-    assert.deepEqual(bodyHidden(expanded), new Array(5).fill(false), 'expand-all reopens every card');
+    assert.deepEqual(bodyHidden(expanded), new Array(6).fill(false), 'expand-all reopens every card');
 
     // Persistence: a switch survives an unmount + remount of the component.
     collect(expanded, 'project-flow-displayToggle')[1].props.onClick({}); // trend off
@@ -3932,7 +3932,7 @@ check('settings: normalize reads autoDispatch value/source/writable and proposal
       ],
     },
   }).settings;
-  assert.deepEqual(settings.autoDispatch, { value: true, source: 'project', writable: false });
+  assert.deepEqual(settings.autoDispatch, { value: true, source: 'project', writable: false, revision: '' });
   assert.equal(settings.proposals.length, 1);
   assert.equal(settings.proposals[0].reason, '等待太久');
 
@@ -4005,7 +4005,7 @@ check('SettingsCard: agent proposals are read-only with a jump link', () => {
 });
 
 checkAsync('SettingsCard: confirm writes through the config API and refreshes', async () => {
-  const settings = settingsPayload({ value: false, source: 'default', writable: true });
+  const settings = settingsPayload({ value: false, source: 'default', writable: true, revision: 'rev0' });
   const tasks = settingsTasks();
   const calls = [];
   let changed = 0;
@@ -4034,6 +4034,7 @@ checkAsync('SettingsCard: confirm writes through the config API and refreshes', 
       key: 'dispatch.auto',
       value: true,
       reason: '面板开关（用户确认）',
+      expectedRevision: 'rev0',
     });
     assert.equal(changed, 1, 'a successful write must trigger a state refresh');
     assert.ok(textOf(card).includes('已写入项目契约（revision rev123）'), textOf(card));
@@ -4044,7 +4045,7 @@ checkAsync('SettingsCard: confirm writes through the config API and refreshes', 
 });
 
 checkAsync('SettingsCard: a failed write shows the host reason and stays on the current value', async () => {
-  const settings = settingsPayload({ value: true, source: 'project', writable: true });
+  const settings = settingsPayload({ value: true, source: 'project', writable: true, revision: 'rev0' });
   const previousFetch = window.fetch;
   window.fetch = () =>
     Promise.resolve({
@@ -4224,6 +4225,169 @@ checkAsync('DecisionsCard: a failed answer shows the host error verbatim', async
     assert.ok(alert, 'a failed answer must be visible');
     assert.equal(alert.props.role, 'alert');
     assert.ok(textOf(alert).includes('decision already answered'), textOf(alert));
+  } finally {
+    if (previousFetch === undefined) delete window.fetch;
+    else window.fetch = previousFetch;
+  }
+});
+
+/* ------------------------------------- config revision + instruction (T-20261114190334-02) */
+
+const instructionCard = (inbox, tasks, extra = {}, reset = true) =>
+  renderWithState(
+    probe.InstructionCard,
+    Object.assign({ inbox, tasks, t, workspaceRoot: '/w/ledger', onChanged: () => {}, showTitle: false }, extra),
+    { reset }
+  );
+
+check('InstructionCard: text + send, quick presets and an inbox badge/list of five', () => {
+  const view = probe.normalize({
+    inbox: {
+      unreadCount: 7,
+      pending: [1, 2, 3, 4, 5, 6].map((n) => ({ id: 'I-' + n, at: '2026-11-14T10:00:0' + n + '+08:00', text: '指令 ' + n })),
+    },
+    tasks: { total: 1, counts: { active: 1 }, current: 'T-20261114-01', active: [{ id: 'T-20261114-01', title: '当前卡', stage: 'implementing' }] },
+  });
+  let card = instructionCard(view.inbox, view.tasks);
+  assert.equal(collect(card, 'project-flow-instructionInput').length, 1, 'instruction textarea missing');
+  assert.equal(collect(card, 'project-flow-instructionSend')[0].props.disabled, true, 'empty text must not send');
+  const quick = collect(card, 'project-flow-instructionQuick');
+  assert.equal(quick.length, 2);
+  assert.ok(textOf(quick[0]).includes('precommit'));
+  assert.ok(textOf(quick[1]).includes('T-20261114-01'), 'the close-card preset must name the current card');
+
+  const badge = collect(card, 'project-flow-instructionInboxToggle')[0];
+  assert.ok(textOf(badge).includes('待读 7'), textOf(badge));
+  assert.equal(badge.props['aria-expanded'], false);
+  assert.equal(collect(card, 'project-flow-instructionList')[0].props.hidden, true);
+  assert.equal(collect(card, 'project-flow-instructionItem').length, 5, 'the list is capped at five');
+  badge.props.onClick({});
+  card = instructionCard(view.inbox, view.tasks, {}, false);
+  assert.equal(collect(card, 'project-flow-instructionInboxToggle')[0].props['aria-expanded'], true);
+  assert.equal(collect(card, 'project-flow-instructionList')[0].props.hidden, undefined);
+});
+
+checkAsync('InstructionCard: Ctrl+Enter posts text, clears the box and reports delivery', async () => {
+  const calls = [];
+  const previousFetch = window.fetch;
+  window.fetch = (url, init) => {
+    const body = JSON.parse(String(init && init.body));
+    calls.push({ url: String(url), body });
+    return Promise.resolve({ ok: true, status: 200, text: async () => JSON.stringify({ ok: true, data: { id: 'I-1', delivery: 'session' } }) });
+  };
+  try {
+    const view = probe.normalize({});
+    let card = instructionCard(view.inbox, view.tasks);
+    const input = collect(card, 'project-flow-instructionInput')[0];
+    input.props.onChange({ target: { value: '跑一次 precommit' } });
+    card = instructionCard(view.inbox, view.tasks, {}, false);
+    let prevented = 0;
+    await collect(card, 'project-flow-instructionInput')[0].props.onKeyDown({ key: 'Enter', ctrlKey: true, preventDefault: () => (prevented += 1) });
+    assert.equal(prevented, 1, 'Ctrl+Enter must be claimed');
+    assert.equal(calls.length, 1);
+    assert.ok(calls[0].url.includes('api/project-flow/instruction'), calls[0].url);
+    assert.deepEqual(calls[0].body, { root: '/w/ledger', text: '跑一次 precommit' });
+    card = instructionCard(view.inbox, view.tasks, {}, false);
+    assert.equal(collect(card, 'project-flow-instructionInput')[0].props.value, '', 'success must clear the box');
+    assert.ok(textOf(card).includes('已投递（会话注入）'), textOf(card));
+  } finally {
+    if (previousFetch === undefined) delete window.fetch;
+    else window.fetch = previousFetch;
+  }
+});
+
+checkAsync('InstructionCard: a quick button sends its preset through the same route', async () => {
+  const calls = [];
+  const previousFetch = window.fetch;
+  window.fetch = (url, init) => {
+    const body = JSON.parse(String(init && init.body));
+    calls.push({ url: String(url), body });
+    return Promise.resolve({ ok: true, status: 200, text: async () => JSON.stringify({ ok: true, data: { id: 'I-2', delivery: 'inbox' } }) });
+  };
+  try {
+    const view = probe.normalize({ tasks: { total: 1, counts: { active: 1 }, active: [{ id: 'T-1', title: '卡' }] } });
+    let card = instructionCard(view.inbox, view.tasks);
+    await collect(card, 'project-flow-instructionQuick')[0].props.onClick();
+    assert.equal(calls.length, 1);
+    assert.ok(calls[0].body.text.includes('precommit'), calls[0].body.text);
+    card = instructionCard(view.inbox, view.tasks, {}, false);
+    assert.ok(textOf(card).includes('已投递（收件箱）'), textOf(card));
+  } finally {
+    if (previousFetch === undefined) delete window.fetch;
+    else window.fetch = previousFetch;
+  }
+});
+
+checkAsync('SettingsCard: a missing revision is fetched from GET state before the POST', async () => {
+  const settings = settingsPayload({ value: false, source: 'default', writable: true });
+  const calls = [];
+  const previousFetch = window.fetch;
+  window.fetch = (url, init) => {
+    const href = String(url);
+    calls.push(href);
+    if (href.includes('api/project-flow/state')) {
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        text: async () =>
+          JSON.stringify({ settings: { autoDispatch: { value: false, source: 'default', writable: true, revision: 'rev-fresh' } } }),
+      });
+    }
+    const body = JSON.parse(String(init && init.body));
+    calls[calls.length - 1] = { href, body };
+    return Promise.resolve({
+      ok: true,
+      status: 200,
+      text: async () => JSON.stringify({ ok: true, data: { key: 'dispatch.auto', value: body.value, revision: 'rev-done' } }),
+    });
+  };
+  try {
+    let card = settingsCard(settings, settingsTasks());
+    collect(card, 'project-flow-settingSwitch')[0].props.onClick({});
+    card = settingsCard(settings, settingsTasks(), t, {}, false);
+    await collect(card, 'project-flow-settingActions')[0].children[0].props.onClick();
+    assert.ok(String(calls[0]).includes('api/project-flow/state'), 'must GET state first: ' + String(calls[0]));
+    assert.deepEqual(calls[1].body.expectedRevision, 'rev-fresh');
+  } finally {
+    if (previousFetch === undefined) delete window.fetch;
+    else window.fetch = previousFetch;
+  }
+});
+
+checkAsync('SettingsCard: a stale CAS conflict re-reads state and retries exactly once', async () => {
+  const settings = settingsPayload({ value: false, source: 'default', writable: true, revision: 'rev-old' });
+  const events = [];
+  let conflictSeen = false;
+  const previousFetch = window.fetch;
+  window.fetch = (url, init) => {
+    const href = String(url);
+    if (href.includes('api/project-flow/state')) {
+      events.push('state');
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        text: async () =>
+          JSON.stringify({ settings: { autoDispatch: { value: false, source: 'default', writable: true, revision: 'rev-new' } } }),
+      });
+    }
+    const body = JSON.parse(String(init && init.body));
+    events.push('config:' + body.expectedRevision);
+    if (conflictSeen === false) {
+      conflictSeen = true;
+      return Promise.resolve({ ok: false, status: 409, text: async () => JSON.stringify({ ok: false, error: { code: 'conflict', message: 'stale revision' } }) });
+    }
+    return Promise.resolve({
+      ok: true,
+      status: 200,
+      text: async () => JSON.stringify({ ok: true, data: { key: 'dispatch.auto', value: body.value, revision: 'rev-done' } }),
+    });
+  };
+  try {
+    let card = settingsCard(settings, settingsTasks());
+    collect(card, 'project-flow-settingSwitch')[0].props.onClick({});
+    card = settingsCard(settings, settingsTasks(), t, {}, false);
+    await collect(card, 'project-flow-settingActions')[0].children[0].props.onClick();
+    assert.deepEqual(events, ['config:rev-old', 'state', 'config:rev-new'], events.join(','));
   } finally {
     if (previousFetch === undefined) delete window.fetch;
     else window.fetch = previousFetch;

@@ -90,6 +90,8 @@ window.__ModuleLoader__.load({
     const CONFIG_ENDPOINT = 'api/project-flow/config';
     /** User answer for one decision; body `{ root, id, choice }`. */
     const DECISION_ANSWER_ENDPOINT = 'api/project-flow/decision/answer';
+    /** Panel instruction delivery; body `{ root, text, cardId? }`. */
+    const INSTRUCTION_ENDPOINT = 'api/project-flow/instruction';
     const POLL_MS = 2500;
     const CLOCK_MS = 1000;
     const MAX_TREE_ROWS = 300;
@@ -269,6 +271,22 @@ window.__ModuleLoader__.load({
       'settings.autoDispatch.proposalsEmpty': '暂无 agent 建议。',
       'settings.autoDispatch.proposalBy': '建议人 {agent}',
       'settings.autoDispatch.jump': '跳转到卡',
+      'settings.autoDispatch.revisionMissing': '未取得配置 revision，请刷新面板后重试。',
+      'instruction.title': '面板指令',
+      'instruction.placeholder': '输入给 Lead 的指令…（Ctrl+Enter 发送）',
+      'instruction.inputAria': '指令内容',
+      'instruction.send': '发送',
+      'instruction.sending': '投递中…',
+      'instruction.sent': '已投递（{delivery}）',
+      'instruction.delivery.session': '会话注入',
+      'instruction.delivery.inbox': '收件箱',
+      'instruction.failed': '投递失败：{message}',
+      'instruction.quick': '快捷指令',
+      'instruction.quick.precommitText': '跑一次 precommit 门禁并回报结果',
+      'instruction.quick.closeCardText': '收口当前选中卡：{id}',
+      'instruction.quick.closeCardTextNone': '收口当前选中卡',
+      'instruction.inboxBadge': '待读 {n}',
+      'instruction.card': '关联卡 {id}',
       'live.busy': '正在刷新…',
       'live.updated': '已更新',
       'live.error': '读取失败',
@@ -538,6 +556,22 @@ window.__ModuleLoader__.load({
       'settings.autoDispatch.proposalsEmpty': 'No agent proposal yet.',
       'settings.autoDispatch.proposalBy': 'proposed by {agent}',
       'settings.autoDispatch.jump': 'Jump to card',
+      'settings.autoDispatch.revisionMissing': 'No config revision available; refresh the panel and retry.',
+      'instruction.title': 'Panel instruction',
+      'instruction.placeholder': 'Instruction for the Lead… (Ctrl+Enter to send)',
+      'instruction.inputAria': 'Instruction text',
+      'instruction.send': 'Send',
+      'instruction.sending': 'Sending…',
+      'instruction.sent': 'Delivered ({delivery})',
+      'instruction.delivery.session': 'session injection',
+      'instruction.delivery.inbox': 'inbox',
+      'instruction.failed': 'Delivery failed: {message}',
+      'instruction.quick': 'Quick instructions',
+      'instruction.quick.precommitText': 'Run the precommit gate once and report the result',
+      'instruction.quick.closeCardText': 'Close the selected card: {id}',
+      'instruction.quick.closeCardTextNone': 'Close the selected card',
+      'instruction.inboxBadge': 'Unread {n}',
+      'instruction.card': 'Card {id}',
       'live.busy': 'Refreshing…',
       'live.updated': 'Updated',
       'live.error': 'Read failed',
@@ -1430,6 +1464,9 @@ window.__ModuleLoader__.load({
           value: auto.value === true,
           source,
           writable: auto.writable === true,
+          /* CAS revision (T-20261114190334): absent from old payloads, then the
+             card recovers it from one GET /state before writing. */
+          revision: asText(auto.revision),
         },
         proposals: asArray(src.proposals)
           .map((entry) => asObject(entry))
@@ -1444,6 +1481,27 @@ window.__ModuleLoader__.load({
           }))
           .filter((entry) => entry.task !== ''),
       };
+    }
+
+    /**
+     * `payload.inbox` (T-20261114163047): bounded pending instructions plus the
+     * unread tally. A missing section returns null so the card can hide the badge
+     * without pretending "0 unread".
+     */
+    function normalizeInbox(raw) {
+      const src = asObject(raw);
+      if (Object.keys(src).length === 0) return null;
+      const pending = asArray(src.pending)
+        .map((entry) => asObject(entry))
+        .map((entry) => ({
+          id: asText(entry.id),
+          at: asText(entry.at),
+          text: asText(entry.text),
+          cardId: asText(entry.cardId),
+        }))
+        .filter((entry) => entry.text !== '');
+      const unread = asNumber(src.unreadCount, pending.length);
+      return { pending, unreadCount: unread > 0 ? Math.floor(unread) : 0 };
     }
 
     /**
@@ -1625,6 +1683,8 @@ window.__ModuleLoader__.load({
         framework: normalizeFramework(src.framework),
         /* Panel settings (auto-dispatch switch); null hides the settings card. */
         settings: normalizeSettings(src.settings),
+        /* Pending panel instructions; null hides the inbox badge/list. */
+        inbox: normalizeInbox(src.inbox),
         warnings,
       };
     }
@@ -4033,18 +4093,48 @@ window.__ModuleLoader__.load({
       return rows.slice(0, 5);
     }
 
+    /** GET the panel payload; used to recover a missing/stale config revision. */
+    async function fetchStatePayload(root) {
+      try {
+        const response = await window.fetch(STATE_ENDPOINT + '?root=' + encodeURIComponent(root), {
+          headers: { accept: 'application/json' },
+          cache: 'no-store',
+          credentials: 'same-origin',
+        });
+        let payload = null;
+        try {
+          const raw = await response.text();
+          payload = raw ? JSON.parse(raw) : null;
+        } catch (error) {
+          payload = null;
+        }
+        if (!response.ok || payload === null) return null;
+        return asObject(payload.data) && Object.keys(asObject(payload.data)).length > 0
+          ? asObject(payload.data)
+          : payload;
+      } catch (error) {
+        return null;
+      }
+    }
+
+    /** The config CAS revision from a payload's settings section. */
+    function settingsRevisionOf(payload) {
+      return asText(asObject(asObject(asObject(payload).settings).autoDispatch).revision);
+    }
+
     /**
      * Write the auto-dispatch switch through the host's config route (the HTTP
      * equivalent of `flow config set dispatch.auto <value>`). The panel never
-     * touches the config file; the route owns lock/CAS/audit.
+     * touches the config file; the route owns lock/CAS/audit. The route requires
+     * expectedRevision, so the caller passes the payload's CAS revision.
      */
-    async function postConfigSet(root, value, reason) {
+    async function postConfigSet(root, value, reason, expectedRevision) {
       const response = await window.fetch(CONFIG_ENDPOINT, {
         method: 'POST',
         headers: { 'content-type': 'application/json', accept: 'application/json' },
         cache: 'no-store',
         credentials: 'same-origin',
-        body: JSON.stringify({ root, key: 'dispatch.auto', value: value === true, reason }),
+        body: JSON.stringify({ root, key: 'dispatch.auto', value: value === true, reason, expectedRevision }),
       });
       let payload = null;
       try {
@@ -4068,6 +4158,35 @@ window.__ModuleLoader__.load({
         value: data.value === undefined ? value === true : data.value === true,
         revision: asText(data.revision),
       };
+    }
+
+    /**
+     * POST one panel instruction (T-20261114163047): delivery is the host's
+     * choice (session injection or inbox); this client only sends text/cardId.
+     */
+    async function postInstruction(root, text, cardId) {
+      const response = await window.fetch(INSTRUCTION_ENDPOINT, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', accept: 'application/json' },
+        cache: 'no-store',
+        credentials: 'same-origin',
+        body: JSON.stringify(Object.assign({ root, text }, cardId ? { cardId } : {})),
+      });
+      let payload = null;
+      try {
+        const raw = await response.text();
+        payload = raw ? JSON.parse(raw) : null;
+      } catch (error) {
+        payload = null;
+      }
+      if (!response.ok || !payload || payload.ok !== true) {
+        const hostError = payload && payload.error ? payload.error : null;
+        const failure = new Error((hostError && asText(hostError.message)) || 'HTTP ' + response.status);
+        failure.code = (hostError && asText(hostError.code)) || 'http-' + response.status;
+        throw failure;
+      }
+      const data = asObject(payload.data);
+      return { id: asText(data.id), delivery: asText(data.delivery) };
     }
 
     /** POST one decision answer; the host owns validation and the ledger write. */
@@ -4124,11 +4243,29 @@ window.__ModuleLoader__.load({
         setBusy(true);
         setError(null);
         try {
-          const result = await postConfigSet(
-            props.workspaceRoot,
-            pending === true,
-            t('settings.autoDispatch.reason')
-          );
+          let revision = asText(auto.revision);
+          if (revision === '') revision = settingsRevisionOf(await fetchStatePayload(props.workspaceRoot));
+          if (revision === '') throw new Error(t('settings.autoDispatch.revisionMissing'));
+          let result;
+          try {
+            result = await postConfigSet(
+              props.workspaceRoot,
+              pending === true,
+              t('settings.autoDispatch.reason'),
+              revision
+            );
+          } catch (failure) {
+            /* Stale CAS: re-read one payload, retry exactly once with its revision. */
+            if (asText(failure && failure.code) !== 'conflict') throw failure;
+            const fresh = settingsRevisionOf(await fetchStatePayload(props.workspaceRoot));
+            if (fresh === '' || fresh === revision) throw failure;
+            result = await postConfigSet(
+              props.workspaceRoot,
+              pending === true,
+              t('settings.autoDispatch.reason'),
+              fresh
+            );
+          }
           setSaved({ value: pending, revision: result.revision });
           setPending(null);
           if (typeof props.onChanged === 'function') props.onChanged();
@@ -4254,6 +4391,144 @@ window.__ModuleLoader__.load({
         React.createElement('h4', { className: 'project-flow-subTitle' }, t('settings.autoDispatch.proposals')),
         React.createElement('p', { className: 'project-flow-muted project-flow-settingNote' }, t('settings.autoDispatch.proposalsNote')),
         proposalRows
+      );
+    }
+
+    /**
+     * Panel instruction box (T-20261114190334-02): text + Send, Ctrl/Cmd+Enter,
+     * two quick presets through the same POST, and a read-only inbox badge/list
+     * (first five pending rows). Delivery is reported, never assumed.
+     */
+    function InstructionCard(props) {
+      const t = props.t;
+      const tasks = asObject(props.tasks);
+      const inbox = asObject(props.inbox);
+      const pending = asArray(inbox.pending).slice(0, 5);
+      const unread = asNumber(inbox.unreadCount, 0);
+      const [text, setText] = useState('');
+      const [busy, setBusy] = useState(false);
+      const [notice, setNotice] = useState(null);
+      const [error, setError] = useState(null);
+      const [openInbox, setOpenInbox] = useState(false);
+      const current = tasks.current;
+      const currentId = typeof current === 'string' ? current : asText(asObject(current).id);
+      const closeText = currentId
+        ? t('instruction.quick.closeCardText', { id: currentId })
+        : t('instruction.quick.closeCardTextNone');
+      const send = async (value, cardId) => {
+        const body = asText(value).trim();
+        if (body === '' || busy) return;
+        setBusy(true);
+        setError(null);
+        setNotice(null);
+        try {
+          const result = await postInstruction(props.workspaceRoot, body, cardId);
+          setText('');
+          setNotice(
+            t('instruction.sent', {
+              delivery: t('instruction.delivery.' + (result.delivery === 'session' ? 'session' : 'inbox')),
+            })
+          );
+          if (typeof props.onChanged === 'function') props.onChanged();
+        } catch (failure) {
+          setError(t('instruction.failed', { message: asText(failure && failure.message) || 'HTTP' }));
+        } finally {
+          setBusy(false);
+        }
+      };
+      const quick = (value, cardId) =>
+        React.createElement(
+          'button',
+          {
+            type: 'button',
+            className: 'project-flow-instructionQuick',
+            disabled: busy,
+            onClick: () => {
+              setText(value);
+              return send(value, cardId);
+            },
+          },
+          value
+        );
+      return React.createElement(
+        'div',
+        { className: 'project-flow-instruction' },
+        React.createElement(
+          'div',
+          { className: 'project-flow-instructionRow' },
+          React.createElement('textarea', {
+            className: 'project-flow-instructionInput',
+            rows: 3,
+            value: text,
+            placeholder: t('instruction.placeholder'),
+            'aria-label': t('instruction.inputAria'),
+            disabled: busy,
+            onChange: (event) => setText(asText(event && event.target ? event.target.value : '')),
+            onKeyDown: (event) => {
+              if (!event) return;
+              const key = event.key || '';
+              if (key !== 'Enter' || (event.ctrlKey !== true && event.metaKey !== true)) return;
+              if (typeof event.preventDefault === 'function') event.preventDefault();
+              return send(text, '');
+            },
+          }),
+          React.createElement(
+            'button',
+            {
+              type: 'button',
+              className: 'project-flow-btn project-flow-instructionSend',
+              disabled: busy || text.trim() === '',
+              onClick: () => send(text, ''),
+            },
+            t(busy ? 'instruction.sending' : 'instruction.send')
+          )
+        ),
+        React.createElement(
+          'div',
+          { className: 'project-flow-instructionQuickRow' },
+          React.createElement('span', { className: 'project-flow-instructionQuickLabel' }, t('instruction.quick')),
+          quick(t('instruction.quick.precommitText'), ''),
+          quick(closeText, currentId)
+        ),
+        notice === null ? null : React.createElement('p', { className: 'project-flow-instructionNotice', role: 'status' }, notice),
+        error === null ? null : React.createElement('p', { className: 'project-flow-instructionError', role: 'alert' }, error),
+        unread === 0 && pending.length === 0
+          ? null
+          : React.createElement(
+              'div',
+              { className: 'project-flow-instructionInbox' },
+              React.createElement(
+                'button',
+                {
+                  type: 'button',
+                  className: 'project-flow-instructionInboxToggle',
+                  'aria-expanded': openInbox ? true : false,
+                  'aria-controls': 'project-flow-instruction-inbox',
+                  onClick: () => setOpenInbox(!openInbox),
+                },
+                t('instruction.inboxBadge', { n: unread }),
+                React.createElement('span', { className: 'project-flow-instructionChevron', 'aria-hidden': 'true' }, openInbox ? '\u25BE' : '\u25B8')
+              ),
+              React.createElement(
+                'ul',
+                {
+                  id: 'project-flow-instruction-inbox',
+                  className: 'project-flow-list project-flow-instructionList',
+                  hidden: openInbox ? undefined : true,
+                },
+                pending.map((item, index) =>
+                  React.createElement(
+                    'li',
+                    { className: 'project-flow-instructionItem', key: asText(item.id) || 'inbox-' + index },
+                    asText(item.at) ? React.createElement('span', { className: 'project-flow-muted' }, item.at) : null,
+                    asText(item.cardId)
+                      ? React.createElement('span', { className: 'project-flow-instructionCard' }, t('instruction.card', { id: item.cardId }))
+                      : null,
+                    React.createElement('span', { className: 'project-flow-instructionText' }, item.text)
+                  )
+                )
+              )
+            )
       );
     }
 
@@ -5251,6 +5526,20 @@ window.__ModuleLoader__.load({
               })
             )
           : null,
+        /* Instruction box (T-20261114190334-02): always available, even when the
+           inbox section is absent. */
+        foldCard(
+          'instruction',
+          'instruction.title',
+          React.createElement(InstructionCard, {
+            tasks: view.tasks,
+            inbox: view.inbox,
+            t,
+            workspaceRoot: ledgerWriteRoot,
+            onChanged: props.onRefresh,
+            showTitle: false,
+          })
+        ),
         /* Pending decisions sit above both columns, full width. No decisions
            section (or no open row) means no card at all. */
         view.decisions && (asArray(view.decisions.open).length > 0 || asArray(view.decisions.items).length > 0)
@@ -5842,6 +6131,26 @@ window.__ModuleLoader__.load({
 .project-flow-settingProposalTitle{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%;}
 .project-flow-settingProposalReason{flex:1 1 100%;overflow-wrap:anywhere;font-size:10.5px;}
 .project-flow-settingProposalLink{flex:none;font-size:10px;color:var(--dsw-alias-brand-primary);}
+.project-flow-instruction{display:flex;flex-direction:column;gap:5px;min-width:0;}
+.project-flow-instructionRow{display:flex;align-items:flex-start;gap:6px;min-width:0;}
+.project-flow-instructionInput{flex:1 1 auto;min-width:0;box-sizing:border-box;padding:5px 7px;border:1px solid var(--dsw-alias-border-l2);border-radius:7px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:11.5px;line-height:1.5;resize:vertical;}
+.project-flow-instructionInput:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:-1px;}
+.project-flow-instructionSend{flex:none;height:26px;padding:0 10px;font-size:11px;}
+.project-flow-instructionQuickRow{display:flex;align-items:center;flex-wrap:wrap;gap:4px;min-width:0;}
+.project-flow-instructionQuickLabel{color:var(--dsw-alias-label-secondary);font-size:9.5px;letter-spacing:.04em;text-transform:uppercase;}
+.project-flow-instructionQuick{border:1px solid var(--dsw-alias-border-l2);border-radius:5px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);padding:0 5px;font-size:10px;line-height:18px;cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.project-flow-instructionQuick:hover{background:var(--dsw-alias-bg-layer-2);}
+.project-flow-instructionQuick:disabled{opacity:.55;cursor:not-allowed;}
+.project-flow-instructionNotice{margin:1px 0;color:var(--project-flow-ok-text);font-size:10.5px;}
+.project-flow-instructionError{margin:1px 0;color:var(--project-flow-error-text);font-size:10.5px;overflow-wrap:anywhere;}
+.project-flow-instructionInbox{display:flex;flex-direction:column;gap:3px;min-width:0;margin-top:2px;}
+.project-flow-instructionInboxToggle{display:inline-flex;align-items:center;gap:4px;align-self:flex-start;border:1px solid var(--dsw-alias-border-l2);border-radius:5px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);padding:0 6px;font-size:10px;line-height:18px;cursor:pointer;}
+.project-flow-instructionInboxToggle:hover{background:var(--dsw-alias-bg-layer-2);}
+.project-flow-instructionChevron{font-size:9px;line-height:1;}
+.project-flow-instructionList{display:flex;flex-direction:column;gap:3px;margin:0;padding:0;list-style:none;}
+.project-flow-instructionItem{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 6px;padding:3px 4px;border-radius:5px;background:var(--dsw-alias-bg-layer-2);min-width:0;font-size:10.5px;}
+.project-flow-instructionCard{flex:none;color:var(--dsw-alias-label-secondary);font-size:9.5px;}
+.project-flow-instructionText{flex:1 1 100%;min-width:0;overflow-wrap:anywhere;color:var(--dsw-alias-label-primary);}
 .project-flow-displayToggle[disabled]{opacity:.4;cursor:not-allowed;text-decoration:none;}
 .project-flow-cardHead--fold{align-items:center;gap:2px;justify-content:flex-start;}
 .project-flow-cardFold{flex:none;width:16px;height:16px;display:inline-flex;align-items:center;justify-content:center;border:0;padding:0;margin-right:2px;background:none;color:var(--dsw-alias-label-secondary);cursor:pointer;font-size:11px;line-height:1;}
