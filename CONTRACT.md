@@ -792,6 +792,11 @@ agent **只能提议**：写法是往目标卡 `notes` 追加一行 `[auto-dispa
 同阶段重派（如 analyzing → analyzing）不写阶段边，只追加 dispatch/claim 回执，因此可安全用于
 `settleDispatchAfterClose` 的补派；round/attempt 仍按工单规则推进。
 
+**settle 落盘诊断（T-20261114210100）**：`subagent/end` 在调用 settle 前/成功后/异常时分别写
+`kind:'settle'` 的 checkpoint（`phase:'called' | 'settled' | 'error'`）；settle 内部在入口写
+`phase:'invoked'`，子卡分支再写 `entered`/`dispatch`/`skip`。真机若完全没有 `settle` 记录，说明
+`subagent/end` 分支条件未成立或 handler 未注册；有 `called` 无 `invoked` 则看 noteWarning/异常。
+
 **agent 命名与互斥（T-20261113205947）**：插件派工的 agent 统一为 `role + ':' + taskId`
 （`queue` / `ack` / `close` 三处同一个名字；工单的 `role` 字段仍只存角色）。claim 的互斥规则
 保持「全局 1 条 open claim / agent」不变，因此互斥落在**同一张卡**而不是同一角色：同角色的两张卡

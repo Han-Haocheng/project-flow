@@ -86,6 +86,8 @@ test('生命周期：真实 subagent/end → close(ok)；异常结束 → close(
   assert.equal(child.stage, 'implementing', '真实 end → settle 必须派实现者')
   assert.equal(typeof child.dispatch?.id, 'string', '实现者工单必须落台账')
   // T-20261114160213：settle 子卡分支必须留下持久化诊断（真机可据此定位差异）。
+  assert.ok(after.checkpoints.some((x) => x.kind === 'settle' && x.phase === 'called'), '缺 settle called 诊断（hook 未调用）')
+  assert.ok(after.checkpoints.some((x) => x.kind === 'settle' && x.phase === 'invoked'), '缺 settle invoked 诊断（settle 早退）')
   assert.ok(after.checkpoints.some((x) => x.kind === 'settle' && x.phase === 'entered'), '缺 settle entered 诊断')
   assert.ok(
     after.checkpoints.some((x) => x.kind === 'settle' && x.phase === 'dispatch' && x.child === child.id),
