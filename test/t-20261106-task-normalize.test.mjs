@@ -1,7 +1,7 @@
 // T-20261105224822 · B 分片：`flow task normalize`（旧任务格式归一的唯一写盘通道）。
 //
 // 覆盖任务书 §5 的 B1–B9。写盘实验一律在 os.tmpdir() 下的一次性项目里跑，
-// `--root` 显式传绝对路径（不依赖 cwd），真实仓库只在末尾跑一次 `--dry-run`。
+// `--root` 显式传绝对路径（不依赖 cwd），全部在临时项目里跑（禁止读真实台账）。
 //
 // 退出码口径（lead 授权「不明确就用约定」）：`task` 族不是 `check` 族，
 // 用法错误沿既有 EXIT_BY_CODE（usage→1），写盘成功与 --dry-run 都退 0。
@@ -301,35 +301,29 @@ test('空台账 --dry-run 明确说没有待迁移项；未初始化是用法错
   assert.equal(fs.existsSync(path.join(bare, '.agents')), false, '失败路径不得创建 store')
 })
 
-test('真实台账体检：--dry-run 报告可读且 .agents/flow 零改动（环境不满足则 skip）', (t) => {
-  // 环境耦合三连 guard（brief-test-env-coupling §3.3）：台账目录存在 → 非空 → 在 git 工作树内。
-  // 不满足就 skip 并说明，**不要**断言具体条数——P3 归零后 49/42 会变成 0/0，硬编码即假红。
-  const tasksDir = path.join(REPO, '.agents', 'tasks')
-  if (fs.existsSync(tasksDir) === false) return t.skip('需要仓库真实台账（.agents/tasks 不存在）')
-  const records = fs.readdirSync(tasksDir).filter((name) => name.endsWith('.json'))
-  if (records.length === 0) return t.skip('需要仓库真实台账（tasks 目录为空）')
-  const inTree = spawnSync('git', ['-C', REPO, 'rev-parse', '--is-inside-work-tree'], { encoding: 'utf8' })
-  if (inTree.status !== 0) return t.skip('需要 git 工作树（零写盘指纹依赖 git）')
-  // 零写盘用 size+mtime 指纹（不用 `git status`：非 git 目录里 git 退 128、stdout 空串，
-  // assert.equal 既会假红也会假通过——brief-test-env-coupling §3.3）。
+test('旧台账形态（临时 fixture）：--dry-run 报告可读且零改动', () => {
+  // T-20261114121700：禁止读真实 .agents；用固定的旧格式 fixture 断言「报告可读 + 零写盘」。
+  const root = freshProject('dry-run-fixture')
+  writeTask(root, 'T-20260101-01', { title: '旧目标', goal: '迁移这个目标' })
+  writeTask(root, 'T-20260101-02', { title: '缺类型', status: 'active' })
+  const tasksDir = path.join(root, '.agents', 'tasks')
   const fingerprint = () => {
     const out = []
     for (const name of fs.readdirSync(tasksDir).sort()) {
       if (name.endsWith('.json') === false) continue
       const st = fs.statSync(path.join(tasksDir, name))
-      out.push(`${name}:${st.size}:${st.mtimeMs}`)
+      out.push(name + ':' + st.size + ':' + st.mtimeMs)
     }
     return out.join('\n')
   }
   const before = fingerprint()
-  const result = runCli(REPO, ['--root', REPO, 'task', 'normalize', '--dry-run'])
+  const result = runCli(root, ['--root', root, 'task', 'normalize', '--dry-run'])
   assert.equal(result.code, 0)
-  // 两种合法形态：有待迁移项 → 明说未写盘；已归零 → 明说没有待迁移项。二者都不得写盘。
   assert.ok(
     /--dry-run：未写盘/.test(result.stdout) || /没有待迁移的旧记录/.test(result.stdout),
-    `--dry-run 报告形态异常：${result.stdout.slice(0, 200)}`
+    '--dry-run 报告形态异常：' + result.stdout.slice(0, 200),
   )
-  assert.equal(fingerprint(), before, '真实台账 --dry-run 不得改动 .agents/tasks（size+mtime）')
+  assert.equal(fingerprint(), before, '--dry-run 不得改动 .agents/tasks（size+mtime）')
 })
 
 // ------------------------------------------ P1-1：--dry-run 也必须拦截未初始化

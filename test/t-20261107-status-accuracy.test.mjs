@@ -146,43 +146,38 @@ test('CLI 端到端：2 条 done + 1 条 active（无 stage）→ unfinished 1 /
   assert.match(statusSection, /T-20260101-23/, '栈里应当是那条 active 的')
 })
 
-// ------------------------- 4. 真值回归（真实台账，只读；不写死数字）
+// ------------------------- 4. 真值回归（临时项目 + 固定 fixture；禁止读真实台账）
 
-test('真值回归：本仓库真实台账的未完成数远小于总数，done/archived 才是大头', (t) => {
-  // 本会话 2026-11-07 的真值快照：unfinished 6（created 4 · queued-implementation 2），
-  // counts: done 36 · archived 18。台账在动，所以**只守不等式与比例**，不写死 6。
-  const tasksDir = path.join(REPO, '.agents', 'tasks')
-  if (fs.existsSync(tasksDir) === false) {
-    t.skip('真实台账不存在（干净 checkout）')
-    return
+test('真值回归：固定 fixture 下未完成数远小于总数，done/archived 才是大头', () => {
+  // T-20261114121700：原用例读本仓库真实 .agents，并行建卡/取消会让它红；
+  // 改成 20 done + 4 archived + 1 active 的确定 fixture，只守结构性真值。
+  const root = freshProject('truth-ratio')
+  for (let index = 1; index <= 20; index += 1) {
+    writeLegacyTask(root, 'T-20260101-' + String(index).padStart(2, '0'), { status: 'done' })
   }
-  const files = fs.readdirSync(tasksDir).filter((name) => name.endsWith('.json'))
-  if (files.length < 20) {
-    t.skip(`真实台账只有 ${files.length} 条，不足以下真值断言`)
-    return
+  for (let index = 21; index <= 24; index += 1) {
+    writeLegacyTask(root, 'T-20260101-' + index, { status: 'archived' })
   }
-  const { contract } = loadContract(REPO)
-  const block = buildStatusBlock({ listTasks }, REPO, contract)
+  writeLegacyTask(root, 'T-20260101-25', { status: 'active' })
 
-  /* 2026-11-09（审计项 8）：这里原来还断言「done > 30 / archived > 10 /
-     done+archived > 2×unfinished」——那是拿**真实台账的增长**当回归信号，比例会被
-     捕获噪音推翻（2026-11-08 实测 75 vs 26，3× 先被放宽到 2× 再被顶红）。台账在动，
-     比例断言只会腐。改为三条结构性真值，任何台账规模都成立：
-       ① 九键齐全、总数守恒（每条的 stage 必须落进某一个键）；
-       ② unfinished = total − done − archived（口径自洽，不依赖数量）；
-       ③ 栈里不许出现 done/archived 的行（task-68 的真 bug：完成任务被判成未完成）。 */
+  const block = blockOf(root)
   assert.deepEqual(Object.keys(block.counts), [...STAGE_IDS])
   const total = Object.values(block.counts).reduce((sum, count) => sum + count, 0)
-  assert.equal(total, files.length, 'counts 总和必须等于台账条数（不许有被丢弃的记录）')
+  assert.equal(total, 25, 'counts 总和必须等于 fixture 条数（不许有被丢弃的记录）')
+  assert.equal(block.counts.done, 20)
+  assert.equal(block.counts.archived, 4)
+  assert.equal(block.unfinished, 1)
   assert.equal(
     block.unfinished,
     total - block.counts.done - block.counts.archived,
     '未完成 = 总数 − done − archived（口径必须自洽）',
   )
+  assert.ok(block.unfinished * 2 < total, '未完成只占少数（20 done + 4 archived + 1 active）')
+  assert.deepEqual(block.stack.map((row) => row.id), ['T-20260101-25'])
   for (const row of block.stack) {
     assert.ok(
       row.stage !== 'done' && row.stage !== 'archived',
-      `栈里出现已完成任务 ${row.id}（stage=${row.stage}）——正是 task-68 那个 bug`,
+      '栈里出现已完成任务 ' + row.id + '（stage=' + row.stage + '）——正是 task-68 那个 bug',
     )
   }
 })
@@ -211,7 +206,8 @@ test('纵深防御：未投影的原始记录（无 stage）喂给 buildStatusBl
     { id: 'T-20260101-42', status: 'archived', title: 'b', created_at: '2026-01-02T09:00:00+08:00' },
     { id: 'T-20260101-43', status: 'active', title: 'c', created_at: '2026-01-03T09:00:00+08:00' },
   ]
-  const block = buildStatusBlock({ listTasks: () => raw }, REPO, loadContract(REPO).contract)
+  const root = freshProject('raw-record-defense')
+  const block = buildStatusBlock({ listTasks: () => raw }, root, loadContract(root).contract)
   assert.equal(block.counts.done, 1)
   assert.equal(block.counts.archived, 1)
   assert.equal(block.unfinished, 1, '只有那条 active 未完成')

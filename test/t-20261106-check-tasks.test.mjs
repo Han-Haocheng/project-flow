@@ -1,7 +1,7 @@
 // T-20261105224822 · A 分片：`flow check tasks` 内置检查（全只读）的验收测试。
 //
 // 覆盖任务书 §5 的 A1–A10。全部在 os.tmpdir() 下的一次性项目里跑（`--root` 显式传参，
-// 绝不依赖 cwd），真实台账只在 A5/A8 的「只读复核」里跑一次、只读不写。
+// 绝不依赖 cwd），禁止读真实台账（A5/A8 也只读临时 fixture）。
 //
 // A5 的规格经 lead 裁决（2026-11-06）：`check tasks` 只读，所以**带合法 map 时
 // `missing-type` 仍然是 issue**（map 只改变 suggestion 文案与 typeMap 回带），
@@ -285,20 +285,19 @@ test('A8：不给 map 时 missing-type 保留（绝不自动猜 type）', () => 
   assert.ok(result.json.error.issues.some((item) => item.id === 'T-20260101-01' && item.kind === 'missing-type'))
 })
 
-test('A8b：真实台账只读复核（不写盘，数字取自 --json，不硬编码）', () => {
-  const before = spawnSync('git', ['-C', REPO, 'status', '--porcelain', '--', '.agents/flow'], { encoding: 'utf8' })
-  const result = runCli(REPO, ['--root', REPO, 'check', 'tasks', '--json'])
-  // 真实台账有旧记录 → 必为 exit 1；除非将来 P3 归零，那时通过也算对。
-  if (result.code === 0) {
-    assert.deepEqual(result.json.data.counts, { 'legacy-goal': 0, 'missing-type': 0 })
-  } else {
-    assert.equal(result.code, 1)
-    assert.equal(result.json.error.code, 'check-failed')
-    assert.equal(result.json.error.issues.length,
-      result.json.error.counts['legacy-goal'] + result.json.error.counts['missing-type'])
-  }
-  const after = spawnSync('git', ['-C', REPO, 'status', '--porcelain', '--', '.agents/flow'], { encoding: 'utf8' })
-  assert.equal(after.stdout, before.stdout, '真实台账只读复核不得改动 .agents/flow/')
+test('A8b：check tasks 只读复核——fixture 上 exit 1 且 .agents/flow 零改动', () => {
+  // T-20261114121700：禁止读真实 .agents；用 seedLegacyPair 的固定 fixture。
+  const root = freshProject('a8b')
+  seedLegacyPair(root)
+  const before = snapshotStore(root)
+  const result = runCli(root, ['--root', root, 'check', 'tasks', '--json'])
+  assert.equal(result.code, 1, 'fixture 含旧记录 → check tasks 必须报红')
+  assert.equal(result.json.error.code, 'check-failed')
+  assert.equal(
+    result.json.error.issues.length,
+    result.json.error.counts['legacy-goal'] + result.json.error.counts['missing-type'],
+  )
+  assert.equal(snapshotStore(root), before, 'check tasks 只读复核不得改动 .agents/flow/')
 })
 
 // -------------------------------------------------------------------- A9
