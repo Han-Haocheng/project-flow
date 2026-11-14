@@ -107,4 +107,22 @@ test('生命周期：真实 subagent/end → close(ok)；异常结束 → close(
   assert.equal(failed.stage, 'reviewing', '阶段停在 working，等下一轮')
 })
 
+test('agent/disposed 路径也接 settle：无 subagent/end 时仍派实现者', async () => {
+  const { root, contract } = fresh('disposed')
+  const host = makeHarness(root)
+  const taskTool = host.registered.get('flow_task')
+  const subtaskTool = host.registered.get('flow_subtask')
+  const main = await taskTool.execute({ action: 'add', title: 'disposed 父卡', type: 'feat', root, stage: 'queued-analysis' }, host.exec)
+  const parentId = main.task.id
+  await subtaskTool.execute({ action: 'add', parent: parentId, title: 'disposed 子卡', type: 'feat', mountKind: 'module', mount: 'dispatch', scope: { allow: ['lib/dispatch.mjs'] }, noDispatch: true }, host.exec)
+  const childSession = getTask(root, contract, parentId).checkpoints.filter((x) => x.kind === 'claim' && !x.closedAt).at(-1)?.session
+  assert.equal(typeof childSession, 'string')
+  host.emit('agent/disposed', { agent: { id: childSession, session: { cwd: root, header: { origin: 'subagent', delegationDepth: 1, parentSession: host.exec.agent.id } } } })
+  await new Promise((resolve) => setTimeout(resolve, 30))
+  const after = getTask(root, contract, parentId)
+  assert.ok(after.checkpoints.some((x) => x.kind === 'settle' && x.phase === 'called'), 'disposed 路径缺 settle/called：' + JSON.stringify(after.checkpoints.filter((x) => x.kind === 'settle')))
+  const child = listTasks(root, contract).find((t) => t.parent === parentId)
+  assert.equal(child.stage, 'implementing', 'disposed 收口后必须派实现者')
+})
+
 test('子会话心跳双证据（E2E 侧限制记录）', { skip: 'fake agents 注册表不提供 live child sessions（sessions.get 恒 undefined），真实 subagent/start 心跳注册路径无法在本夹具触发；双证据已由 test/t-20261108-heartbeat-session.test.mjs 覆盖，不伪造绿。' }, () => {})
