@@ -752,6 +752,7 @@ manifest 声明的所有路径（`store.root`、`experiments.dir`、`tasks.dir`�
 **配置写入面（T-20261114105732）**：`flow config get|set|explain dispatch.auto` 是用户/前端改这个开关的
 唯一写入面（agent 只提议）。键白名单：`dispatch.auto`、`dispatch.presets`（整体对象）与 `dispatch.presets.<analyzer|implementer|reviewer>`（单角色）。
 preset id 为 1–40 位 `[A-Za-z0-9-]`，空串/`--unset` 表示显式禁用该角色（代码侧会拒绝静默回退）；
+解析优先级 **项目契约 `dispatch.presets` > 插件 mount `config.dispatch.presets`**（T-20261114210721，与 `dispatch.auto` 同源）；契约显式空串时不得回退到 config；
 `get/explain dispatch.presets[.<role>]` 返回角色→preset 映射/来源；同一写路径仍走 config-audit 与 rules 留痕。
 
 **pf-worker 组合（T-20261114144117 / T-20261114160329）**：程序化注册时从 roster 过滤 `dsh-tool-bash`、

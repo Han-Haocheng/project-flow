@@ -172,6 +172,21 @@ test('preset：默认不传（等工具落地后再切默认）；config 显式�
   const rejected = await dispatchTask({ ctx, agent: main, task: impl, root, provider: 'spawn', config: { dispatch: { presets: { implementer: '' } } } }).then(() => null, (error) => error)
   assert.match(String(rejected?.message), /拒绝静默回退/)
   assert.equal(calls.length, 3, '空 preset 不得调用宿主')
+
+  // T-20261114210721：项目契约 dispatch.presets 优先于插件 mount config。
+  const contractWithPreset = { ...contract, dispatch: { ...contract.dispatch, presets: { implementer: 'pf-worker' } } }
+  await dispatchTask({
+    ctx, agent: main, task: impl, root, provider: 'spawn', contract: contractWithPreset,
+    config: { dispatch: { presets: { implementer: 'custom-worker' } } },
+  })
+  assert.equal(calls[3].preset, 'pf-worker', '契约 presets 必须覆盖插件 config')
+  const emptyContract = { ...contract, dispatch: { ...contract.dispatch, presets: { implementer: '' } } }
+  const rejectedContract = await dispatchTask({
+    ctx, agent: main, task: impl, root, provider: 'spawn', contract: emptyContract,
+    config: { dispatch: { presets: { implementer: 'custom-worker' } } },
+  }).then(() => null, (error) => error)
+  assert.match(String(rejectedContract?.message), /拒绝静默回退/)
+  assert.equal(calls.length, 4, '契约显式空 preset 不得回退到 config')
 })
 
 test('插件 config.auto=true 但契约 false → 契约优先，不派工', async () => {
