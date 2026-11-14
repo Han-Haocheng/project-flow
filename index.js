@@ -81,6 +81,7 @@ import { autoDispatchEnabled, dispatchProvider } from './lib/dispatch.mjs'
 import { allowMainDispatchOf } from './lib/host/enforce.mjs'
 import { readTeamBoard, reconcileLinks, teamStatusOf } from './lib/team-sync.mjs'
 import { buildDefinition as buildSubtaskDefinition } from './lib/tools/subtasks.mjs'
+import { buildGitReadTool, buildRunTestsTool } from './lib/tools/testing.mjs'
 import { answerDecisionAndApply, applyVetoAnswer, vetoSubtask, vetoTask } from './lib/veto.mjs'
 import { commandNameOf, parseCommand } from './lib/commands.mjs'
 import {
@@ -688,11 +689,56 @@ export function apply(ctx, config) {
   mountJsonRoute(ctx, GATE_ROUTE_PATH, 'gate route', handleGate)
   mountJsonRoute(ctx, CONFIG_ROUTE_PATH, 'config route', handleConfig)
 
+  /* T-20261114144117：pf-worker = 当前 preset 组合去掉 bash 两个插件。优先程序化注册；
+     拿不到 roster 时只 warning，不碰用户 profile 配置。 */
+  const presetRegistry = ctx !== null && typeof ctx.get === 'function' ? ctx.get('agentPresets') : undefined
+  if (presetRegistry !== null && presetRegistry !== undefined && typeof presetRegistry.register === 'function') {
+    ctx.effect(() => {
+      let dispose
+      ;(async () => {
+        try {
+          const inventory = typeof presetRegistry.compositionInventory === 'function'
+            ? await presetRegistry.compositionInventory()
+            : []
+          const rows = (Array.isArray(inventory) ? inventory : []).flatMap((item) =>
+            Array.isArray(item && item.rows) ? item.rows : [],
+          )
+          const names = []
+          for (const row of rows) {
+            if (row === null || typeof row !== 'object' || typeof row.moduleName !== 'string') continue
+            if (/dsh-tool-bash/.test(row.moduleName)) continue
+            if (names.includes(row.moduleName) === false) names.push(row.moduleName)
+          }
+          if (names.length === 0) {
+            warnMount('pf-worker preset skipped: agentPresets roster has no readable rows', ctx)
+            return
+          }
+          dispose = await presetRegistry.register({
+            id: 'pf-worker',
+            name: 'Project Flow Worker',
+            description: 'project-flow implementer preset without bash tools',
+            order: 90,
+            plugins: names.map((name) => ({ name })),
+          })
+        } catch (error) {
+          warnMount(`pf-worker preset registration failed: ${brief(error)}`, ctx)
+        }
+      })()
+      return () => {
+        if (typeof dispose === 'function') Promise.resolve(dispose()).catch(() => {})
+      }
+    })
+  }
+
   // Optional services: a host without tools/skills/systemPrompt (or a plain
   // test double) must still get the endpoints. Never let one of these take the
   // plugin down.
   try {
     registerTools(ctx, settings)
+  registerToolDefinitions(ctx, {
+    label: 'project-flow: testing tools',
+    build: () => [buildRunTestsTool(), buildGitReadTool()],
+  })
   } catch (error) {
     warnMount(`tools: registration failed: ${brief(error)}`, ctx)
   }

@@ -395,8 +395,16 @@ check('config route present', configRoute !== undefined && configRoute.kind === 
 
 // ------------------------------------------------------------- tool surface
 
-const EXPECTED_TOOLS = ['flow_status', 'flow_exp', 'flow_task', 'flow_gate', 'flow_heartbeat', 'flow_decision', 'flow_subtask', 'flow_veto']
-check('eight tools registered', registeredTools.size === 8, `got ${[...registeredTools.keys()].join(', ')}`)
+const EXPECTED_TOOLS = ['flow_status', 'flow_exp', 'flow_task', 'flow_gate', 'flow_heartbeat', 'flow_decision', 'flow_subtask', 'flow_veto', 'run_tests', 'git_read']
+const actualTools = [...registeredTools.keys()].sort()
+const expectedTools = [...EXPECTED_TOOLS].sort()
+const missingTools = expectedTools.filter((name) => actualTools.includes(name) === false)
+const unexpectedTools = actualTools.filter((name) => expectedTools.includes(name) === false)
+check(
+  'tools registered (name set)',
+  missingTools.length === 0 && unexpectedTools.length === 0,
+  `missing=${JSON.stringify(missingTools)} unexpected=${JSON.stringify(unexpectedTools)} actual=${JSON.stringify(actualTools)}`,
+)
 for (const name of EXPECTED_TOOLS) {
   const definition = registeredTools.get(name)
   if (check(`${name}: registered`, definition !== undefined) === false) continue
@@ -442,7 +450,7 @@ for (const name of EXPECTED_TOOLS) {
     reportOrJson(text, name, true),
     text === null ? 'no text block' : text.split('\n')[0],
   )
-  // 失败形状对 8 个已登记渲染器是统一的中文报告；渲染器漏登记会在这里暴露，
+  // 失败形状对已登记渲染器是统一的中文报告；渲染器漏登记会在这里暴露，
   // 而不是等用户在生产里看到英文 JSON 兜底。
   const failed = definition.output.render({}, { ok: false, error: { code: 'check-failed', message: 'selftest: synthetic failure' } })
   const failedText = textOf(failed)
@@ -1889,7 +1897,13 @@ const injectCtx = {
 }
 
 applyAll(injectCtx)
-eq('inject path: eight tools registered', injectedTools.size, 8)
+const injectedNames = [...injectedTools.keys()].sort()
+const injectedExpected = [...EXPECTED_TOOLS].sort()
+check(
+  'inject path: tools registered (name set)',
+  JSON.stringify(injectedNames) === JSON.stringify(injectedExpected),
+  `actual=${JSON.stringify(injectedNames)} expected=${JSON.stringify(injectedExpected)}`,
+)
 eq('inject path: three skills registered', injectedSkills.size, 3)
 check('inject path: fiber returned by ctx.inject', injectedFiber !== undefined)
 for (const dispose of injectedRouteDisposers.splice(0)) dispose()

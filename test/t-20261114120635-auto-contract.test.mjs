@@ -154,6 +154,26 @@ test('fake 宿主身份校验：parent 缺失→TypeError、非同一实例→UN
   assert.equal(service.calls.at(-1).parent, mainAgent, '必须传同一 Agent 引用')
 })
 
+test('preset：默认不传（等工具落地后再切默认）；config 显式配置才启用，空值拒绝', async () => {
+  const { root, contract } = fresh('preset')
+  const main = { id: 'session-main', session: { cwd: root } }
+  const agents = { get: (id) => (id === main.id ? main : undefined), roots: () => [main] }
+  const calls = []
+  const service = { calls, async startActivation(spec) { calls.push(spec); return { childId: 'child-' + calls.length } } }
+  const ctx = { get: (name) => (name === 'agents' ? agents : name === 'subagents' ? service : undefined) }
+  const impl = (await import('../lib/core.mjs')).addTask(root, contract, { type: 'feat', title: '实现', stage: 'queued-implementation' })
+  const ana = (await import('../lib/core.mjs')).addTask(root, contract, { type: 'feat', title: '分析', stage: 'queued-analysis' })
+  await dispatchTask({ ctx, agent: main, task: impl, root, provider: 'spawn' })
+  assert.equal(Object.prototype.hasOwnProperty.call(calls[0], 'preset'), false, '默认不配置时不得传 preset')
+  await dispatchTask({ ctx, agent: main, task: ana, root, provider: 'spawn' })
+  assert.equal(Object.prototype.hasOwnProperty.call(calls[1], 'preset'), false, 'analyzer 不带 preset')
+  await dispatchTask({ ctx, agent: main, task: impl, root, provider: 'spawn', config: { dispatch: { presets: { implementer: 'custom-worker' } } } })
+  assert.equal(calls[2].preset, 'custom-worker', 'config.dispatch.presets 显式配置才启用')
+  const rejected = await dispatchTask({ ctx, agent: main, task: impl, root, provider: 'spawn', config: { dispatch: { presets: { implementer: '' } } } }).then(() => null, (error) => error)
+  assert.match(String(rejected?.message), /拒绝静默回退/)
+  assert.equal(calls.length, 3, '空 preset 不得调用宿主')
+})
+
 test('插件 config.auto=true 但契约 false → 契约优先，不派工', async () => {
   const { root } = fresh('conflict')
   setContractAuto(root, false)

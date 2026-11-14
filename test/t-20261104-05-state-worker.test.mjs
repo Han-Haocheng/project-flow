@@ -93,7 +93,9 @@ async function disposeMounts() {
 async function mount(roots, config = {}) {
   await disposeMounts()
   const routes = new Map()
+  const presets = { calls: [], async compositionInventory() { return [{ rows: [{ moduleName: 'dsh-agent-core' }, { moduleName: 'dsh-tool-bash' }, { moduleName: 'dsh-tool-bash-persistent' }] }] }, async register(definition) { this.calls.push(definition); return async () => {} } }
   const services = {
+    agentPresets: presets,
     webServer: {
       getOrigin: () => ORIGIN,
       register(route) {
@@ -113,7 +115,7 @@ async function mount(roots, config = {}) {
     logger: { warn() {} },
   }
   plugin.apply(ctx, config)
-  return { ctx, routes }
+  return { ctx, routes, presets }
 }
 
 function makeResponse() {
@@ -566,6 +568,16 @@ test('假死期间事件循环不被阻塞：state-timeout + 主线程同步 fs 
     during.p99 <= budget,
     `假死期间主线程 p99 延迟应 ≤${budget.toFixed(1)}ms（同轮空载 p99 × ${LOOP_BASELINE_RATIO_MAX}，下限 ${LOOP_P99_MAX_MS}ms）：${detail}`,
   )
+})
+
+test('index 接线：程序化注册 pf-worker（去掉 bash 两个插件）', async () => {
+  const root = makeProject('preset-register')
+  const { presets } = await mount([root])
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  const definition = presets.calls.find((item) => item.id === 'pf-worker')
+  assert.ok(definition, '必须程序化注册 pf-worker：' + JSON.stringify(presets.calls.map((item) => item.id)))
+  const names = definition.plugins.map((row) => row.name)
+  assert.deepEqual(names, ['dsh-agent-core'], 'bash 插件不得进入 preset')
 })
 
 test('index 接线：mountSettings.autoDispatch 进 payload（契约无键→settings；契约有键仍 project）', async () => {

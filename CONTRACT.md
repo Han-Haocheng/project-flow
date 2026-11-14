@@ -741,6 +741,8 @@ manifest 声明的所有路径（`store.root`、`experiments.dir`、`tasks.dir`�
 仍被尊重（优先级 `contract.dispatch.auto` > `config.dispatch.auto` > `config.autoDispatch` > `settings.autoDispatch`），但读到时写一次
 `deprecation warning`（按进程去重）。都没写时按当前 hard 默认 **关**；默认值本卡不翻转。
 
+**窄工具：run_tests / git_read（T-20261114144117-02）**：`run_tests` 只接受 `test/` 内相对路径，先词法 containment 再 `realpath`，绝对路径/越界/symlink 逃逸/非 test 文件一律拒绝；无 path 跑 `node --test test/`；spawn 数组参数、固定 120s 超时、输出 tail ≤4000 字符，返回 `{ok,exitCode,tail}`。`git_read` 只允许 `status|diff|log` 且参数走白名单（其他参数/动作直接拒绝），绝不执行写操作。
+
 **配置写入面（T-20261114105732）**：`flow config get|set|explain dispatch.auto` 是用户/前端改这个开关的
 唯一写入面（agent 只提议）。`set` 走 `flow.json` 的**写锁 + CAS**（`--expected-revision` 取 sha256 前 16 位，
 不匹配报 `conflict`）、只接受 `true|false`（未知键/非法值 `usage`），`--unset` 清除；写入前后回显 diff，
