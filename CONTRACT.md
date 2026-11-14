@@ -1050,6 +1050,21 @@ flow gate install-hook --phase commit # 唯一支持的 phase（pre-commit 只�
   fail-closed：打印可读原因并退出 1。成功时 hook 保持安静，失败时把 JSON 与一行可读原因打到
   stderr 并退出 1。
 
+### 3.3.3 门 B：策略文件提交的决策 trailer（`gate decision-trailer`，T-20261114211710-02）
+
+precommit 的第 5 步 `decision-trailer`（`flow gate decision-trailer`）约束**策略文件**的提交：
+
+- **策略文件**（staged 命中任一即触发）：`CONTRACT.md`、`docs/agent-context.md`、`.agents/flow/flow.json`、
+  `.agents/gates/**`、`lib/stage.mjs`，以及「改默认值」的注册表 `lib/store/contract.mjs` / `lib/cli/contract.mjs`。
+- **要求**：commit message 末段必须有一条 `Decision: D-YYYYMMDD-NN` trailer，且该决策 `status=answered`
+  （open / withdrawn / superseded 都不算）。缺 trailer、指向未知 id、或未拍板 → 步失败（exit 1），
+  输出 staged 策略文件、当前 open 决策（≤5 条）与示例 `Decision: <id>`。
+- **白名单**（即使含策略文件也放行）：首行 `Merge …`（merge）、`Revert "…"`、`chore(deps):` / `chore(deps-dev):`。
+- **消息来源**：`FLOW_COMMIT_MESSAGE`（env，优先级最高）→ `FLOW_COMMIT_MESSAGE_FILE`（env，指向消息文件）
+  → git 的 `COMMIT_EDITMSG` / `MERGE_MSG`。**git 限制**：`pre-commit` 阶段看不到 `git commit -m` 的正文，
+  因此真实 hook 下应由 hook/CI 传入消息（如 `FLOW_COMMIT_MESSAGE_FILE`），或改用 `git commit -F <file>`；
+  都拿不到消息时按「缺 trailer」失败并提示如何提供。
+- 非策略文件的提交不读消息、直接通过（`skipped:true`，`code=no-policy-files`）；非 git 工作树跳过。
 ### 3.4 运行记录 `logs/<gateId>/<timestamp>.json`
 
 ```jsonc
@@ -3317,6 +3332,12 @@ H7/H8/H10/H11 新口径。
 「可继续 ask 提议；若自认主会话则修 header.origin/delegationDepth 或让 agents.roots() 包含本 agent」。
 `list`/`show` 只读，**任意会话可调用**。`ask` 的 `asked_session`/`asked_turn` 缺省取当前心跳；approval 省略
 `recommendation` 等同推荐 `approve`（想推荐拒绝必须显式传 `reject`），`rationale` 仍必填。
+
+**`[needs-user]` 卡的收口门（T-20261114211710，门 A）**：任务 `notes` 含 `[needs-user]` 时，
+`reviewing→done` 必须能引用一条 `status:'answered'` 且 `blocks` 含本卡（或 `answer.note`/`note` 文本
+引用本卡 id）的决策；`open`/`withdrawn` 都不算。不满足 → `invalid`，文案点名缺哪条决策、给
+`flow decision ask … --blocks <task>` + 主会话 `answer` 的可执行路径；错误 JSON 额外带
+`details: {taskId, missing:'decision-answered'}`。无 `[needs-user]` 标记的卡行为不变。
 
 ### 9.4 面板决策节（`GET state` 的 `decisions`）
 

@@ -144,6 +144,7 @@ needs: <一句话：要对方做什么；没有写 n/a>
 - **测试禁止写死历史日期**：窗口/趋势/归档断言用固定 `BASE_NOW` + 相对偏移（如 `done = now - 2d`），并把 `now` 显式传给被测函数；不要写死 `2026-10-31` 再依赖真实挂钟——时间一过窗口就红（T-20261114000336）。
 - **测试禁止读真实台账**：一律用 `os.tmpdir()` 下的一次性项目 + 固定 fixture（如 20 done + 1 active）断言口径/比例；禁止读本仓库 `.agents/`（并行建卡/取消随时改动，读真实值必然假红）。环境耦合用例应改成 fixture，而不是加 skip 兜底（T-20261114121700）。
 - **禁止整份快照深比较**：比较读路径一致性（如 memo/缓存是否改变结果）前先做稳定投影，排除 `ageSeconds`/`mtime`/`liveness`/`leaseExpiresAt`/`stale` 等读时按挂钟派生的字段；否则同一 HEAD 下也会时绿时红（T-20261114165828）。
+- **策略文件提交必须带决策 trailer**：改 `CONTRACT.md`、`docs/agent-context.md`、`.agents/flow/flow.json`、`.agents/gates/**`、`lib/stage.mjs` 或默认值注册表时，commit message 必须有 `Decision: D-…` 且该决策 `status=answered`；precommit 的 `decision-trailer` 步会拦下并列出 open 决策（merge/revert/chore(deps) 白名单，T-20261114211710-02）。
 - **门禁分 scope**：`global` 门禁是插件模板（不依赖 store，未初始化也能跑），`project` 门禁才落 `.agents/gates/`；项目可增不可减——不能 `rm`/`update` 全局门禁，禁用只能改契约 `gates.disabled.<id>` 写明理由（≥4 字）并 `flow gate rules --record` 留痕（T-20261114161527-02）。
 
 ### 4.4 描述与契约同步
@@ -174,6 +175,16 @@ needs: <一句话：要对方做什么；没有写 n/a>
 | 6 | 面向调用方的错误文案必须带可执行补救路径：`code`/`nextAction` 原样可见，拒收给 `flow task verify <id>`，派工失败带 `childId`，不得只写「失败」。 | `T-20261112151914` / `T-20261114135626` / `T-20261114161037` | CONTRACT §5.6 规则 4 / §10.1 |
 
 > 新增纪律只追加行，不改既有 1–3 行；行号即索引号。
+
+### 4.3 `[needs-user]` 卡的收口门（门 A，T-20261114211710）
+
+- 任务 `notes` 含 `[needs-user]` 表示「这张卡必须由用户拍板」。`reviewing→done` 前必须有一条
+  **status=answered** 且 `blocks` 含本卡（或 answer.note/note 文本引用本卡 id）的决策；
+  open/withdrawn 都不算。
+- 缺决策时 `flow task update --stage done` 会 `invalid`，并在错误里点名缺哪条、怎么建；
+  `--json` 的 `error.details = {taskId, missing:'decision-answered'}` 可直接驱动面板/代理补救。
+- 补救顺序：主会话 `flow decision ask --question … --kind approval|input --rationale … --blocks <task>
+  --affects <文件>` → 用户回答 → `flow decision answer <D-id> --choice …` → 再推进 done。
 
 ## 5 会话接续（新会话 / 上下文压缩后）
 

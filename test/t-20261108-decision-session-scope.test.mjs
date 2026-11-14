@@ -433,3 +433,65 @@ test('决策 list：--scope/--status 过滤；子代理 propose 之后主会话�
   assert.equal(closed.status, 'answered')
 })
 
+test('[needs-user] 卡：reviewing→done 必须有 answered 决策，withdraw/open 不算，error.details 可读', () => {
+  const { root, contract } = freshProject('needs-user')
+  const marked = addTask(root, contract, {
+    type: 'feat',
+    title: '等用户拍板',
+    stage: 'reviewing',
+    notes: '[needs-user] 发布前必须由用户确认',
+  })
+  const blocked = (() => {
+    try {
+      updateTask(root, contract, marked.id, { stage: 'done' }, { noDispatch: true, dispatchReason: '测试' })
+      return null
+    } catch (error) {
+      return error
+    }
+  })()
+  assert.ok(blocked, '没有 answered 决策时必须拒绝')
+  assert.match(blocked.message, /\[needs-user\]/)
+  assert.deepEqual(blocked.payload.details, { taskId: marked.id, missing: 'decision-answered' })
+
+  const open = addDecision(root, contract, {
+    kind: 'approval',
+    question: '是否发布？',
+    rationale: '发布需要用户决定',
+    scope: 'task',
+    blocks: [marked.id],
+    affects: ['lib/x.mjs'],
+  }).decision
+  assert.throws(() => updateTask(root, contract, marked.id, { stage: 'done' }), /open 的任务决策|必须有一条 status=answered/)
+
+  const withdrawn = addDecision(root, contract, {
+    kind: 'approval',
+    question: '撤回方案是否足够？',
+    rationale: 'withdraw 不算满足',
+    scope: 'task',
+    blocks: [marked.id],
+    affects: ['lib/x.mjs'],
+  }).decision
+  withdrawDecision(root, contract, withdrawn.id, { reason: '不采用' })
+  assert.throws(() => updateTask(root, contract, marked.id, { stage: 'done' }), /withdrawn 都不算|status=answered|open 的任务决策/)
+
+  answerDecision(root, contract, open.id, { choice: 'approve' })
+  const done = updateTask(root, contract, marked.id, { stage: 'done' }, { noDispatch: true, dispatchReason: '测试' })
+  assert.equal(done.stage, 'done')
+
+  // 无标记的卡行为不变。
+  const plain = addTask(root, contract, { type: 'feat', title: '普通卡', stage: 'reviewing' })
+  assert.equal(updateTask(root, contract, plain.id, { stage: 'done' }, { noDispatch: true, dispatchReason: '测试' }).stage, 'done')
+
+  // note 引用本卡也算（不依赖 blocks）。
+  const byNote = addTask(root, contract, { type: 'feat', title: 'note 引用卡', stage: 'reviewing', notes: '[needs-user] note 引用' })
+  const noted = addDecision(root, contract, {
+    kind: 'input',
+    question: 'note 引用是否满足？',
+    rationale: '验证 note 引用口径',
+    scope: 'task',
+  }).decision
+  answerDecision(root, contract, noted.id, { choice: '可以', note: '见任务 ' + byNote.id + '，用户已确认' })
+  assert.equal(updateTask(root, contract, byNote.id, { stage: 'done' }, { noDispatch: true, dispatchReason: '测试' }).stage, 'done')
+})
+
+

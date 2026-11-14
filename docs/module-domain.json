@@ -434,7 +434,8 @@
         "lib/runner.mjs",
         "lib/checks.mjs",
         "lib/tools/gates.mjs",
-        "test/t-20261114-gate-scope.test.mjs"
+        "test/t-20261114-gate-scope.test.mjs",
+        "test/t-20261114211710-decision-trailer.test.mjs"
       ],
       "shared": [
         "lib/core.mjs",
@@ -462,7 +463,8 @@
         "test/t-20261111-gate-expect-tool.test.mjs",
         "test/t-20261112-gate-kinds.test.mjs",
         "test/t-20261112-rule-guard.test.mjs",
-        "test/t-20261114-gate-scope.test.mjs"
+        "test/t-20261114-gate-scope.test.mjs",
+        "test/t-20261114211710-decision-trailer.test.mjs"
       ],
       "semantics": "门禁模块：门禁定义、步骤执行与 flow check 检查器。"
     },

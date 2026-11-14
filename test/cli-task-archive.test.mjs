@@ -279,7 +279,7 @@ test('flow init 种入的 precommit 保留原两步并追加 tasks-archive（arc
 
   const gate = readJson(path.join(root, '.agents', 'gates', 'precommit.json'))
   // T-20261108 D3：描述漂移步再追加一条，前四步的顺序与语义都不动。
-  assert.equal(gate.steps.length, 4, JSON.stringify(gate.steps))
+  assert.equal(gate.steps.length, 5, JSON.stringify(gate.steps))
   assert.equal(gate.steps[0].id, 'whitespace')
   assert.equal(gate.steps[0].run, 'git diff --cached --check')
   assert.equal(gate.steps[1].id, 'decisions')
