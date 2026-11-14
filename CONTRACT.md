@@ -735,9 +735,10 @@ manifest 声明的所有路径（`store.root`、`experiments.dir`、`tasks.dir`�
 已离开该阶段 → `ok`；进程重启后按 `dispatch-list --session <child>` 找回工单。`lib/dispatch.mjs`
 只经 `lib/backend/api.mjs` 的 `tasks`（api∩core 同引用）消费队列，不直接 import 记录层。
 
-**自动派工开关单一真源（T-20261113234534）**：自动派工只认契约 `dispatch.auto`（`lib/dispatch.mjs`
-的 `resolveAutoDispatch`）；`config.autoDispatch` 与宿主 `settings.autoDispatch` 是**已废弃旧键**，仍被尊重
-（优先级 `dispatch.auto` > `config.autoDispatch` > `settings.autoDispatch`），但读到时写一次
+**自动派工开关单一真源（T-20261113234534）**：自动派工以**项目契约 `contract.dispatch.auto`** 为第一真源
+（`lib/dispatch.mjs` 的 `resolveAutoDispatch(config, settings, contract)`；改 `flow.json` 后无需重启）；
+`config.dispatch.auto` 是插件 mount 配置，`config.autoDispatch` 与宿主 `settings.autoDispatch` 是**已废弃旧键**，
+仍被尊重（优先级 `contract.dispatch.auto` > `config.dispatch.auto` > `config.autoDispatch` > `settings.autoDispatch`），但读到时写一次
 `deprecation warning`（按进程去重）。都没写时按当前 hard 默认 **关**；默认值本卡不翻转。
 
 **配置写入面（T-20261114105732）**：`flow config get|set|explain dispatch.auto` 是用户/前端改这个开关的
@@ -1966,6 +1967,12 @@ claims 内（§3.5）；空 claims = 拒绝全部编辑，无心跳记录同样�
 `payload.heartbeatSupply.subagents`（`session/parent/role/startedAt/state`，最多 20 条）只读展示，不落盘；
 子代理结束后从注册表删除。事后审计用 `flow task art put` 的 artifact，而不是心跳行。
 
+**根会话无心跳的可观测（T-20261114121106）**：`collectHealth` 的 `heartbeats` 检查在「心跳条数为 0 且
+`DSH_SESSION_ID` 存在（宿主有活跃会话身份）」时产出 `warn`，点名会话并提示 `flow heartbeat start`；
+不再只报目录类型/权限问题。根会话漏登记的两个真实断点：插件挂载晚于会话创建（`agent/created` 已错过）
+且 `agents.roots()` 为空/服务缺失时，`bootstrapHeartbeatSupply` 按设计不铸行，只能等下一次 `agent/created`
+或 `agent/pre-step` 补登记——这段不可观测性由上述 health finding 兜底。
+
 **心跳门禁覆盖矩阵（2026-11-13，T-20261113164820）**：`heartbeatGuardReason` 的会话身份原先只认
 `agent.id`，导致「有 `DSH_SESSION_ID`、agent 记录没有可用 id」的主会话**完全没有被门禁覆盖**（表现为
 无心跳也不拦写）。修复后身份顺序与供给一致：`agent.id` → `DSH_SESSION_ID`；只有**可证明的子会话**
@@ -1980,7 +1987,8 @@ claims 内（§3.5）；空 claims = 拒绝全部编辑，无心跳记录同样�
 | 显式子会话（header `origin:"subagent"` / `delegationDepth>0`） | **双证据**：父会话心跳 working **或** 父会话在宿主注册表/内存注册表存活 → 放行；否则**拦** | 解析 `header.parentSession` 上溯（限深 8） |
 | synthetic 前缀（`mnemon-task-`/`bg-task-`/`task-subagent-`） | 放行 | 不登记心跳 |
 | 非写工具（`read` / `bash` / `terminal_send` / 只读 ops） | 放行 | 不在 `HEARTBEAT_GATE_TOOLS` |
-| 无项目根 / 无 store | 放行 | 读不到心跳，降级不误伤 |
+| 有会话身份但**无法解析项目根** | **拦**（T-20261114121106 起；原先放行是静默 fail-open） | 无法证明心跳已登记，返回可读「心跳根未解析」；恢复：从项目工作区重试或 `flow heartbeat start --session <id>` |
+| 无会话身份（`agent.id` 与 `DSH_SESSION_ID` 都空） | 放行 | 无法判定身份，降级不误伤 |
 
 guard 的注册本身不变：`index.js` 用 `heartbeatGateEnabled(config)`（默认 **true**）决定
 `registerTools` 是否挂 guard；只有 mount config `heartbeatGate:false` / `enforceHeartbeat:false` 或

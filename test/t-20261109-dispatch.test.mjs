@@ -1866,8 +1866,9 @@ test('R5：自动派工单一真源 dispatch.auto，旧键尊重但只警告一�
 
   // 旧 settings.autoDispatch（子卡入口）：同一 resolver + 警告。
   assert.equal(resolveAutoDispatch({ dispatch: {} }, { autoDispatch: true }), true)
-  // settings 旧键在更早的子卡用例里已触发过；这里只验证同一 resolver 仍尊重 + 去重不刷屏。
-  assert.deepEqual(drainWarnings(), [], 'settings 旧键警告已在前面按进程去重')
+  assert.equal(drainWarnings().some((line) => line.includes('settings.autoDispatch') && line.includes('废弃')), true, 'settings 旧键也必须告警一次')
+  assert.equal(resolveAutoDispatch({ dispatch: {} }, { autoDispatch: true }), true)
+  assert.deepEqual(drainWarnings(), [], '同一 settings 键只警告一次')
 })
 
 

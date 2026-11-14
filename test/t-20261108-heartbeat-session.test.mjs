@@ -29,6 +29,7 @@ import {
 } from '../lib/core.mjs'
 import { buildSnapshot } from '../lib/state-snapshot.mjs'
 import { describeHeartbeatSupply, heartbeatGuardReason } from '../lib/host/session.mjs'
+import { collectHealth } from '../lib/cli/health.mjs'
 
 const TEMP_ROOTS = []
 const HARNESSES = []
@@ -424,6 +425,36 @@ test('心跳守卫：父心跳 live → 子写放行；父死且注册表无记�
   removeHeartbeat(root, loadContract(root).contract, parent.id)
   harness.removeLive(parent.id)
   assert.match(String(heartbeatGuardReason(harness.ctx, execution(child))), /父会话心跳未登记且不在宿主注册表存活/)
+})
+
+test('心跳守卫：主会话无法解析项目根 → 默认拒绝（T-20261114121106，不再静默放行）', () => {
+  const ctx = { get: () => undefined }
+  const execution = {
+    name: 'write',
+    agent: { id: 'session-env-noroot', session: { header: { origin: 'main', delegationDepth: 0 } } },
+    args: { file_path: '/tmp/x.txt' },
+  }
+  const reason = heartbeatGuardReason(ctx, execution)
+  assert.match(String(reason), /心跳根未解析/, '无根必须拒绝，不得返回 undefined')
+  assert.match(String(reason), /session-env-noroot/, '原因必须点名会话，便于恢复')
+})
+
+test('健康：有活跃会话身份但心跳 0 条 → heartbeats warning 必须报出', async () => {
+  const { root } = freshProject('health-zero')
+  addTask(root, loadContract(root).contract, { type: 'feat', title: '活跃工作', stage: 'queued-analysis' })
+  const previous = process.env.DSH_SESSION_ID
+  process.env.DSH_SESSION_ID = 'session-env-zero'
+  try {
+    const report = await collectHealth(root, loadContract(root).contract, { profile: 'fast' })
+    const findings = report.findings
+    const hit = findings.find((item) => item.id === 'heartbeats' && item.level === 'warn')
+    assert.ok(hit, '必须产出 heartbeats warn：' + JSON.stringify(findings))
+    assert.match(hit.message, /没有任何心跳行/)
+    assert.match(hit.message, /session-env-zero/)
+  } finally {
+    if (previous === undefined) delete process.env.DSH_SESSION_ID
+    else process.env.DSH_SESSION_ID = previous
+  }
 })
 
 test('心跳守卫：父心跳 stale 但内存注册表存活 → 放行；子会话不写盘、不残行', () => {
