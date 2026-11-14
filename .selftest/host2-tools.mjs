@@ -1408,16 +1408,23 @@ const decSubAgent = mockAgent('session-dec-sub', decRoot, {
 })
 registerChildAgent(decSubAgent)
 const decSubExec = { agent: decSubAgent }
+// 子代理可以 propose（ask），记录 asked_session=子代理；关闭仍由主会话/用户。
+const subAsked = await decisionTool.execute(
+  { action: 'ask', kind: 'approval', question: '子代理提议：是否允许该变更？', rationale: '子代理需要用户裁决' },
+  decSubExec,
+)
+check('flow_decision ask: subagent proposal accepted', typeof subAsked.decision?.id === 'string' && /^D-/.test(subAsked.decision.id), JSON.stringify(subAsked))
+eq('flow_decision ask: subagent asked_session', subAsked.decision?.asked_session, decSubAgent.id)
+eq('flow_decision ask: subagent proposal status open', subAsked.decision?.status, 'open')
 for (const writeArgs of [
-  { action: 'ask', kind: 'approval', question: '子代理不应建决策', rationale: '违反门控' },
-  { action: 'answer', id: askedApproval.decision?.id, choice: 'approve' },
-  { action: 'withdraw', id: askedApproval.decision?.id, reason: '子代理不应撤回' },
+  { action: 'answer', id: subAsked.decision?.id, choice: 'approve' },
+  { action: 'withdraw', id: subAsked.decision?.id, reason: '子代理不应撤回' },
   { action: 'gc', dryRun: true },
 ]) {
   await throws(
     `flow_decision ${writeArgs.action}: subagent refused`,
     () => decisionTool.execute({ ...writeArgs, root: decRoot }, decSubExec),
-    (message) => message.includes('main session') && message.includes('subagent'),
+    (message) => message.includes('main session') && message.includes('flow_decision ask'),
   )
 }
 const subDecisionList = await decisionTool.execute({ action: 'list', root: decRoot }, decSubExec)

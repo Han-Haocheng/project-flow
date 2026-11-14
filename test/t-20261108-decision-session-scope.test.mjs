@@ -81,11 +81,22 @@ function makeHarness() {
       return archived.ids
     },
   }
+  const toolDefs = new Map()
+  const tools = {
+    register(definition) {
+      toolDefs.set(definition.name, definition)
+      return () => toolDefs.delete(definition.name)
+    },
+    guard() {
+      return () => {}
+    },
+  }
   const ctx = {
     get(name) {
       if (name === 'webServer') return webServer
       if (name === 'agents') return agents
       if (name === 'workspaceRegistry') return workspaceRegistry
+      if (name === 'tools') return tools
       return undefined
     },
     effect(fn) {
@@ -108,6 +119,7 @@ function makeHarness() {
   return {
     ctx,
     archived,
+    toolDefs,
     addRoot(id, root) {
       const agent = { id, session: { cwd: root, header: { origin: 'main' } } }
       live.set(id, agent)
@@ -162,6 +174,33 @@ function seedUnfinishedTask(root, contract, title = '待处理任务') {
 }
 
 // ---------------------------------------------------------------- core read model
+
+test('flow_decision：子会话只能 ask（propose），answer 仍被拒；主会话全通', async () => {
+  const { root, contract } = freshProject('tool-role')
+  const decisionTool = harness.toolDefs.get('flow_decision')
+  assert.ok(decisionTool, 'flow_decision 必须注册')
+  const mainAgent = harness.addRoot('session-main', root)
+  const subAgent = { id: 'session-child', session: { cwd: root, header: { origin: 'subagent', delegationDepth: 1, parentSession: 'session-main' } } }
+  const subExec = { agent: subAgent }
+  const mainExec = { agent: mainAgent }
+
+  const asked = await decisionTool.execute({
+    action: 'ask', root, question: '子会话提议：选哪个？', kind: 'input', rationale: '子会话需要用户裁决',
+  }, subExec)
+  assert.equal(typeof asked.decision?.id, 'string', '子会话 ask 必须成功')
+  assert.equal(asked.decision.asked_session, 'session-child')
+
+  const refused = await decisionTool.execute({ action: 'answer', root, id: asked.decision.id, choice: 'a' }, subExec).then(() => null, (error) => error)
+  assert.ok(refused !== null, '子会话 answer 必须拒绝')
+  assert.match(String(refused.message), /only serve main sessions/)
+  assert.match(String(refused.message), /flow_decision ask/, '失败信息给可执行下一步')
+
+  const own = await decisionTool.execute({
+    action: 'ask', root, question: '主会话的问题？', kind: 'input', rationale: '主会话问用户',
+  }, mainExec)
+  const answered = await decisionTool.execute({ action: 'answer', root, id: own.decision.id, choice: 'yes' }, mainExec)
+  assert.equal(answered.decision?.status, 'answered')
+})
 
 test('读模型按会话过滤：全局视图不变，本会话视图只含自己的记录', () => {
   const { root, contract } = freshProject('filter')

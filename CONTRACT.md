@@ -3261,9 +3261,11 @@ H7/H8/H10/H11 新口径。
 **CLI 是人的逃生口，不是会话能力**（CLI 与插件内部仍调 `core.startHeartbeat`/`endHeartbeat`，
 同一 `lib/core.mjs`；收回的是入口，不是能力）。
 `flow_decision` 的 `action` 为 `ask|list|show|answer|withdraw|gc`，与 CLI `flow decision ...`
-一一对应（同一 `lib/core.mjs`）。`ask`/`answer`/`withdraw`/`gc` 是写动作，**只在主会话可用**：
-子会话调用抛错并提示把待决策项写进最终报告、由主会话建/关 `D-` 记录；`list`/`show` 只读，
-**任意会话可调用**。`ask` 的 `asked_session`/`asked_turn` 缺省取当前心跳；approval 省略
+一一对应（同一 `lib/core.mjs`）。**`ask` 允许子会话作为 proposal**（T-20261114161037）：
+子会话创建的 `D-` 记录 `asked_session` 为该子会话，面板/主会话可见，但关闭仍由主会话/用户完成；
+`answer`/`withdraw`/`gc` 是主会话专属写动作，子会话调用抛错并给出可执行下一步——
+「可继续 ask 提议；若自认主会话则修 header.origin/delegationDepth 或让 agents.roots() 包含本 agent」。
+`list`/`show` 只读，**任意会话可调用**。`ask` 的 `asked_session`/`asked_turn` 缺省取当前心跳；approval 省略
 `recommendation` 等同推荐 `approve`（想推荐拒绝必须显式传 `reject`），`rationale` 仍必填。
 
 ### 9.4 面板决策节（`GET state` 的 `decisions`）
