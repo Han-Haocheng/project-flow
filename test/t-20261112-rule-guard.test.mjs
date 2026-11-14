@@ -22,6 +22,7 @@ function runCli(cwd, args) {
 }
 
 import { initProject, loadContract } from '../lib/core.mjs'
+import { configAuditPath } from '../lib/store/contract.mjs'
 import {
   MIN_REASON_CHARS,
   RULE_GUARD_FILE,
@@ -277,4 +278,54 @@ test('规则基线与 trail 落在 store 根，文件名固定（可被 flow doc
   const { root, contract } = freshRulesProject('path')
   assert.equal(path.basename(ruleGuardPath(root, contract)), RULE_GUARD_FILE)
   assert.equal(ruleGuardPath(root, contract), path.join(root, '.agents/flow', RULE_GUARD_FILE))
+})
+
+test('配置面写入自动留痕：config set dispatch.auto 后 rules 仍绿（无需手工 record）', () => {
+  const { root } = freshRulesProject('config-auto')
+  const contract = loadContract(root).contract
+  initRules(root, contract)
+  assert.equal(checkRules(root, contract).ok, true)
+
+  const set = runCli(root, ['--root', root, 'config', 'set', 'dispatch.auto', 'true', '--actor', 'sess-42', '--reason', '面板开启自动派工'])
+  assert.equal(set.code, 0, set.stdout + set.stderr)
+
+  const after = checkRules(root, contract)
+  assert.equal(after.ok, true, '配置写入必须自动推进 flow.json 基线，precommit 的 rules 步保持绿')
+  const guard = readRuleGuard(root, contract)
+  const entry = guard.trail[guard.trail.length - 1]
+  assert.equal(entry.by, 'sess-42')
+  assert.equal(entry.reason, '面板开启自动派工')
+  assert.equal(entry.changes.length, 1)
+  assert.equal(entry.changes[0].path, '.agents/flow/flow.json')
+  assert.equal(entry.changes[0].scope, 'file')
+  assert.equal(entry.changes[0].from.length, 64)
+  assert.equal(entry.changes[0].to.length, 64)
+
+  const audits = fs.readFileSync(configAuditPath(root), 'utf8').trim().split('\n').map((line) => JSON.parse(line))
+  assert.equal(audits.length, 1, 'config-audit 与 rule trail 并存')
+  assert.equal(audits[0].actor, 'sess-42')
+  assert.equal(audits[0].key, 'dispatch.auto')
+})
+
+test('结构性改动仍须手工留痕：手工改 tasks.dir 会红，配置写入不顺手洗白', () => {
+  const { root } = freshRulesProject('config-structural')
+  const contract = loadContract(root).contract
+  initRules(root, contract)
+  const file = path.join(root, '.agents/flow/flow.json')
+  const config = JSON.parse(fs.readFileSync(file, 'utf8'))
+  config.tasks = { ...(config.tasks ?? {}), dir: '.agents/tasks-custom' }
+  fs.writeFileSync(file, JSON.stringify(config, null, 2) + '\n')
+
+  const red = checkRules(root, contract)
+  assert.equal(red.ok, false)
+  assert.equal(red.code, 'unrecorded-change')
+
+  const set = runCli(root, ['--root', root, 'config', 'set', 'dispatch.auto', 'true', '--actor', 'sess-7', '--reason', '配置切换'])
+  assert.equal(set.code, 0, set.stdout + set.stderr)
+  const still = checkRules(root, contract)
+  assert.equal(still.ok, false, '此前已有未留痕的结构性改动时，配置写入不得自动洗白')
+  assert.equal(still.code, 'unrecorded-change')
+
+  recordRuleChange(root, contract, { reason: '确认结构性改动（手工留痕）', by: 'user' })
+  assert.equal(checkRules(root, contract).ok, true)
 })

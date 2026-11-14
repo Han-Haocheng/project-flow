@@ -2532,7 +2532,7 @@ flow gate rules --record --reason R [--by agent|user]   # 留痕并推进基线�
 
 - **已挂进 precommit 第 10 步**（步骤 id `rules`）：precommit 跑的就是不带参数的 `flow gate rules`（默认校验）。
   所以改 `docs/module-domain.json`、`CONTRACT.md`、`.agents/flow/flow.json` 任一个而没 `--record`，提交前就会红——
-  这不是额外手续，是「不许悄悄改规则」的唯一闸门。
+  这不是额外手续，是「不许悄悄改规则」的唯一闸门（**例外**：配置面写入的 `dispatch.auto` 自动留痕，见下节）。
 
 - `--init` 与 `--record` 互斥（用法错误）；规则文件当前状态不干净（锚点坏/文件缺）时两者都 `invalid`（退出 2）。
 - `--record`：**理由必填且 ≥4 字**（`MIN_REASON_CHARS`），不足 `usage`；
@@ -2552,6 +2552,22 @@ flow gate rules --record --reason R [--by agent|user]   # 留痕并推进基线�
   它**不跑子进程**，所以失败载荷没有 `stdout/stderr/durationMs`（与脚本检查不同）。
 - 可以把`flow gate rules` 挂进 `precommit`（`expect exit 0`）：这样「改规则没留痕」会直接拦提交。
   注意它本身会读到 `flow.json`（可选监视对象），所以门禁的 cwd 必须是项目根。
+
+#### 配置面写入的自动留痕（T-20261114121711）
+
+`writeContractConfig`（`flow config set` 与面板 `POST config` 共用）在成功写入
+`<root>/.agents/flow/flow.json` 后，**自动**为 rule-guard 追加一条 trail 并推进该文件的基线：
+
+- 前提：基线已建立，且基线中 `.agents/flow/flow.json` 的 sha256 恰好等于本次写入前的哈希。
+  若此前已有未留痕改动（哈希对不上），本次**不**留痕、保持红——仍须人工 `--record`，防止一次
+  配置切换顺手洗白结构性改动。
+- 记录内容：`by` = 写入 actor（`--actor` → `DSH_SESSION_ID` → `cli`）；`reason` = 用户填写，未给或
+  不足 4 字时用固定说明「配置写入 dispatch.auto（config-audit 已记录）」。
+- 范围：只推进 `.agents/flow/flow.json` 这一条；`docs/module-domain.json` / `CONTRACT.md` 仍需手工留痕。
+- 该写入同时照旧追加 `config-audit.jsonl`，两条审计并存（配置审计 + 规则留痕）。
+- **结构性字段仍要手工留痕**：`tasks/gates/description/heartbeats/…` 经 `saveContract` 或手工编辑改动时
+  没有自动留痕，precommit 的 `rules` 步仍会红，必须 `flow gate rules --record --reason "..."`。
+
 
 #### 与其它约束的关系
 
