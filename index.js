@@ -713,8 +713,15 @@ export function apply(ctx, config) {
           const names = []
           for (const row of rows) {
             if (row === null || typeof row !== 'object' || typeof row.moduleName !== 'string') continue
+            /* T-20261114214939：实现者只读、按单元改、跑测试、看 git。
+               - bash/持久 bash：无宿主 shell；
+               - executor-ptc：无 run_code（否则 ops_* 以 SDK 绑定绕过）；
+               - dsh-ops：ops 写入口（ops_write_file/ops_edit_file/ops_remove）在无 fs 包时仍注册，整包排除；
+               - dsh-tool-fs：保留包但关闭 write/edit/applyPatch，只留 read/read_image。 */
             if (/dsh-tool-bash|dsh-tool-executor-ptc/.test(row.moduleName)) continue
-            if (names.includes(row.moduleName) === false) names.push(row.moduleName)
+            if (/dsh-ops/.test(row.moduleName)) continue
+            if (names.includes(row.moduleName)) continue
+            names.push(row.moduleName)
           }
           if (names.length === 0) {
             warnMount('pf-worker preset skipped: agentPresets roster has no readable rows', ctx)
@@ -723,9 +730,11 @@ export function apply(ctx, config) {
           dispose = await presetRegistry.register({
             id: 'pf-worker',
             name: 'Project Flow Worker',
-            description: 'project-flow implementer preset without bash tools',
+            description: 'project-flow implementer preset: read + edit_unit + tests + git_read; no bash/run_code/ops-write/fs-write',
             order: 90,
-            plugins: names.map((name) => ({ name })),
+            plugins: names.map((name) => (/dsh-tool-fs$/.test(name)
+              ? { name, config: { read: true, readImage: true, write: false, edit: false, applyPatch: false } }
+              : { name })),
           })
         } catch (error) {
           warnMount(`pf-worker preset registration failed: ${brief(error)}`, ctx)

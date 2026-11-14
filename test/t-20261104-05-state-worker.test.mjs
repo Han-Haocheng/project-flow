@@ -93,7 +93,7 @@ async function disposeMounts() {
 async function mount(roots, config = {}) {
   await disposeMounts()
   const routes = new Map()
-  const presets = { calls: [], async compositionInventory() { return [{ rows: [{ moduleName: 'dsh-agent-core' }, { moduleName: 'dsh-tool-bash' }, { moduleName: 'dsh-tool-bash-persistent' }, { moduleName: 'dsh-tool-executor-ptc' }] }] }, async register(definition) { this.calls.push(definition); return async () => {} } }
+  const presets = { calls: [], async compositionInventory() { return [{ rows: [{ moduleName: 'dsh-agent-core' }, { moduleName: 'dsh-tool-bash' }, { moduleName: 'dsh-tool-bash-persistent' }, { moduleName: 'dsh-tool-executor-ptc' }, { moduleName: 'dsh-ops' }, { moduleName: 'dsh-tool-fs' }, { moduleName: 'dsh-tool-fs-search' }] }] }, async register(definition) { this.calls.push(definition); return async () => {} } }
   const services = {
     agentPresets: presets,
     webServer: {
@@ -570,14 +570,19 @@ test('假死期间事件循环不被阻塞：state-timeout + 主线程同步 fs 
   )
 })
 
-test('index 接线：程序化注册 pf-worker（去掉 bash 两个插件与 ptc executor）', async () => {
+test('index 接线：pf-worker 只读组合（无 bash/ptc/ops，fs 保留 read 关闭 write/edit）', async () => {
   const root = makeProject('preset-register')
   const { presets } = await mount([root])
   await new Promise((resolve) => setTimeout(resolve, 20))
   const definition = presets.calls.find((item) => item.id === 'pf-worker')
   assert.ok(definition, '必须程序化注册 pf-worker：' + JSON.stringify(presets.calls.map((item) => item.id)))
   const names = definition.plugins.map((row) => row.name)
-  assert.deepEqual(names, ['dsh-agent-core'], 'bash 与 executor-ptc 不得进入 preset（ptc 会把 bash 以 SDK 绑定绕过）')
+  assert.deepEqual(names, ['dsh-agent-core', 'dsh-tool-fs', 'dsh-tool-fs-search'], 'bash/executor-ptc/ops 不得进入 preset')
+  const fsRow = definition.plugins.find((row) => row.name === 'dsh-tool-fs')
+  assert.equal(fsRow.config.write, false, 'fs 包必须关闭 write')
+  assert.equal(fsRow.config.edit, false, 'fs 包必须关闭 edit')
+  assert.equal(fsRow.config.read, true, 'fs 包必须保留 read')
+  assert.equal(names.some((name) => /dsh-ops|bash|executor-ptc/.test(name)), false)
 })
 
 test('index 接线：mountSettings.autoDispatch 进 payload（契约无键→settings；契约有键仍 project）', async () => {

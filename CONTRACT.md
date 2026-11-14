@@ -757,10 +757,12 @@ preset id 为 1–40 位 `[A-Za-z0-9-]`，空串/`--unset` 表示显式禁用该
 解析优先级 **项目契约 `dispatch.presets` > 插件 mount `config.dispatch.presets`**（T-20261114210721，与 `dispatch.auto` 同源）；契约显式空串时不得回退到 config；
 `get/explain dispatch.presets[.<role>]` 返回角色→preset 映射/来源；同一写路径仍走 config-audit 与 rules 留痕。
 
-**pf-worker 组合（T-20261114144117 / T-20261114160329）**：程序化注册时从 roster 过滤 `dsh-tool-bash`、
-`dsh-tool-bash-persistent` 与 `dsh-tool-executor-ptc`。PTC 的 `run_code` 会把已注册工具以 SDK 绑定暴露，
-不排除 executor 时 `tools.bash` 仍可从 run_code 触达（真机实测 PROBE-OK）；排除后子代理没有 run_code，
-edit/write/ops/run_tests/git_read 仍可用。
+**pf-worker 组合（T-20261114144117 / T-20261114160329 / T-20261114214939）**：程序化注册时从 roster 过滤
+`dsh-tool-bash`、`dsh-tool-bash-persistent`、`dsh-tool-executor-ptc` 与 `dsh-ops`，并把 `dsh-tool-fs` 以
+`config:{read:true, readImage:true, write:false, edit:false, applyPatch:false}` 挂入。三类写入口都关闭：
+① `dsh-tool-fs` 的 write/edit/applyPatch；② `dsh-ops` 的 `ops_write_file`/`ops_edit_file`/`ops_remove`（它在无 fs 包时仍注册，是后门）；
+③ bash 两包与 PTC executor（`run_code` 会把工具以 SDK 绑定暴露）。实现者最终只有读（read/read_image/glob/grep）、
+`edit_unit`、`run_tests`、`git_read`；写文件唯一入口是 `edit_unit`。
 
 `set` 走 `flow.json` 的**写锁 + CAS**（`--expected-revision` 取 sha256 前 16 位，
 不匹配报 `conflict`）、只接受 `true|false`（未知键/非法值 `usage`），`--unset` 清除；写入前后回显 diff，
