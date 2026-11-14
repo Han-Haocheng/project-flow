@@ -368,14 +368,30 @@ const ctx = makeCtx({
 applyAll(ctx)
 
 check('store fixture initialized', initResult.created.includes('.agents/flow/flow.json'), JSON.stringify(initResult))
-// The three sub-plugins add tools only; every route stays on the shared entry.
-eq('routes registered', routes.length, 3)
+// 路由名集合即契约：新增路由必须显式改这里，多注册一条垃圾路由同样判红。
+const EXPECTED_ROUTE_PATHS = [
+  '/api/project-flow/state',
+  '/api/project-flow/init',
+  '/api/project-flow/gate',
+  '/api/project-flow/config',
+]
+const actualRoutePaths = routes.map((entry) => entry.path).sort()
+const expectedRoutePaths = [...EXPECTED_ROUTE_PATHS].sort()
+const missingRoutes = expectedRoutePaths.filter((entry) => actualRoutePaths.includes(entry) === false)
+const unexpectedRoutes = actualRoutePaths.filter((entry) => expectedRoutePaths.includes(entry) === false)
+check(
+  'routes registered (name set)',
+  missingRoutes.length === 0 && unexpectedRoutes.length === 0,
+  `missing=${JSON.stringify(missingRoutes)} unexpected=${JSON.stringify(unexpectedRoutes)} actual=${JSON.stringify(actualRoutePaths)}`,
+)
 const route = routes.find((entry) => entry.path === '/api/project-flow/state')
 const initRoute = routes.find((entry) => entry.path === '/api/project-flow/init')
 const gateRoute = routes.find((entry) => entry.path === '/api/project-flow/gate')
+const configRoute = routes.find((entry) => entry.path === '/api/project-flow/config')
 check('state route present', route !== undefined && route.kind === 'exact')
 check('init route present', initRoute !== undefined && initRoute.kind === 'exact')
 check('gate route present', gateRoute !== undefined && gateRoute.kind === 'exact')
+check('config route present', configRoute !== undefined && configRoute.kind === 'exact')
 
 // ------------------------------------------------------------- tool surface
 

@@ -358,11 +358,28 @@ mkdirSync(INIT, { recursive: true })
 // --------------------------------------------------------------------- run
 
 apply(makeCtx([ALPHA, QBANK, legacyRoot, brokenRoot, PLAIN, INIT]))
-check('routes registered', routes.length === 3, `routes=${routes.length}`)
+// 路由名集合即契约：新增路由必须显式改这里，多注册一条垃圾路由同样判红。
+const EXPECTED_ROUTE_PATHS = [
+  '/api/project-flow/state',
+  '/api/project-flow/init',
+  '/api/project-flow/gate',
+  '/api/project-flow/config',
+]
+const actualRoutePaths = routes.map((entry) => entry.path).sort()
+const expectedRoutePaths = [...EXPECTED_ROUTE_PATHS].sort()
+const missingRoutes = expectedRoutePaths.filter((entry) => actualRoutePaths.includes(entry) === false)
+const unexpectedRoutes = actualRoutePaths.filter((entry) => expectedRoutePaths.includes(entry) === false)
+check(
+  'routes registered (name set)',
+  missingRoutes.length === 0 && unexpectedRoutes.length === 0,
+  `missing=${JSON.stringify(missingRoutes)} unexpected=${JSON.stringify(unexpectedRoutes)} actual=${JSON.stringify(actualRoutePaths)}`,
+)
 const route = routes.find((entry) => entry.path === '/api/project-flow/state')
 const initRoute = routes.find((entry) => entry.path === '/api/project-flow/init')
 const gateRoute = routes.find((entry) => entry.path === '/api/project-flow/gate')
+const configRoute = routes.find((entry) => entry.path === '/api/project-flow/config')
 check('gate route is exact POST path', gateRoute?.kind === 'exact' && gateRoute?.path === '/api/project-flow/gate', JSON.stringify(gateRoute?.kind))
+check('config route is exact POST path', configRoute?.kind === 'exact' && configRoute?.path === '/api/project-flow/config', JSON.stringify(configRoute?.kind))
 check('state route is exact GET path', route?.kind === 'exact' && route?.path === '/api/project-flow/state', JSON.stringify(route?.kind))
 check(
   'init route is exact POST path',
