@@ -9,6 +9,7 @@ import path from 'node:path'
 import { getTask, initProject, loadContract } from '../lib/core.mjs'
 import { writeContractConfig } from '../lib/store/contract.mjs'
 import { apply as applyTasks } from '../tasks.js'
+import { dispatchTask } from '../lib/dispatch.mjs'
 
 const ROOTS = []
 after(() => { for (const root of ROOTS) { try { fs.rmSync(root, { recursive: true, force: true }) } catch { /* best effort */ } } })
@@ -20,18 +21,19 @@ function fresh(label) {
   return { root, contract: loadContract(root).contract }
 }
 
-function makeHost(root, pluginConfig, withAgents = true) {
+function makeHost(root, pluginConfig, agentsOption = true) {
   const calls = []
   const service = { calls, async startActivation(spec) { calls.push(spec); return { childId: 'child-' + calls.length } } }
   const registered = new Map()
   const tools = { register(def) { registered.set(def.name, def); return () => registered.delete(def.name) }, guard() { return () => {} }, get(name) { return registered.has(name) ? { name } : undefined } }
   const mainAgent = { id: 'session-main', session: { cwd: root, header: { origin: 'main', delegationDepth: 0 } } }
-  const agents = { get: (id) => (id === mainAgent.id ? mainAgent : undefined), list: () => [mainAgent], roots: () => [mainAgent] }
+  const defaultAgents = { get: (id) => (id === mainAgent.id ? mainAgent : undefined), list: () => [mainAgent], roots: () => [mainAgent] }
+  const agents = agentsOption === false ? undefined : (agentsOption !== null && typeof agentsOption === 'object' ? agentsOption : defaultAgents)
   const ctx = {
     get(name) {
       if (name === 'tools') return tools
       if (name === 'subagents') return service
-      if (name === 'agents') return withAgents ? agents : undefined
+      if (name === 'agents') return agents
       if (name === 'workingDirectory') return { get: () => root }
       return undefined
     },
@@ -94,6 +96,36 @@ test('无 exec.agent 且无 agents 注册表 → spawn 不传 parent 字段（�
   assert.equal(host.calls.length, 1, '仍应派工，只是不带 parent')
   assert.equal(Object.prototype.hasOwnProperty.call(host.service.calls[0].request, 'parent'), false, '不得出现 parent: undefined')
   assert.equal(getTask(root, loadContract(root).contract, added.task.id).stage, 'analyzing')
+})
+
+test('parent 候选校验：不可解析 requester → 不带 parent；可解析 requester/roots → 用活 agent', async () => {
+  const { root, contract } = fresh('parent-validate')
+  const mainAgent = { id: 'session-main', session: { cwd: root } }
+  const ghostTask = { ...getTask(root, contract, (await import('../lib/core.mjs')).addTask(root, contract, { type: 'feat', title: '候选', stage: 'queued-analysis' }).id), dispatch: { requester: 'session-ghost' } }
+
+  const mk = (agents) => {
+    const calls = []
+    const service = { calls, async startActivation(spec) { calls.push(spec); return { childId: 'child-' + calls.length } } }
+    const ctx = { get: (name) => (name === 'agents' ? agents : name === 'subagents' ? service : undefined) }
+    return { ctx, calls }
+  }
+
+  // 1) requester 与 roots 都不可解析 → 完全不带 parent。
+  const none = mk({ get: () => undefined, roots: () => [] })
+  await dispatchTask({ ctx: none.ctx, agent: { id: 'session-dead' }, task: ghostTask, root, provider: 'spawn' })
+  assert.equal(Object.prototype.hasOwnProperty.call(none.calls[0].request, 'parent'), false, '全部不可解析时不得带 parent')
+
+  // 2) requester 可解析 → parent 为该 id（exec.agent 不可解析也不影响）。
+  const live = { id: 'session-live', session: { cwd: root } }
+  const fromRequester = mk({ get: (id) => (id === 'session-live' ? live : undefined), roots: () => [] })
+  const liveTask = { ...ghostTask, dispatch: { requester: 'session-live' } }
+  await dispatchTask({ ctx: fromRequester.ctx, agent: { id: 'session-dead' }, task: liveTask, root, provider: 'spawn' })
+  assert.equal(fromRequester.calls[0].request.parent.id, 'session-live')
+
+  // 3) roots()[0] 可解析 → 用它（requester 仍是 ghost）。
+  const fromRoots = mk({ get: (id) => (id === mainAgent.id ? mainAgent : undefined), roots: () => [mainAgent.id] })
+  await dispatchTask({ ctx: fromRoots.ctx, agent: undefined, task: ghostTask, root, provider: 'spawn' })
+  assert.equal(fromRoots.calls[0].request.parent.id, 'session-main')
 })
 
 test('插件 config.auto=true 但契约 false → 契约优先，不派工', async () => {

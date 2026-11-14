@@ -126,6 +126,13 @@ function makeHost(root, { subagents, team, config, capabilities, autoDefault = t
         if (subagents === null || subagents === undefined) return subagents
         return capabilities === undefined ? subagents : { ...subagents, capabilities }
       }
+      if (name === 'agents') {
+        return {
+          get: (id) => (id === 'session-main' && mainAgent !== undefined ? mainAgent : undefined),
+          list: () => (mainAgent === undefined ? [] : [mainAgent]),
+          roots: () => (mainAgent === undefined ? [] : [mainAgent]),
+        }
+      }
       if (name === 'agentTeams') return team
       if (name === 'workingDirectory') return { get: () => root }
       return undefined
@@ -153,10 +160,11 @@ function makeHost(root, { subagents, team, config, capabilities, autoDefault = t
       : config.dispatch === undefined
         ? { ...config, dispatch: { auto: true } }
         : config
+  const mainAgent = { id: 'session-main', session: { cwd: root, header: { origin: 'main', delegationDepth: 0 } } }
   applyTasks(ctx, resolved)
   const tool = registered.get('flow_task')
   assert.ok(tool, 'flow_task 应注册')
-  const exec = { agent: { id: 'session-main', session: { cwd: root, header: { origin: 'main', delegationDepth: 0 } } } }
+  const exec = { agent: mainAgent }
   return { tool, exec }
 }
 
@@ -479,7 +487,16 @@ function recordDeps(root, contract, subagents, task) {
   return {
     deps: {
       c: core,
-      ctx: { get: (name) => (name === 'subagents' ? subagents : undefined) },
+      ctx: {
+        get(name) {
+          if (name === 'subagents') return subagents
+          if (name === 'agents') {
+            const main = host.exec.agent
+            return { get: (id) => (id === main.id ? main : undefined), list: () => [main], roots: () => [main] }
+          }
+          return undefined
+        },
+      },
       agent: host.exec.agent,
       root,
       contract,
