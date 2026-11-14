@@ -2934,7 +2934,9 @@ test('CLI init：默认种门禁，--no-gates 不种，人类输出提示', () =
   const init = runCli(seeded, ['init', '--name', 'seeded', '--json'])
   assert.equal(init.code, 0)
   assert.deepEqual(init.json.data.seededGates, ['session-open', 'precommit', 'tests', 'staged-files', 'release'])
-  assert.equal(runCli(seeded, ['gate', 'list', '--json']).json.data.length, 5)
+  const seededList = runCli(seeded, ['gate', 'list', '--json']).json.data
+  assert.equal(seededList.filter((gate) => gate.scope === 'project').length, 5)
+  assert.equal(seededList.filter((gate) => gate.scope === 'global').length, 3, 'gate list 合并展示全局门禁')
 
   const human = tempRoot('cli-init-human')
   const humanRun = runCli(human, ['init', '--name', 'human'])
@@ -2945,7 +2947,9 @@ test('CLI init：默认种门禁，--no-gates 不种，人类输出提示', () =
   const bareRun = runCli(bare, ['init', '--name', 'bare', '--no-gates', '--json'])
   assert.equal(bareRun.code, 0)
   assert.deepEqual(bareRun.json.data.seededGates, [])
-  assert.deepEqual(runCli(bare, ['gate', 'list', '--json']).json.data, [])
+  const bareList = runCli(bare, ['gate', 'list', '--json']).json.data
+  assert.equal(bareList.length, 3, '--no-gates 只是不种项目门禁，全局模板仍展示')
+  assert.ok(bareList.every((gate) => gate.scope === 'global'))
 })
 
 // ------------------------------------------------------------------ CLI 心跳

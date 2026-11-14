@@ -260,7 +260,8 @@
         "test/t-20261114105243-auto-soak.test.mjs",
         "test/t-20261114112214-config-route.test.mjs",
         "test/t-20261114120635-auto-contract.test.mjs",
-        "test/t-20261114144117-02-narrow-tools.test.mjs"
+        "test/t-20261114144117-02-narrow-tools.test.mjs",
+        "test/t-20261114162553-decision-panel.test.mjs"
       ],
       "semantics": "存储基础：契约骨架、记录原语、锁、原子写、路径 containment、进程树。"
     },
@@ -430,7 +431,8 @@
         "lib/gates/",
         "lib/runner.mjs",
         "lib/checks.mjs",
-        "lib/tools/gates.mjs"
+        "lib/tools/gates.mjs",
+        "test/t-20261114-gate-scope.test.mjs"
       ],
       "shared": [
         "lib/core.mjs",
@@ -457,7 +459,8 @@
         "test/t-20261111-gate-expect-docs.test.mjs",
         "test/t-20261111-gate-expect-tool.test.mjs",
         "test/t-20261112-gate-kinds.test.mjs",
-        "test/t-20261112-rule-guard.test.mjs"
+        "test/t-20261112-rule-guard.test.mjs",
+        "test/t-20261114-gate-scope.test.mjs"
       ],
       "semantics": "门禁模块：门禁定义、步骤执行与 flow check 检查器。"
     },

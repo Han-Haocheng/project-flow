@@ -364,6 +364,7 @@ const EXPECTED_ROUTE_PATHS = [
   '/api/project-flow/init',
   '/api/project-flow/gate',
   '/api/project-flow/config',
+  '/api/project-flow/decision/answer',
 ]
 const actualRoutePaths = routes.map((entry) => entry.path).sort()
 const expectedRoutePaths = [...EXPECTED_ROUTE_PATHS].sort()
@@ -378,8 +379,10 @@ const route = routes.find((entry) => entry.path === '/api/project-flow/state')
 const initRoute = routes.find((entry) => entry.path === '/api/project-flow/init')
 const gateRoute = routes.find((entry) => entry.path === '/api/project-flow/gate')
 const configRoute = routes.find((entry) => entry.path === '/api/project-flow/config')
+const decisionRoute = routes.find((entry) => entry.path === '/api/project-flow/decision/answer')
 check('gate route is exact POST path', gateRoute?.kind === 'exact' && gateRoute?.path === '/api/project-flow/gate', JSON.stringify(gateRoute?.kind))
 check('config route is exact POST path', configRoute?.kind === 'exact' && configRoute?.path === '/api/project-flow/config', JSON.stringify(configRoute?.kind))
+check('decision route is exact POST path', decisionRoute?.kind === 'exact' && decisionRoute?.path === '/api/project-flow/decision/answer', JSON.stringify(decisionRoute?.kind))
 check('state route is exact GET path', route?.kind === 'exact' && route?.path === '/api/project-flow/state', JSON.stringify(route?.kind))
 check(
   'init route is exact POST path',

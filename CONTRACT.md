@@ -493,9 +493,15 @@ manifest 声明的所有路径（`store.root`、`experiments.dir`、`tasks.dir`�
     （报告文件不删）。
   - **与 claim/release 对齐**：`flow task release <id> --agent A --outcome ok --file <报告> --summary S`
     在同一次写入里登记产物，并把指针挂到被关闭的 claim 回执的 `artifact` 字段——不另造第二套回执。
-  - **阶段交接**：analyzer 应在 `analyzing → queued-implementation` 前写产物、implementer 在
-    `implementing → queued-review` 前、reviewer 在 `reviewing → done` 前。本版只是**警告**：缺产物给
-    `task-artifact-missing:`，不阻断（观察期，避免把存量卡一刀切）；硬门留待后续卡。
+  - **阶段交接硬门（T-20261114161025）**：analyzer 在 `analyzing → queued-implementation` 前、
+    reviewer 在 `reviewing → done` 前必须有对应角色产物（implementer 的 `implementing → queued-review`
+    仍只警告）。产物路径固定 `.agents/reports/<task-id>/<role>-<ts>.md`，正文骨架四段：
+    `## 结论` / `## 证据（文件:行）` / `## 风险` / `## 建议动作`，全文 **≥200 字符**；缺产物或骨架
+    不合格 → `invalid`（文案给出缺哪类、去哪写、怎么写）。确需豁免：`flow task update <id>
+    --stage <目标> --no-artifact <理由>`，会在同一次写入追加 checkpoint `kind:'no-artifact'`
+    并在 notes 留痕；没有 reason 的豁免不算数。**落地口径**：CLI（用户/前端路径）显式按硬门执行；
+    `flow_task`/插件等程序化调用暂按 warning（插件侧尚未统一写产物），避免把自动流水线卡死——
+    插件接入产物写入后统一切 hard（与 T-20261114161527 决策强制化一并推进）。
   - **消息信封（七字段，唯一交接格式）**：会话之间只发信封，正文留在 artifact 与任务里，不复制叙事。
     字段固定为 `task`（T-id）/ `role`（analyzer | implementer | reviewer）/ `status`（working | blocked |
     done | failed）/ `artifact`（`.agents/reports/<task-id>/<role>-<ts>.md`，无产物写 `n/a`）/
@@ -873,6 +879,7 @@ reject 后写 `[needs-human]` 并停止自动重试。reviewer 结束但卡仍�
   "id": "precommit",                    // ^[a-z0-9][a-z0-9-]{1,40}$
   "title": "提交前检查",
   "phase": "commit",                    // commit | release | manual
+  "scope": "project",                   // global | project，默认 project；global 只能由插件模板提供
   "enabled": true,
   "kind": "behavior",                   // structure | behavior，默认 behavior（见下方分类规则）
   "mount": { "level": "feature" },      // level: layer|module|feature|aspect；module/aspect 必须带 target
@@ -893,6 +900,15 @@ reject 后写 `[needs-human]` 并停止自动重试。reviewer 结束但卡仍�
 ```
 
 - 未指定 id 时用标题推导 slug（小写、非字母数字转 `-`，截 40），推不出则要求显式 `--id`。
+- **范围（`scope`）**：`project`（缺省，落 `.agents/gates/<id>.json`）与 `global` 两类。
+  `global` 只由插件内置模板（`lib/gates/global.mjs`）提供，不依赖项目 store：
+  **未初始化**的项目也能 `flow gate list` 列出、`flow gate run <id>` / `--phase` 运行；
+  `flow init` 后全局与项目门禁合并展示（项目记录一律 `scope=project`）。
+  项目**可增不可减**：`gate add` 不能用 `scope=global`、不能用模板 id 影子化全局门禁；
+  `gate update/rm` 全局 id 直接 `usage` 拒绝。禁用全局门禁只能改契约
+  `gates.disabled.<id> = { reason, by?, at? }`（`reason` ≥ 4 字，否则 sanitize 丢弃并记
+  `manifest-invalid`，门禁保持启用）；改 `flow.json` 本身由 rule-guard 要求
+  `flow gate rules --record --reason ...` 留痕。`gate enable/disable` 的开关只适用于项目门禁。
 - **分类（`kind`）与挂载（`mount`）**：`structure` 门禁验证「结构/归属没被破坏」，可挂四层
   `layer|module|feature|aspect`；`behavior` 门禁验证「功能被做出来没有」，**只准挂
   `mount.level=feature`**。挂 `module`/`aspect` 时必须给 `mount.target`
@@ -2819,6 +2835,7 @@ linked worktree 里的会话读写同一份心跳；解析降级时记 `heartbea
 | GET | `/api/project-flow/state?root=<dir>` | 只读投影：实验树、任务、门禁、心跳、决策 |
 | POST | `/api/project-flow/init` | 初始化台账（`{root}`），走 core |
 | POST | `/api/project-flow/gate` | 门禁开关（`{root, id, enabled}`），走 core |
+| POST | `/api/project-flow/decision/answer` | 面板回答决策（`{root,id,choice,note?,expectedRevision?}`）；choice 必须命中 options（approval=approve/reject）；answered→409，不存在→404，缺 choice→400，stale expectedRevision→409；走 `answerDecision`（`answer.by=user`） |
 | POST | `/api/project-flow/config` | 配置写入（`{root,key,value,expectedRevision,actor?,reason?}`）；`expectedRevision` **必填**（缺→400 `missing-expected-revision`，先 GET state 取 revision）；与 `flow config set` 共用 `writeContractConfig`（写锁 + CAS + 审计）；响应 `{ok,data:{key,value,revision,writtenRoot}}`，linked worktree 的 `writtenRoot` 指主工作树；stale→409，非法键/值/无 store→400 |
 
 `root` 缺省取宿主 cwd；它必须是已注册工作区、其子目录，或自带 `.agents/flow` store 的目录。
@@ -3269,6 +3286,11 @@ H7/H8/H10/H11 新口径。
 `recommendation` 等同推荐 `approve`（想推荐拒绝必须显式传 `reject`），`rationale` 仍必填。
 
 ### 9.4 面板决策节（`GET state` 的 `decisions`）
+
+- 面板可写：`POST /api/project-flow/decision/answer`（HTTP 即用户动作，不受子会话写门限制）；
+- `decisions.open`（T-20261114162553）：open 决策按 `asked_at` 倒序、上限 10，行含
+  `{id,kind,question,rationale,options[{id,label,impact}],askedAt,askedSession,recommendation}`；
+  `answeredRecently` 暂为 `[]`；读取失败/无 store 降级为 `{open:[],answeredRecently:[]}`。
 
 - payload 形状（`data.decisions`）：`{items, counts}`。`counts` 与
   `readStoreState().decisions.counts`、`summarizeDecisions(root, contract,

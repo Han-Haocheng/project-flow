@@ -200,7 +200,7 @@ claim 追加一条 open 回执 `{kind:'claim', role, agent, session?, from, to, 
 
 **task** — 必填：schema、id、title、status、parent、owner、scope、acceptance、checkpoints、commits、notes、created_at、updated_at；可选：type、stage、done_at、archived_at、experiment、team、source、veto、decision、verification
 
-**gate** — 必填：schema、id、title、phase、enabled、steps、created_at、updated_at；可选：allowUnknownExpect、kind、mount、failFast、lastRun
+**gate** — 必填：schema、id、title、phase、scope、enabled、steps、created_at、updated_at；可选：allowUnknownExpect、kind、mount、failFast、description、lastRun（`scope=global` 是插件内置模板，项目只能新增 `project` 门禁）
 
 **gateStep** — 必填：id、run、expect、timeoutSeconds；可选：kind
 
@@ -219,6 +219,8 @@ claim 追加一条 open 回执 `{kind:'claim', role, agent, session?, from, to, 
 - `cleanup` 的三个数组各 ≤20 项，空数组 = 该类无清理项；`cleanupAt` 为 ISO 时间戳或 null。
 - `metrics` 是自由指标表（对象，键名由实验决定，值为数字/字符串）。
 - `task.stage` 与 `task.type` 可为 null/缺省（legacy 记录、刚建的 draft）；状态机见 CONTRACT §3.2.1。
+- `gate.scope` 取 `global|project`（缺省 project）：`global` 由插件模板提供，未初始化项目也能列出并运行；
+  项目只能把全局门禁在契约 `gates.disabled.<id>` 里禁用（必须写 reason ≥ 4 字），不能删除或改 scope。
 - `gate.kind` 取 `structure|behavior`；`gate.mount.level` 取 `layer|module|feature|aspect`，
   且 `behavior` 只准 `mount.level=feature`；`mount.target` 在 module/aspect 层必填。
 - `gateRun.segments` 是结构/行为两段各自的计数（`{kind,total,passed,failed,ok,steps}`）；
