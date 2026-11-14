@@ -88,6 +88,8 @@ window.__ModuleLoader__.load({
     const GATE_ENDPOINT = 'api/project-flow/gate';
     /** Config write surface (same-origin): `{ root, key, value, reason }`. */
     const CONFIG_ENDPOINT = 'api/project-flow/config';
+    /** User answer for one decision; body `{ root, id, choice }`. */
+    const DECISION_ANSWER_ENDPOINT = 'api/project-flow/decision/answer';
     const POLL_MS = 2500;
     const CLOCK_MS = 1000;
     const MAX_TREE_ROWS = 300;
@@ -396,6 +398,19 @@ window.__ModuleLoader__.load({
       'decisions.copyAria': '复制决策 {id} 的回答命令',
       'decisions.more': '还有 {n} 条',
       'decisions.empty': '没有待决策',
+      'decisions.badge': '待决 {n}',
+      'decisions.rationale': '理由',
+      'decisions.askedAt': '提问于',
+      'decisions.recommended': '建议',
+      'decisions.optionsAria': '回答选项',
+      'decisions.noOptions': '没有可选项',
+      'decisions.confirmChoice': '确认选择「{label}」？',
+      'decisions.confirm': '确认回答',
+      'decisions.cancel': '取消',
+      'decisions.answering': '提交中…',
+      'decisions.answered': '已答',
+      'decisions.answerFailed': '回答失败：{message}',
+      'decisions.answerFailedGeneric': '回答失败',
       'misc.dash': '—',
       'misc.count': '{n} 条',
     };
@@ -652,6 +667,19 @@ window.__ModuleLoader__.load({
       'decisions.copyAria': 'Copy the answer command for {id}',
       'decisions.more': '{n} more',
       'decisions.empty': 'No pending decisions',
+      'decisions.badge': 'Pending {n}',
+      'decisions.rationale': 'Rationale',
+      'decisions.askedAt': 'Asked',
+      'decisions.recommended': 'Recommended',
+      'decisions.optionsAria': 'Answer options',
+      'decisions.noOptions': 'No options',
+      'decisions.confirmChoice': 'Confirm choosing “{label}”?',
+      'decisions.confirm': 'Confirm answer',
+      'decisions.cancel': 'Cancel',
+      'decisions.answering': 'Submitting…',
+      'decisions.answered': 'Answered',
+      'decisions.answerFailed': 'Answer failed: {message}',
+      'decisions.answerFailedGeneric': 'Answer failed',
       'misc.dash': '—',
       'misc.count': '{n}',
     };
@@ -993,25 +1021,73 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * `decisions` is `{ items, counts }`; a missing, non-object or hostile
-     * section becomes `{ items: [], counts: zeros }`. The seven counts are the
-     * Host's tally — a missing key stays 0 here instead of being derived from
-     * `items`, because the card keys off `counts.open`.
+     * One answerable open decision from the new `decisions.open` projection
+     * (T-20261114162553): complete options with impact, rationale, askedAt and
+     * recommendation. Fields degrade to '' / [] on hostile input.
+     */
+    function normalizeOpenDecision(raw) {
+      const item = asObject(raw);
+      const options = asArray(item.options)
+        .map((option) => {
+          const entry = asObject(option);
+          const id = asText(entry.id).trim();
+          const label = asText(entry.label);
+          if (id === '' && label === '') return null;
+          return { id, label, impact: asText(entry.impact) };
+        })
+        .filter(Boolean);
+      const askedAt = asText(item.askedAt !== undefined ? item.askedAt : item.asked_at);
+      const askedSession = asText(item.askedSession !== undefined ? item.askedSession : item.asked_session);
+      return {
+        id: asText(item.id).trim(),
+        kind: asText(item.kind),
+        status: asText(item.status) || 'open',
+        question: asText(item.question),
+        rationale: asText(item.rationale),
+        options,
+        askedAt,
+        askedSession,
+        recommendation: asText(item.recommendation),
+        escalated: item.escalated === true,
+        ageSeconds: asNumber(item.ageSeconds, null),
+      };
+    }
+
+    /**
+     * `decisions` accepts both the old `{items, counts}` payload (kept for old
+     * hosts and the legacy list card) and the new `{open, answeredRecently}`
+     * projection. A payload without the section returns null, so the panel does
+     * not mount an empty decisions card at all.
      */
     function normalizeDecisions(raw) {
       const section = asObject(raw);
+      if (Object.keys(section).length === 0) return null;
       const countsSrc = asObject(section.counts);
       const counts = {};
       DECISION_COUNT_KEYS.forEach((key) => {
         counts[key] = asNumber(countsSrc[key], 0);
       });
+      const hasOpen = Array.isArray(section.open);
+      const open = hasOpen
+        ? asArray(section.open)
+            .map(normalizeOpenDecision)
+            .filter((item) => item.id !== '')
+        : [];
+      if (hasOpen && Object.keys(countsSrc).length === 0) {
+        counts.open = open.length;
+        counts.total = Math.max(counts.total, open.length);
+      }
       return {
         items: asArray(section.items)
           .filter((entry) => entry && typeof entry === 'object' && !Array.isArray(entry))
           .map(normalizeDecision),
         counts,
+        ...(hasOpen ? { open } : {}),
+        ...(hasOpen ? { answeredRecently: asArray(section.answeredRecently) } : {}),
       };
     }
+
+
 
     /**
      * The single line that answers one decision: the recommendation, else the
@@ -2923,28 +2999,256 @@ window.__ModuleLoader__.load({
     }
 
     /**
+     * One answerable open decision (T-20261114162553): question, rationale,
+     * kind/askedAt, option buttons (label + impact), the host recommendation and
+     * a two-step confirm before the POST. The option group is labelled by the
+     * question so screen readers announce the choices in context.
+     */
+    function DecisionOpenRow(props) {
+      const item = asObject(props.item);
+      const t = props.t;
+      const now = props.now;
+      const id = asText(item.id);
+      const questionId = 'project-flow-decision-question-' + (id || 'row');
+      const options = asArray(item.options);
+      const recommended = asText(item.recommendation);
+      const answered = props.answered === true;
+      const chosen = asText(props.chosen) || null;
+      const busy = props.busy === true;
+      const error = asText(props.error);
+      const chosenOption = chosen === null ? null : options.find((option) => asText(option.id) === chosen) || null;
+      const askedMs = Date.parse(asText(item.askedAt));
+      const askedText = Number.isFinite(askedMs) ? relativeMoment(askedMs, now, t) : asText(item.askedAt);
+      const answer = () => {
+        if (typeof props.onConfirm === 'function') return props.onConfirm();
+        return undefined;
+      };
+      return React.createElement(
+        'li',
+        {
+          className:
+            'project-flow-decisionRow project-flow-decisionRow--answer' +
+            (answered ? ' project-flow-decisionRow--answered' : ''),
+        },
+        React.createElement('span', { className: 'project-flow-decisionId', title: id || undefined }, id || t('misc.dash')),
+        asText(item.kind) ? React.createElement(Chip, null, asText(item.kind)) : null,
+        answered
+          ? React.createElement('span', { className: 'project-flow-chip project-flow-decisionAnswered' }, t('decisions.answered'))
+          : null,
+        askedText
+          ? React.createElement(
+              'span',
+              { className: 'project-flow-muted project-flow-decisionAge', title: asText(item.askedAt) || undefined },
+              t('decisions.askedAt') + ' ' + askedText
+            )
+          : null,
+        React.createElement(
+          'p',
+          { className: 'project-flow-decisionQuestion', id: questionId },
+          asText(item.question) || t('misc.dash')
+        ),
+        asText(item.rationale)
+          ? React.createElement(
+              'p',
+              { className: 'project-flow-muted project-flow-decisionRationale' },
+              React.createElement('span', { className: 'project-flow-decisionRationaleLabel' }, t('decisions.rationale') + '：'),
+              item.rationale
+            )
+          : null,
+        answered
+          ? null
+          : React.createElement(
+              'div',
+              {
+                className: 'project-flow-decisionOptions',
+                role: 'group',
+                'aria-labelledby': questionId,
+                'aria-label': t('decisions.optionsAria'),
+              },
+              options.length === 0
+                ? React.createElement('span', { className: 'project-flow-muted' }, t('decisions.noOptions'))
+                : options.map((option, index) => {
+                    const optionId = asText(option.id);
+                    const label = asText(option.label) || optionId || t('misc.dash');
+                    const impact = asText(option.impact);
+                    const isChosen = chosen !== null && chosen === optionId;
+                    return React.createElement(
+                      'button',
+                      {
+                        type: 'button',
+                        className:
+                          'project-flow-decisionOption' +
+                          (isChosen ? ' project-flow-decisionOption--chosen' : '') +
+                          (recommended !== '' && recommended === optionId ? ' project-flow-decisionOption--recommended' : ''),
+                        key: optionId || 'option-' + index,
+                        'aria-pressed': isChosen ? true : false,
+                        onClick: () => {
+                          if (typeof props.onSelect === 'function') props.onSelect(optionId);
+                        },
+                      },
+                      React.createElement('span', { className: 'project-flow-decisionOptionLabel' }, label),
+                      impact
+                        ? React.createElement('span', { className: 'project-flow-decisionOptionImpact' }, impact)
+                        : null,
+                      recommended !== '' && recommended === optionId
+                        ? React.createElement('span', { className: 'project-flow-decisionRecommend' }, t('decisions.recommended'))
+                        : null
+                    );
+                  })
+            ),
+        chosenOption === null || answered
+          ? null
+          : React.createElement(
+              'div',
+              { className: 'project-flow-decisionConfirm' },
+              React.createElement(
+                'p',
+                { className: 'project-flow-decisionConfirmText' },
+                t('decisions.confirmChoice', { label: asText(chosenOption.label) || chosen })
+              ),
+              React.createElement(
+                'div',
+                { className: 'project-flow-decisionActions' },
+                React.createElement(
+                  'button',
+                  { type: 'button', className: 'project-flow-btn', onClick: answer, disabled: busy },
+                  t(busy ? 'decisions.answering' : 'decisions.confirm')
+                ),
+                React.createElement(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'project-flow-btn',
+                    onClick: () => {
+                      if (typeof props.onCancel === 'function') props.onCancel();
+                    },
+                    disabled: busy,
+                  },
+                  t('decisions.cancel')
+                )
+              )
+            ),
+        error === ''
+          ? null
+          : React.createElement(
+              'p',
+              { className: 'project-flow-decisionError', role: 'alert' },
+              t('decisions.answerFailed', { message: error })
+            )
+      );
+    }
+
+    /**
      * Pending decisions of this workspace, full width above the two columns.
-     * `counts.open === 0` renders nothing at all, so an idle board keeps its
-     * old height instead of reserving an empty card.
+     * New payloads carry `open` (answerable rows); old payloads keep the
+     * read-only list so an older host still renders something. No open rows and
+     * no old items means no card at all.
      */
     function DecisionsCard(props) {
       const decisions = asObject(props.decisions);
       const counts = asObject(decisions.counts);
       const items = asArray(decisions.items);
+      const hasOpen = Object.prototype.hasOwnProperty.call(decisions, 'open');
+      const openRows = asArray(decisions.open);
       const t = props.t;
       const now = props.now;
-      const open = asNumber(counts.open, 0);
+      const [answered, setAnswered] = useState({});
+      const [drafts, setDrafts] = useState({});
+      const [busy, setBusy] = useState({});
+      const [errors, setErrors] = useState({});
+      const openCount = asNumber(counts.open, 0);
       const blocking = asNumber(counts.blocking, 0);
-      if (open === 0) return null;
-      /* The Host may report more open rows than it shipped (bounded payload). */
-      const hidden = open > items.length ? open - items.length : 0;
+
+      if (hasOpen) {
+        if (openRows.length === 0) return null;
+        const openTotal = Math.max(openRows.length, openCount);
+        const hidden = openTotal - openRows.length;
+        const markAnswered = (id) => {
+          setAnswered((previous) => Object.assign({}, asObject(previous), { [id]: true }));
+          setDrafts((previous) => Object.assign({}, asObject(previous), { [id]: '' }));
+          setBusy((previous) => Object.assign({}, asObject(previous), { [id]: false }));
+          setErrors((previous) => Object.assign({}, asObject(previous), { [id]: '' }));
+          if (typeof props.onChanged === 'function') props.onChanged();
+        };
+        const choose = (id, choice) => {
+          setDrafts((previous) => Object.assign({}, asObject(previous), { [id]: choice }));
+          setErrors((previous) => Object.assign({}, asObject(previous), { [id]: '' }));
+        };
+        const cancel = (id) => {
+          setDrafts((previous) => Object.assign({}, asObject(previous), { [id]: '' }));
+        };
+        const confirm = async (id) => {
+          const choice = asText(asObject(drafts)[id]);
+          if (choice === '' || asObject(busy)[id] === true) return;
+          setBusy((previous) => Object.assign({}, asObject(previous), { [id]: true }));
+          setErrors((previous) => Object.assign({}, asObject(previous), { [id]: '' }));
+          try {
+            await postDecisionAnswer(props.workspaceRoot, id, choice);
+            markAnswered(id);
+          } catch (failure) {
+            setErrors((previous) =>
+              Object.assign({}, asObject(previous), {
+                [id]: asText(failure && failure.message) || t('decisions.answerFailedGeneric'),
+              })
+            );
+          } finally {
+            setBusy((previous) => Object.assign({}, asObject(previous), { [id]: false }));
+          }
+        };
+        return React.createElement(
+          'section',
+          { className: 'project-flow-card project-flow-decisions' },
+          React.createElement(
+            'div',
+            { className: 'project-flow-cardHead' },
+            props.showTitle === false
+              ? null
+              : React.createElement('h2', { className: 'project-flow-cardTitle' }, t('decisions.title', { n: openTotal })),
+            React.createElement(
+              'span',
+              { className: 'project-flow-chip project-flow-chip--warn project-flow-decisionBadge' },
+              t('decisions.badge', { n: openTotal })
+            )
+          ),
+          React.createElement(
+            'ul',
+            { className: 'project-flow-list project-flow-decisionList' },
+            openRows.map((item, index) =>
+              React.createElement(DecisionOpenRow, {
+                key: asText(item.id) || 'decision-' + index,
+                item,
+                t,
+                now,
+                workspaceRoot: props.workspaceRoot,
+                answered: asObject(answered)[asText(item.id)] === true,
+                chosen: asObject(drafts)[asText(item.id)],
+                busy: asObject(busy)[asText(item.id)] === true,
+                error: asObject(errors)[asText(item.id)],
+                onSelect: (choice) => choose(asText(item.id), choice),
+                onConfirm: () => confirm(asText(item.id)),
+                onCancel: () => cancel(asText(item.id)),
+              })
+            )
+          ),
+          hidden > 0
+            ? React.createElement(
+                'p',
+                { className: 'project-flow-muted project-flow-more' },
+                t('decisions.more', { n: hidden })
+              )
+            : null
+        );
+      }
+
+      if (openCount === 0) return null;
+      const hidden = openCount > items.length ? openCount - items.length : 0;
       return React.createElement(
         'section',
         { className: 'project-flow-card project-flow-decisions' },
         React.createElement(
           'div',
           { className: 'project-flow-cardHead' },
-          props.showTitle === false ? null : React.createElement('h2', { className: 'project-flow-cardTitle' }, t('decisions.title', { n: open })),
+          props.showTitle === false ? null : React.createElement('h2', { className: 'project-flow-cardTitle' }, t('decisions.title', { n: openCount })),
           blocking > 0
             ? React.createElement(
                 'span',
@@ -3764,6 +4068,31 @@ window.__ModuleLoader__.load({
         value: data.value === undefined ? value === true : data.value === true,
         revision: asText(data.revision),
       };
+    }
+
+    /** POST one decision answer; the host owns validation and the ledger write. */
+    async function postDecisionAnswer(root, id, choice) {
+      const response = await window.fetch(DECISION_ANSWER_ENDPOINT, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', accept: 'application/json' },
+        cache: 'no-store',
+        credentials: 'same-origin',
+        body: JSON.stringify({ root, id, choice }),
+      });
+      let payload = null;
+      try {
+        const raw = await response.text();
+        payload = raw ? JSON.parse(raw) : null;
+      } catch (error) {
+        payload = null;
+      }
+      if (!response.ok || !payload || payload.ok !== true) {
+        const hostError = payload && payload.error ? payload.error : null;
+        const failure = new Error((hostError && asText(hostError.message)) || 'HTTP ' + response.status);
+        failure.code = (hostError && asText(hostError.code)) || 'http-' + response.status;
+        throw failure;
+      }
+      return asObject(payload.data);
     }
 
     /** Settings card: auto-dispatch switch, impact preview, confirm and proposals. */
@@ -4922,12 +5251,22 @@ window.__ModuleLoader__.load({
               })
             )
           : null,
-        /* Pending decisions sit above both columns, full width. */
-        foldCard(
-          'decisions',
-          'decisions.title',
-          React.createElement(DecisionsCard, { decisions: view.decisions, t, now, showTitle: false })
-        ),
+        /* Pending decisions sit above both columns, full width. No decisions
+           section (or no open row) means no card at all. */
+        view.decisions && (asArray(view.decisions.open).length > 0 || asArray(view.decisions.items).length > 0)
+          ? foldCard(
+              'decisions',
+              'decisions.title',
+              React.createElement(DecisionsCard, {
+                decisions: view.decisions,
+                t,
+                now,
+                workspaceRoot: ledgerWriteRoot,
+                onChanged: props.onRefresh,
+                showTitle: false,
+              })
+            )
+          : null,
         /* Framework view: a read-only projection of the description ledger.
            An unbuilt/absent ledger normalizes to null, so the card is not
            mounted at all (no empty shell, no fake zeros). */
@@ -5703,6 +6042,25 @@ window.__ModuleLoader__.load({
 .project-flow-decisionBlocks{flex:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:${MONO};font-size:10px;}
 .project-flow-decisionAge{flex:none;margin-left:auto;font-variant-numeric:tabular-nums;white-space:nowrap;font-size:10px;}
 .project-flow-decisionCopy{flex:none;height:22px;padding:0 8px;font-size:10.5px;}
+.project-flow-decisionBadge{flex:none;}
+.project-flow-decisionRationale{margin:2px 0;font-size:11px;line-height:1.5;overflow-wrap:anywhere;}
+.project-flow-decisionRationaleLabel{font-weight:600;}
+.project-flow-decisionOptions{display:flex;align-items:stretch;flex-wrap:wrap;gap:4px;margin:4px 0;min-width:0;}
+.project-flow-decisionOption{display:inline-flex;align-items:baseline;gap:4px;min-width:0;max-width:100%;padding:2px 6px;border:1px solid var(--dsw-alias-border-l2);border-radius:6px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:10.5px;line-height:16px;cursor:pointer;text-align:left;}
+.project-flow-decisionOption:hover{background:var(--dsw-alias-bg-layer-2);}
+.project-flow-decisionOption:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:-1px;}
+.project-flow-decisionOption--chosen{border-color:var(--dsw-alias-brand-primary);box-shadow:inset 0 0 0 1px var(--dsw-alias-brand-primary);}
+.project-flow-decisionOption--recommended{border-style:dashed;}
+.project-flow-decisionOptionLabel{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.project-flow-decisionOptionImpact{color:var(--dsw-alias-label-secondary);font-size:9.5px;overflow-wrap:anywhere;}
+.project-flow-decisionRecommend{flex:none;padding:0 3px;border-radius:3px;background:var(--dsw-alias-brand-primary);color:var(--dsw-alias-bg-layer-1);font-size:9px;line-height:14px;}
+.project-flow-decisionConfirm{margin:3px 0;padding:5px 7px;border:1px solid var(--dsw-alias-border-l2);border-radius:7px;background:var(--dsw-alias-bg-layer-1);}
+.project-flow-decisionConfirmText{margin:0 0 3px;font-size:11px;overflow-wrap:anywhere;}
+.project-flow-decisionActions{display:flex;gap:6px;}
+.project-flow-decisionAnswered{flex:none;}
+.project-flow-decisionError{margin:3px 0;color:var(--project-flow-error-text);font-size:10.5px;overflow-wrap:anywhere;}
+.project-flow-decisionRow--answer{align-items:baseline;}
+.project-flow-decisionRow--answered{opacity:.75;}
 .project-flow-frameworkSummary{margin:0 0 6px;}
 .project-flow-frameworkGrid{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin-top:4px;}
 .project-flow-frameworkCol{display:flex;flex-direction:column;min-width:0;}

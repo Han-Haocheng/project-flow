@@ -610,8 +610,7 @@ check('normalize: empty payload yields zeroed, renderable data', () => {
   assert.equal(empty.gates, null);
   assert.deepEqual(empty.heartbeats, []);
   assert.equal(empty.heartbeatCounts.total, 0);
-  assert.deepEqual(empty.decisions.items, []);
-  assert.deepEqual(empty.decisions.counts, ZERO_DECISION_COUNTS);
+  assert.equal(empty.decisions, null, 'no decisions section must not mount a card');
   assert.deepEqual(empty.warnings, []);
 });
 
@@ -3082,8 +3081,7 @@ check('normalize: a missing or hostile decisions section stays empty', () => {
   const bare = Object.assign({}, fixture);
   delete bare.decisions;
   const normalized = probe.normalize(bare);
-  assert.deepEqual(normalized.decisions.items, []);
-  assert.deepEqual(normalized.decisions.counts, ZERO_DECISION_COUNTS);
+  assert.equal(normalized.decisions, null, 'a missing decisions section normalizes to null');
   assert.doesNotThrow(() => renderParts(bare), 'renderParts threw without a decisions section');
   assert.ok(JSON.stringify(renderParts(bare)).length > 100, 'payload parts rendered nothing');
 
@@ -3100,11 +3098,8 @@ check('normalize: a missing or hostile decisions section stays empty', () => {
   assert.equal(hostile.decisions.items[0].escalated, false, 'a truthy string is not an escalation');
   assert.equal(hostile.decisions.items[0].ageSeconds, null);
   assert.deepEqual(hostile.decisions.counts, ZERO_DECISION_COUNTS);
-  assert.deepEqual(probe.normalize({ decisions: 'nope' }).decisions, {
-    items: [],
-    counts: ZERO_DECISION_COUNTS,
-  });
-  assert.deepEqual(probe.normalize({}).decisions, { items: [], counts: ZERO_DECISION_COUNTS });
+  assert.equal(probe.normalize({ decisions: 'nope' }).decisions, null);
+  assert.equal(probe.normalize({}).decisions, null);
 });
 
 check('DecisionsCard: title counts, ids, kind chips, ⚠ and copy buttons', () => {
@@ -3267,7 +3262,7 @@ check('DecisionsCard: the new stylesheet rules use theme tokens', () => {
 check('Panel: the decision card mounts above the two-column grid', () => {
   const text = readFileSync(SRC, 'utf8');
   const viewStart = text.indexOf('function PanelView(props)');
-  const card = text.indexOf("foldCard(\n          'decisions'", viewStart);
+  const card = text.indexOf("'decisions',", viewStart);
   const grid = text.indexOf("' project-flow-grid--single'", viewStart);
   assert.ok(card > viewStart, 'PanelView does not mount DecisionsCard');
   assert.ok(grid > card, 'the decision card must render before the grid');
@@ -4068,6 +4063,167 @@ checkAsync('SettingsCard: a failed write shows the host reason and stays on the 
     assert.ok(alert, 'write failure must be visible');
     assert.equal(alert.props.role, 'alert');
     assert.ok(textOf(alert).includes('配置已被其他会话修改'), textOf(alert));
+  } finally {
+    if (previousFetch === undefined) delete window.fetch;
+    else window.fetch = previousFetch;
+  }
+});
+
+/* ------------------------------------- answerable decisions (T-20261114162553-02) */
+
+const openDecisionPayload = () => ({
+  decisions: {
+    open: [
+      {
+        id: 'D-20261114-01',
+        kind: 'choice',
+        question: '先做面板还是先做 CLI？',
+        rationale: '两条路都要走，顺序影响联调',
+        options: [
+          { id: 'panel', label: '先做面板', impact: '用户可立即看到' },
+          { id: 'cli', label: '先做 CLI', impact: '脚本可先用' },
+        ],
+        askedAt: '2026-10-28T11:00:00+08:00',
+        askedSession: 'session-main',
+        recommendation: 'panel',
+      },
+      {
+        id: 'D-20261114-02',
+        kind: 'approval',
+        question: '是否合并？',
+        rationale: '',
+        options: [
+          { id: 'approve', label: '批准', impact: '进入实现' },
+          { id: 'reject', label: '拒绝', impact: '退回修改' },
+        ],
+        askedAt: '2026-10-28T11:20:00+08:00',
+        askedSession: 'session-main',
+        recommendation: '',
+      },
+    ],
+    answeredRecently: [],
+  },
+});
+
+const decisionCards = (decisions, extra = {}, reset = true) =>
+  renderWithState(
+    probe.DecisionsCard,
+    Object.assign({ decisions, t, now: NOW, workspaceRoot: '/w/ledger', onChanged: () => {} }, extra),
+    { reset }
+  );
+
+check('normalize: decisions.open keeps impact/rationale/askedAt and derives the open count', () => {
+  const view = probe.normalize(openDecisionPayload());
+  assert.equal(view.decisions.open.length, 2);
+  assert.equal(view.decisions.counts.open, 2);
+  assert.equal(view.decisions.open[0].id, 'D-20261114-01');
+  assert.equal(view.decisions.open[0].rationale, '两条路都要走，顺序影响联调');
+  assert.equal(view.decisions.open[0].askedSession, 'session-main');
+  assert.deepEqual(view.decisions.open[0].options[0], {
+    id: 'panel',
+    label: '先做面板',
+    impact: '用户可立即看到',
+  });
+  assert.equal(view.decisions.open[0].recommendation, 'panel');
+  assert.equal(probe.normalize({}).decisions, null);
+  const empty = probe.normalize({ decisions: { open: [], answeredRecently: [] } });
+  assert.deepEqual(empty.decisions.open, []);
+  assert.equal(empty.decisions.counts.open, 0);
+});
+
+check('DecisionsCard: open rows show question/rationale/kind/askedAt/options and the 建议 mark', () => {
+  const decisions = probe.normalize(openDecisionPayload()).decisions;
+  const card = decisionCards(decisions);
+  assert.ok(card, 'the answerable card did not render');
+  const text = textOf(card);
+  assert.ok(text.includes('先做面板还是先做 CLI？'), text);
+  assert.ok(text.includes('两条路都要走'), 'rationale missing');
+  assert.ok(text.includes('提问于'), 'askedAt label missing');
+  assert.ok(text.includes('待决 2'), 'top pending badge missing');
+  const options = collect(card, 'project-flow-decisionOption');
+  assert.equal(options.length, 4, 'both rows must expose all options');
+  assert.ok(textOf(options[0]).includes('先做面板') && textOf(options[0]).includes('用户可立即看到'));
+  assert.ok(String(options[0].props.className).includes('--recommended'));
+  assert.ok(textOf(options[0]).includes('建议'), 'recommended option needs the 建议 mark');
+  assert.equal(options[0].props['aria-pressed'], false);
+  const groups = collect(card, 'project-flow-decisionOptions');
+  assert.equal(groups[0].props.role, 'group');
+  assert.equal(groups[0].props['aria-labelledby'], 'project-flow-decision-question-D-20261114-01');
+  assert.equal(collect(card, 'project-flow-decisionQuestion')[0].props.id, 'project-flow-decision-question-D-20261114-01');
+});
+
+check('DecisionsCard: a missing decisions section is not mounted at all', () => {
+  assert.equal(probe.DecisionsCard({ decisions: probe.normalize({}).decisions, t, now: NOW }), null);
+  const empty = probe.normalize({ decisions: { open: [], answeredRecently: [] } });
+  assert.equal(probe.DecisionsCard({ decisions: empty.decisions, t, now: NOW }), null);
+  const payload = panelViewPayload();
+  delete payload.decisions;
+  const view = probe.normalize(payload);
+  const full = renderWithState(probe.PanelView, panelViewProps(view), { reset: true });
+  assert.equal(collect(full, 'project-flow-decisions').length, 0, 'PanelView mounted an empty decision card');
+});
+
+checkAsync('DecisionsCard: option -> confirm -> POST answer -> refreshed and marked answered', async () => {
+  const decisions = probe.normalize(openDecisionPayload()).decisions;
+  const calls = [];
+  let changed = 0;
+  const previousFetch = window.fetch;
+  window.fetch = (url, init) => {
+    const body = JSON.parse(String(init && init.body));
+    calls.push({ url: String(url), body });
+    return Promise.resolve({
+      ok: true,
+      status: 200,
+      text: async () => JSON.stringify({ ok: true, data: { id: body.id, status: 'answered' } }),
+    });
+  };
+  const props = { onChanged: () => (changed += 1) };
+  try {
+    let card = decisionCards(decisions, props);
+    const option = collect(card, 'project-flow-decisionOption')[1];
+    option.props.onClick({});
+    card = decisionCards(decisions, props, false);
+    const confirm = collect(card, 'project-flow-decisionConfirm')[0];
+    assert.ok(confirm, 'choosing an option must open the second confirmation');
+    assert.ok(textOf(confirm).includes('确认选择「先做 CLI」？'), textOf(confirm));
+    assert.equal(calls.length, 0, 'choosing an option must not write');
+    const confirmButton = collect(card, 'project-flow-decisionActions')[0].children[0];
+    await confirmButton.props.onClick();
+    card = decisionCards(decisions, props, false);
+    assert.equal(calls.length, 1, 'confirm must POST exactly once');
+    assert.ok(calls[0].url.includes('api/project-flow/decision/answer'), calls[0].url);
+    assert.deepEqual(calls[0].body, { root: '/w/ledger', id: 'D-20261114-01', choice: 'cli' });
+    assert.equal(changed, 1, 'success must trigger a refresh');
+    assert.ok(textOf(card).includes('已答'), 'the answered row must be marked');
+    const row = collect(card, 'project-flow-decisionRow--answered')[0];
+    assert.ok(row, 'answered row modifier missing');
+    assert.equal(collect(row, 'project-flow-decisionOption').length, 0, 'answered rows must not offer options again');
+  } finally {
+    if (previousFetch === undefined) delete window.fetch;
+    else window.fetch = previousFetch;
+  }
+});
+
+checkAsync('DecisionsCard: a failed answer shows the host error verbatim', async () => {
+  const decisions = probe.normalize(openDecisionPayload()).decisions;
+  const previousFetch = window.fetch;
+  window.fetch = () =>
+    Promise.resolve({
+      ok: false,
+      status: 409,
+      text: async () => JSON.stringify({ ok: false, error: { code: 'conflict', message: 'decision already answered' } }),
+    });
+  try {
+    let card = decisionCards(decisions);
+    collect(card, 'project-flow-decisionOption')[0].props.onClick({});
+    card = decisionCards(decisions, {}, false);
+    const confirmButton = collect(card, 'project-flow-decisionActions')[0].children[0];
+    await confirmButton.props.onClick();
+    card = decisionCards(decisions, {}, false);
+    const alert = collect(card, 'project-flow-decisionError')[0];
+    assert.ok(alert, 'a failed answer must be visible');
+    assert.equal(alert.props.role, 'alert');
+    assert.ok(textOf(alert).includes('decision already answered'), textOf(alert));
   } finally {
     if (previousFetch === undefined) delete window.fetch;
     else window.fetch = previousFetch;
