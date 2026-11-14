@@ -91,7 +91,7 @@ const VALUE_FLAGS = new Set([
   // 2026-11-12 裁定 6：aspect 锁的租约参数（--ttl 秒 / --wait 毫秒）与占用对象。
   'ttl', 'wait', 'aspect',
   // T-20261114105732：配置读写（CAS revision / 审计 / 生效来源）。
-  'key', 'value', 'expected-revision', 'settings-json', 'actor', 'no-artifact',
+  'key', 'value', 'expected-revision', 'settings-json', 'actor', 'no-artifact', 'scope',
 ])
 const REPEAT_FLAGS = new Set([
   'step', 'allow', 'claim', 'option', 'blocks', 'affects',
@@ -200,14 +200,15 @@ export const SPEC = Object.freeze({
     gc: { flags: ['dry-run', 'older-than-hours'] },
   }),
   decision: Object.freeze({
+    // T-20261114161527：决策作用域/全局门禁/列表过滤。
     ask: {
-      flags: ['question', 'kind', 'default', 'recommendation', 'rationale', 'supersedes'],
+      flags: ['question', 'kind', 'default', 'recommendation', 'rationale', 'supersedes', 'scope', 'gate'],
       repeat: ['option', 'blocks', 'affects'],
     },
-    list: { flags: ['open', 'all'] },
+    list: { flags: ['open', 'all', 'scope', 'status'] },
     show: { flags: ['id'] },
-    answer: { flags: ['id', 'choice', 'note', 'by'] },
-    withdraw: { flags: ['id', 'reason', 'by'] },
+    answer: { flags: ['id', 'choice', 'note', 'by', 'gate'] },
+    withdraw: { flags: ['id', 'reason', 'by', 'gate'] },
     gc: { flags: ['days', 'dry-run'] },
   }),
   // T-20261108 D4：描述台账命令面（spec §9）。每个 handler 真正读的 flag 都在这张

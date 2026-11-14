@@ -28,9 +28,11 @@ import {
   storePaths,
   summarizeDecisions,
   updateTask,
+  withdrawDecision,
 } from '../lib/core.mjs'
 import { composeTurnReminder } from '../lib/host/session.mjs'
 import { vetoTask } from '../lib/veto.mjs'
+
 
 /* 历史用例验的是决策会话隔离而不是派工门：进程级把 claim 门降为 warn。 */
 process.env.PROJECT_FLOW_CLAIM_GATE = 'warn'
@@ -310,3 +312,124 @@ test('pre-step：会话归档后，它的决策在提醒生成前被移除', asy
   assert.ok(text.includes(mine.id), text)
   assert.equal(text.includes('已归档会话的问题'), false, text)
 })
+
+// ------------------------------- T-20261114161527：决策机制强制化
+
+test('决策强制化：open 任务决策阻塞 queued-review→reviewing 与 reviewing→done，关闭后放行', () => {
+  const { root, contract } = freshProject('block')
+  const first = addTask(root, contract, { type: 'feat', title: '收口一', stage: 'queued-review' })
+  const decision = addDecision(root, contract, {
+    kind: 'input',
+    question: '任务一是否进入审查？',
+    rationale: '收口点必须由用户裁决',
+    scope: 'task',
+    blocks: [first.id],
+    affects: ['lib/x.mjs'],
+  }).decision
+  assert.equal(decision.scope, 'task')
+  assert.throws(
+    () => updateTask(root, contract, first.id, { stage: 'reviewing' }),
+    (error) => /open 的任务决策/.test(error.message) && error.message.includes(decision.id),
+    'queued-review→reviewing 必须被任务决策阻塞并点名决策 id',
+  )
+  answerDecision(root, contract, decision.id, { choice: '继续' })
+  assert.equal(updateTask(root, contract, first.id, { stage: 'reviewing' }).stage, 'reviewing')
+
+  const second = addTask(root, contract, { type: 'feat', title: '收口二', stage: 'reviewing' })
+  const doneDecision = addDecision(root, contract, {
+    kind: 'input',
+    question: '任务二是否可以 done？',
+    rationale: 'done 是终态，必须由用户裁决',
+    scope: 'task',
+    blocks: [second.id],
+    affects: ['lib/x.mjs'],
+  }).decision
+  assert.throws(
+    () => updateTask(root, contract, second.id, { stage: 'done' }),
+    (error) => /open 的任务决策/.test(error.message) && error.message.includes(doneDecision.id),
+  )
+  answerDecision(root, contract, doneDecision.id, { choice: '通过' })
+  const done = updateTask(root, contract, second.id, { stage: 'done' }, { noDispatch: true, dispatchReason: '决策测试' })
+  assert.equal(done.stage, 'done')
+})
+
+test('全局决策：创建允许暂缺 gate，关闭必须引用存在的全局门禁', () => {
+  const { root, contract } = freshProject('global')
+  const noGate = addDecision(root, contract, {
+    kind: 'approval',
+    question: '全局运行时策略是否批准？',
+    rationale: '全局决策要绑定全局门禁',
+    scope: 'global',
+  }).decision
+  assert.equal(noGate.scope, 'global')
+  assert.equal(noGate.gate, null)
+  assert.throws(
+    () => answerDecision(root, contract, noGate.id, { choice: 'approve' }),
+    /必须引用全局门禁/,
+    'scope=global 但没 gate 时关闭必须拒绝',
+  )
+  const badGate = addDecision(root, contract, {
+    kind: 'approval',
+    question: '全局策略二是否批准？',
+    rationale: '校验不存在的门禁',
+    scope: 'global',
+    gate: 'global-nope',
+  }).decision
+  assert.throws(
+    () => answerDecision(root, contract, badGate.id, { choice: 'approve' }),
+    /全局门禁不存在/,
+  )
+  assert.throws(
+    () => answerDecision(root, contract, badGate.id, { choice: 'approve', gate: 'global-nope' }),
+    /全局门禁不存在/,
+  )
+  const answered = answerDecision(root, contract, badGate.id, { choice: 'approve', gate: 'global-runtime' })
+  assert.equal(answered.status, 'answered')
+  assert.equal(answered.gate, 'global-runtime')
+
+  const withdrawn = addDecision(root, contract, {
+    kind: 'input',
+    question: '全局策略三是否继续？',
+    rationale: 'withdraw 也要引用有效门禁',
+    scope: 'global',
+  }).decision
+  assert.throws(() => withdrawDecision(root, contract, withdrawn.id, { reason: '不做了' }), /必须引用全局门禁/)
+  const closed = withdrawDecision(root, contract, withdrawn.id, { reason: '不做了', gate: 'global-git' })
+  assert.equal(closed.status, 'withdrawn')
+  assert.equal(closed.gate, 'global-git')
+})
+
+test('决策 list：--scope/--status 过滤；子代理 propose 之后主会话可关闭', () => {
+  const { root, contract } = freshProject('filters')
+  const taskDecision = addDecision(root, contract, {
+    kind: 'input',
+    question: '任务决策',
+    rationale: '过滤测试',
+  }).decision
+  const globalDecision = addDecision(root, contract, {
+    kind: 'approval',
+    question: '全局决策',
+    rationale: '过滤测试',
+    scope: 'global',
+    gate: 'global-runtime',
+  }).decision
+  const taskOnly = listDecisions(root, contract, { scope: 'task' })
+  assert.equal(taskOnly.some((item) => item.id === taskDecision.id), true)
+  assert.equal(taskOnly.some((item) => item.id === globalDecision.id), false)
+  const globalOnly = listDecisions(root, contract, { scope: 'global', all: true })
+  assert.equal(globalOnly.some((item) => item.id === globalDecision.id), true)
+  const openOnly = listDecisions(root, contract, { status: 'open' })
+  assert.equal(openOnly.every((item) => item.status === 'open'), true)
+
+  // 子代理只 propose：asked_session 记子会话；关闭仍由主会话完成。
+  const proposed = addDecision(root, contract, {
+    kind: 'input',
+    question: '子代理提议',
+    rationale: '子代理只能建 open 记录',
+    asked_session: 'sub-session-1',
+  }).decision
+  assert.equal(proposed.status, 'open')
+  const closed = answerDecision(root, contract, proposed.id, { choice: '同意' })
+  assert.equal(closed.status, 'answered')
+})
+

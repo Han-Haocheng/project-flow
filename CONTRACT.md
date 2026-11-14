@@ -1293,6 +1293,8 @@ worktree 即主工作区；失败时用 `git rev-parse --git-common-dir` 推导�
   "recommendation": "approve",                  // choice 必填（option id）；approval 省略时 core 写 approve；input 为自由文本
   "rationale": "门禁是唯一能在提交动作上强制拦截的表面。",   // 必填，≤300 字
   "status": "open",                             // open | answered | withdrawn | superseded
+  "scope": "task",                              // task（默认）| global（T-20261114161527）
+  "gate": null,                                 // scope=global 时的全局门禁 id（创建可暂缺，关闭必须有效）
   "blocks": ["T-20261030-23"],                  // 每个 id 必须已存在；非空时 affects 必须非空
   "affects": ["lib/core.mjs", "bin/flow.mjs"],  // 仓库相对 POSIX 路径/前缀
   "answer": null,                               // answered 时 {choice,note,at,by}
@@ -1318,6 +1320,13 @@ worktree 即主工作区；失败时用 `git rev-parse --git-common-dir` 推导�
   三种结果：① 同指纹存在 `open` 记录 → 不新建，返回已有记录（`created: false`）；
   ② 同指纹存在已关闭记录 → **必须** `supersedes` 恰好指向该记录，否则 `conflict` 并回显旧
   答案；③ 无同指纹 → 新建。
+- **作用域与阻塞（T-20261114161527）**：`scope` 缺省 `task`。**task 决策只阻塞两个任务收口点**：
+  `queued-review→reviewing` 与 `reviewing→done`——存在 open 且 `scope:'task'`、`blocks` 含该任务 id 的
+  决策时，update 直接 `invalid` 并点名决策 id；`answer`/`withdraw` 关闭后放行。`scope:'global'` 的
+  决策必须引用**存在的全局门禁**（`gate: <global-…>`，来自 gate scope 卡）：创建时允许暂缺或写未来 id，
+  但 `answer`/`withdraw` 关闭时必须给出有效 `--gate`（或记录里已有有效值），否则 `invalid` 并列出
+  可选门禁 id。子代理只能 `ask`（propose），关闭仍由主会话完成；`list/flow_decision list` 支持
+  `--scope`/`--status` 过滤。
 - **校验**：`blocks` 每个 id 必须已存在于 `tasks/`；`blocks` 非空必须声明 `affects`；
   `choice` 至少两个 option、id 匹配 `^[a-z0-9][a-z0-9-]{0,23}$` 且唯一，`recommendation`
   必填并命中 option，`default` 若给出也须命中 option；`approval` 由 core 固定
@@ -2835,6 +2844,7 @@ linked worktree 里的会话读写同一份心跳；解析降级时记 `heartbea
 | GET | `/api/project-flow/state?root=<dir>` | 只读投影：实验树、任务、门禁、心跳、决策 |
 | POST | `/api/project-flow/init` | 初始化台账（`{root}`），走 core |
 | POST | `/api/project-flow/gate` | 门禁开关（`{root, id, enabled}`），走 core |
+| POST | `/api/project-flow/instruction` | 面板指令投递（`{root,text,cardId?,actor?}`）：优先注入宿主 sessions（delivery=session），不支持则写 `.agents/flow/inbox/<id>.json`（delivery=inbox）；同 text+cardId 未读去重；每条追加 `instruction-audit.jsonl(at,text,actor,delivery)`；**只投递不执行** |
 | POST | `/api/project-flow/decision/answer` | 面板回答决策（`{root,id,choice,note?,expectedRevision?}`）；choice 必须命中 options（approval=approve/reject）；answered→409，不存在→404，缺 choice→400，stale expectedRevision→409；走 `answerDecision`（`answer.by=user`） |
 | POST | `/api/project-flow/config` | 配置写入（`{root,key,value,expectedRevision,actor?,reason?}`）；`expectedRevision` **必填**（缺→400 `missing-expected-revision`，先 GET state 取 revision）；与 `flow config set` 共用 `writeContractConfig`（写锁 + CAS + 审计）；响应 `{ok,data:{key,value,revision,writtenRoot}}`，linked worktree 的 `writtenRoot` 指主工作树；stale→409，非法键/值/无 store→400 |
 
@@ -3286,6 +3296,9 @@ H7/H8/H10/H11 新口径。
 `recommendation` 等同推荐 `approve`（想推荐拒绝必须显式传 `reject`），`rationale` 仍必填。
 
 ### 9.4 面板决策节（`GET state` 的 `decisions`）
+
+- 面板指令：`POST /api/project-flow/instruction` 只投递到 Lead 会话（或 inbox），不执行特权动作；
+  payload 增加 `inbox = {pending:[{id,at,text,cardId?}], unreadCount}`，无 store/读取失败降级为空。
 
 - 面板可写：`POST /api/project-flow/decision/answer`（HTTP 即用户动作，不受子会话写门限制）；
 - `decisions.open`（T-20261114162553）：open 决策按 `asked_at` 倒序、上限 10，行含
