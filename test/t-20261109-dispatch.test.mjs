@@ -271,7 +271,7 @@ test('flow_task dispatch：宿主没有 subagents 服务 / 关闭配置 / provid
   await assert.rejects(() => disabled.tool.execute({ action: 'dispatch', id: task.id, root }, disabled.exec), /已被禁用/)
 
   const failing = makeHost(root, { subagents: fakeSubagents(true) })
-  await assert.rejects(() => failing.tool.execute({ action: 'dispatch', id: task.id, root }, failing.exec), /派工失败（provider=spawn）：provider exploded/)
+  await assert.rejects(() => failing.tool.execute({ action: 'dispatch', id: task.id, root }, failing.exec), /派工失败（provider=spawn, role=analyzer, task=.*, parent=session-main）：provider exploded/)
 
   assert.equal(getTask(root, contract, task.id).stage, 'queued-analysis', '失败时阶段不得被推进')
   assert.deepEqual(getTask(root, contract, task.id).checkpoints, [], '失败时不得写回执')
@@ -342,7 +342,7 @@ test('阶段入口自动派工：宿主派工失败不拖垮 update，结果里�
   assert.equal(result.task.stage, 'queued-analysis', '派工失败时阶段保持 queued-analysis')
   assert.equal(result.dispatch.auto, true)
   assert.equal(result.dispatch.ok, false)
-  assert.match(result.dispatch.error, /派工失败（provider=spawn）/ )
+  assert.match(result.dispatch.error, /派工失败（provider=spawn, role=analyzer, task=.*, parent=session-main）/ )
   assert.equal(getTask(root, contract, task.id).stage, 'queued-analysis')
 })
 

@@ -20,15 +20,18 @@ function fresh(label) {
   return { root, contract: loadContract(root).contract }
 }
 
-function makeHost(root, pluginConfig) {
+function makeHost(root, pluginConfig, withAgents = true) {
   const calls = []
   const service = { calls, async startActivation(spec) { calls.push(spec); return { childId: 'child-' + calls.length } } }
   const registered = new Map()
   const tools = { register(def) { registered.set(def.name, def); return () => registered.delete(def.name) }, guard() { return () => {} }, get(name) { return registered.has(name) ? { name } : undefined } }
+  const mainAgent = { id: 'session-main', session: { cwd: root, header: { origin: 'main', delegationDepth: 0 } } }
+  const agents = { get: (id) => (id === mainAgent.id ? mainAgent : undefined), list: () => [mainAgent], roots: () => [mainAgent] }
   const ctx = {
     get(name) {
       if (name === 'tools') return tools
       if (name === 'subagents') return service
+      if (name === 'agents') return withAgents ? agents : undefined
       if (name === 'workingDirectory') return { get: () => root }
       return undefined
     },
@@ -36,8 +39,8 @@ function makeHost(root, pluginConfig) {
     logger: { warn() {} },
   }
   applyTasks(ctx, pluginConfig)
-  const exec = { agent: { id: 'session-main', session: { cwd: root, header: { origin: 'main', delegationDepth: 0 } } } }
-  return { tool: registered.get('flow_task'), exec, calls }
+  const exec = { agent: mainAgent }
+  return { tool: registered.get('flow_task'), exec, calls, service }
 }
 
 function setContractAuto(root, value) {
@@ -66,6 +69,31 @@ test('契约改回 false 后同一宿主不再派工（无需重启）', async (
   const second = await host.tool.execute({ action: 'add', title: '后关', type: 'feat', root, stage: 'queued-analysis' }, host.exec)
   assert.equal(host.calls.length, 1, '契约 false 不得再派')
   assert.equal(getTask(root, loadContract(root).contract, second.task.id).stage, 'queued-analysis')
+})
+
+test('无 exec.agent 的 auto add 仍能派工：parent 回退 agents.roots()[0]，不传 undefined', async () => {
+  const { root } = fresh('no-exec')
+  setContractAuto(root, true)
+  const host = makeHost(root, { dispatch: { auto: true } })
+  // 模拟「捕获建卡/无会话上下文」：工具调用没有 exec.agent。
+  const added = await host.tool.execute({ action: 'add', title: '无调用会话', type: 'feat', root, stage: 'queued-analysis' }, {})
+  assert.equal(host.calls.length, 1, '无 exec.agent 也必须派出 analyzer')
+  const request = host.service.calls[0].request
+  assert.ok(request.parent, 'request.parent 不得是 undefined')
+  assert.equal(request.parent.id, 'session-main', 'parent 必须从 agents.roots()[0] 解析')
+  const task = getTask(root, loadContract(root).contract, added.task.id)
+  assert.equal(task.stage, 'analyzing')
+  assert.equal(String(task.dispatch?.requester), 'session-main', '工单 requester 应回填解析出的父会话')
+})
+
+test('无 exec.agent 且无 agents 注册表 → spawn 不传 parent 字段（而不是 parent: undefined）', async () => {
+  const { root } = fresh('no-parent')
+  setContractAuto(root, true)
+  const host = makeHost(root, { dispatch: { auto: true } }, false)
+  const added = await host.tool.execute({ action: 'add', title: '无父可解析', type: 'feat', root, stage: 'queued-analysis' }, {})
+  assert.equal(host.calls.length, 1, '仍应派工，只是不带 parent')
+  assert.equal(Object.prototype.hasOwnProperty.call(host.service.calls[0].request, 'parent'), false, '不得出现 parent: undefined')
+  assert.equal(getTask(root, loadContract(root).contract, added.task.id).stage, 'analyzing')
 })
 
 test('插件 config.auto=true 但契约 false → 契约优先，不派工', async () => {
