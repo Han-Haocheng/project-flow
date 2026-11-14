@@ -2757,7 +2757,7 @@ linked worktree 里的会话读写同一份心跳；解析降级时记 `heartbea
   契约可读、记录目录齐全、`.agents` 是否仍被 git 跟踪/忽略、最近快照是否超过 24h，宿主在
   `agent/created` 时对过期快照提示一次（`lib/backup.mjs`，不 import core）。
 - 面板只读 store，不跑 git、不写文件（唯一例外：「初始化」按钮 POST `/api/project-flow/init`，
-  由 core 校验并原子写，以及门禁开关 POST `/api/project-flow/gate`）；不要用脚本直接编辑
+  由 core 校验并原子写，门禁开关 POST `/api/project-flow/gate`，配置开关 POST `/api/project-flow/config`）；不要用脚本直接编辑
   JSON 绕过 core 的校验与锁。
 
 ## 9 面板 HTTP 表面
@@ -2769,6 +2769,7 @@ linked worktree 里的会话读写同一份心跳；解析降级时记 `heartbea
 | GET | `/api/project-flow/state?root=<dir>` | 只读投影：实验树、任务、门禁、心跳、决策 |
 | POST | `/api/project-flow/init` | 初始化台账（`{root}`），走 core |
 | POST | `/api/project-flow/gate` | 门禁开关（`{root, id, enabled}`），走 core |
+| POST | `/api/project-flow/config` | 配置写入（`{root,key,value,expectedRevision?,actor?,reason?}`）；与 `flow config set` 共用 `writeContractConfig`（写锁 + CAS + 审计），响应 `{ok,data:{key,value,revision}}`；stale→409，非法键/值/无 store→400 |
 
 `root` 缺省取宿主 cwd；它必须是已注册工作区、其子目录，或自带 `.agents/flow` store 的目录。
 读取的**台账根是项目主工作区**（`git worktree list` 的第一条）：请求 `root` 指向一个 linked git

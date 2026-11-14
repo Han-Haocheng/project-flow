@@ -101,6 +101,7 @@ import {
   warnMount,
 } from './lib/plugin/mount.mjs'
 import {
+  CONFIG_ROUTE_PATH,
   GATE_ROUTE_PATH,
   HEARTBEAT_GATE_TOOLS,
   HEARTBEAT_SESSION_MAX,
@@ -149,7 +150,7 @@ import {
   ROOT_SESSION_DECISION_ONLY,
   ROOT_SESSION_HEARTBEAT_ONLY,
 } from './lib/host/session.mjs'
-import { handleGate, handleInit } from './lib/host/routes.mjs'
+import { handleConfig, handleGate, handleInit } from './lib/host/routes.mjs'
 import { applyTeamBoard, rememberTeamCaller, teamStatusFor } from './lib/host/team.mjs'
 import {
   DISPATCH_TOOL_DENY,
@@ -663,6 +664,7 @@ export function apply(ctx, config) {
   mountJsonRoute(ctx, ROUTE_PATH, 'state route', makeStateRoute(ctx))
   mountJsonRoute(ctx, INIT_ROUTE_PATH, 'init route', handleInit)
   mountJsonRoute(ctx, GATE_ROUTE_PATH, 'gate route', handleGate)
+  mountJsonRoute(ctx, CONFIG_ROUTE_PATH, 'config route', handleConfig)
 
   // Optional services: a host without tools/skills/systemPrompt (or a plain
   // test double) must still get the endpoints. Never let one of these take the

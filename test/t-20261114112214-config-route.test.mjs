@@ -1,0 +1,96 @@
+// T-20261114112214：POST /api/project-flow/config（面板开关 UI 的真实写路由）。
+// 断言 response 契约与台账事实（flow.json + config-audit.jsonl），不碰 client.js。
+
+import { after, test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+
+import { Readable } from 'node:stream'
+
+import { initProject, loadContract } from '../lib/core.mjs'
+import { configAuditPath, contractRevision } from '../lib/store/contract.mjs'
+import { handleConfig } from '../lib/host/routes.mjs'
+
+const ROOTS = []
+after(() => { for (const root of ROOTS) { try { fs.rmSync(root, { recursive: true, force: true }) } catch { /* best effort */ } } })
+
+function fresh(label) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-config-route-' + label + '-'))
+  ROOTS.push(root)
+  initProject(root, { name: 'config-' + label, noGates: true })
+  return root
+}
+
+function makeCtx(roots) {
+  return {
+    get(name) {
+      if (name === 'webServer') return { getOrigin: () => 'http://localhost' }
+      if (name === 'workspaceRegistry') return { list: () => roots.map((root) => ({ path: root, title: path.basename(root) })) }
+      if (name === 'workingDirectory') return { get: () => roots[0] }
+      return undefined
+    },
+  }
+}
+
+function callConfig(ctx, body) {
+  const request = Readable.from([Buffer.from(JSON.stringify(body))])
+  request.method = 'POST'
+  request.url = '/api/project-flow/config'
+  request.headers = { origin: 'http://localhost', host: 'localhost' }
+  const response = {
+    statusCode: 0,
+    payload: '',
+    setHeader() {},
+    writeHead(code) { this.statusCode = code },
+    end(chunk) { if (chunk !== undefined) this.payload += String(chunk) },
+  }
+  return { response, done: handleConfig(ctx, request, response).then(() => response) }
+}
+
+test('config route：写 dispatch.auto 走 writeContractConfig（CAS + 审计 + 响应契约）', async () => {
+  const root = fresh('ok')
+  const ctx = makeCtx([root])
+  const revision = contractRevision(root)
+  const { done } = callConfig(ctx, { root, key: 'dispatch.auto', value: true, expectedRevision: revision, actor: 'panel' })
+  const response = await done
+  assert.equal(response.statusCode, 200, response.payload)
+  const body = JSON.parse(response.payload)
+  assert.equal(body.ok, true)
+  assert.equal(body.data.key, 'dispatch.auto')
+  assert.equal(body.data.value, true)
+  assert.equal(typeof body.data.revision, 'string')
+  assert.equal(loadContract(root).contract.dispatch.auto, true)
+  const audit = fs.readFileSync(configAuditPath(root), 'utf8').trim().split('\n').filter(Boolean).map((line) => JSON.parse(line))
+  assert.equal(audit.at(-1).key, 'dispatch.auto')
+  assert.equal(audit.at(-1).to, true)
+  assert.equal(audit.at(-1).actor, 'panel')
+})
+
+test('config route：stale revision → 409 conflict；非法键/值 → 400；无 store/越界 root → 400', async () => {
+  const root = fresh('errors')
+  const ctx = makeCtx([root])
+  const stale = await callConfig(ctx, { root, key: 'dispatch.auto', value: false, expectedRevision: '0000000000000000' }).done
+  assert.equal(stale.statusCode, 409, stale.payload)
+
+  const badKey = await callConfig(ctx, { root, key: 'other.key', value: true }).done
+  assert.equal(badKey.statusCode, 400)
+  assert.match(JSON.parse(badKey.payload).error.message, /unsupported config key/)
+
+  const badValue = await callConfig(ctx, { root, key: 'dispatch.auto', value: 'yes' }).done
+  assert.equal(badValue.statusCode, 400)
+
+  const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-config-route-empty-'))
+  ROOTS.push(empty)
+  const emptyCtx = makeCtx([empty])
+  const noStore = await callConfig(emptyCtx, { root: empty, key: 'dispatch.auto', value: true }).done
+  assert.equal(noStore.statusCode, 400)
+  assert.match(JSON.parse(noStore.payload).error.message, /no flow store/)
+
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-config-route-out-'))
+  ROOTS.push(outside)
+  const out = await callConfig(makeCtx([root]), { root: outside, key: 'dispatch.auto', value: true }).done
+  assert.equal(out.statusCode, 400)
+  assert.match(JSON.parse(out.payload).error.message, /neither a registered workspace|unknown-root/i)
+})
