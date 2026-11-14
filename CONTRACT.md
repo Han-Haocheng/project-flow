@@ -802,6 +802,8 @@ agent **只能提议**：写法是往目标卡 `notes` 追加一行 `[auto-dispa
 `phase:'invoked'`，子卡分支再写 `entered`/`dispatch`/`skip`。真机若完全没有 `settle` 记录，说明
 `subagent/end` 分支条件未成立或 handler 未注册；有 `called` 无 `invoked` 则看 noteWarning/异常。
 
+**作用域派工（T-20261114214939-02）**：`contract.dispatch.scoped` > `config.dispatch.scoped`，默认 false（保持 per-task）。开启后 scope 来源：`mount.kind=aspect → aspect:<id>`，`mount.kind=module → layer:<layer>`（layer 来自 `docs/module-domain.json` 的 `layers`，未命中回落 module:<id>）。agent 命名 `role@scope`；工单与 dispatch checkpoint 增加独立 `scope` 字段（taskId 不变）。派工先查同 (role,scope) 且无 open claim 的进程内代理：命中用 `sendMessage` 复用并重述当前卡/写域/验收；同 scope 仍有 open claim → 返回 `{queued:true}`，不 spawn、不写工单，任务留在入口阶段。提示词要求先 claim 再动手。
+
 **agent 命名与互斥（T-20261113205947）**：插件派工的 agent 统一为 `role + ':' + taskId`
 （`queue` / `ack` / `close` 三处同一个名字；工单的 `role` 字段仍只存角色）。claim 的互斥规则
 保持「全局 1 条 open claim / agent」不变，因此互斥落在**同一张卡**而不是同一角色：同角色的两张卡

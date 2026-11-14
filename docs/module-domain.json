@@ -7,6 +7,51 @@
     "tests = 测试归属：测试跟着被测模块走，不跟着目录走",
     "sections 的 from/to 是文件内一字不差的锚点行；verify 会检查锚点存在、唯一、顺序正确"
   ],
+  "layers": {
+    "foundation": {
+      "title": "基础层（框架与共享语义）",
+      "modules": [
+        "framework"
+      ]
+    },
+    "ledger": {
+      "title": "台账层（任务/心跳/决策记录）",
+      "modules": [
+        "tasks",
+        "heartbeats",
+        "decisions"
+      ]
+    },
+    "services": {
+      "title": "服务层（store 与后端 API）",
+      "modules": [
+        "store",
+        "backend"
+      ]
+    },
+    "domain": {
+      "title": "领域层（门禁/实验/描述）",
+      "modules": [
+        "gates",
+        "experiments",
+        "description"
+      ]
+    },
+    "surface": {
+      "title": "交互层（面板/CLI）",
+      "modules": [
+        "panel",
+        "cli"
+      ]
+    },
+    "support": {
+      "title": "支撑层（备份/文档）",
+      "modules": [
+        "backup",
+        "docs"
+      ]
+    }
+  },
   "roles": {
     "tasks-owner": {
       "title": "任务域负责人",
@@ -266,7 +311,8 @@
         "test/t-20261114144117-02-narrow-tools.test.mjs",
         "test/t-20261114162553-decision-panel.test.mjs",
         "test/t-20261114163047-instruction.test.mjs",
-        "test/t-20261114212257-02-edit-unit.test.mjs"
+        "test/t-20261114212257-02-edit-unit.test.mjs",
+        "test/t-20261114214939-02-scoped.test.mjs"
       ],
       "semantics": "存储基础：契约骨架、记录原语、锁、原子写、路径 containment、进程树。"
     },

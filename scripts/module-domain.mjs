@@ -347,6 +347,24 @@ function verify(options) {
     }
   }
 
+  // ②b layers（T-20261114214939-02）：恰好 6 层，每个模块恰好归属一层
+  const layers = data.layers ?? {}
+  const layerNames = Object.keys(layers)
+  if (layerNames.length !== 6) fail('层数', 'layers 必须恰好 6 层，实际 ' + layerNames.length, { hint: '在 docs/module-domain.json 的 layers 增删层' })
+  const seenLayer = new Map()
+  for (const [name, spec] of Object.entries(layers)) {
+    const mods = Array.isArray(spec?.modules) ? spec.modules : []
+    if (mods.length === 0) fail('空层', 'layer ' + name + ' 没有模块')
+    for (const mod of mods) {
+      if (data.modules?.[mod] === undefined || typeof data.modules[mod] !== 'object' || data.modules[mod] === null) { fail('幽灵模块', 'layer ' + name + ' 引用不存在的模块 ' + mod); continue }
+      if (seenLayer.has(mod)) fail('重复分层', mod + ' 同时属于 ' + seenLayer.get(mod) + ' 与 ' + name)
+      seenLayer.set(mod, name)
+    }
+  }
+  for (const name of moduleNames(data)) {
+    if (!seenLayer.has(name)) fail('未分层', name + ' 没有归属 layer')
+  }
+
   // ③ 同一模块不得 owns + shared 同一个文件
   for (const [file, entry] of index) {
     for (const owner of entry.owners) {
