@@ -511,7 +511,7 @@ export function cliStateSnapshotReader(ctx, options = {}) {
         ? enriched.settings.autoDispatch
         : undefined
       if (typeof mountAuto === 'boolean' && current !== undefined && current !== null && current.source !== 'project') {
-        enriched.settings.autoDispatch = { value: mountAuto, source: 'settings', writable: true, degraded: false }
+        enriched.settings.autoDispatch = { ...current, value: mountAuto, source: 'settings', writable: true, degraded: false }
       }
       return { ok: true, payload: enriched }
     } catch (error) {

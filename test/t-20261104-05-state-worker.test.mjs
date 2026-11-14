@@ -590,6 +590,8 @@ test('index 接线：mountSettings.autoDispatch 进 payload（契约无键→set
   assert.equal(payload.settings.autoDispatch.source, 'settings')
   assert.equal(payload.settings.autoDispatch.writable, true)
   assert.equal(payload.settings.autoDispatch.degraded, false)
+  assert.equal(typeof payload.settings.autoDispatch.revision, 'string', 'mount 胜出时 revision 不得丢失')
+  assert.equal(payload.settings.autoDispatch.revision, payload.configRevision, 'revision 必须与 payload.configRevision 一致')
   assert.match(payload.configRevision, /^[0-9a-f]{16}$/)
 
   const file = path.join(root, '.agents', 'flow', 'flow.json')

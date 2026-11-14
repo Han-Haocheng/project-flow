@@ -449,7 +449,8 @@ test('带最小 flow.json 契约的真实 root：200 ok、注册表仍恰好枚�
   assert.equal(payload.contract.name, 'fixture-project')
   assert.equal(payload.tasks.total, 0)
   // 配置面（T-20261114105732）：最小 flow.json 没写 dispatch.auto → 默认关、来源 default。
-  assert.deepEqual(payload.settings, { autoDispatch: { value: false, source: 'settings', writable: true, degraded: false }, proposals: [] })
+  assert.deepEqual(payload.settings, { autoDispatch: { value: false, source: 'settings', writable: true, degraded: false, revision: payload.configRevision }, proposals: [] })
+  assert.equal(payload.settings.autoDispatch.revision, payload.configRevision, 'mount 胜出时 revision 必须与 payload.configRevision 一致')
   // T-20261114190334：state 响应自带可编程 CAS revision（与 config get / 错误体一致），
   // 面板开关不再被 400 missing-expected-revision 卡死。
   assert.match(payload.configRevision, /^[0-9a-f]{16}$/)
