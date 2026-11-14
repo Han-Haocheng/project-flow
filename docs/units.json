@@ -1,0 +1,689 @@
+{
+  "schema": 1,
+  "units": [
+    {
+      "id": "bin/flow.mjs#parse",
+      "file": "bin/flow.mjs",
+      "anchor": "parse",
+      "range": {
+        "from": 294,
+        "to": 373
+      },
+      "module": "cli",
+      "aspects": []
+    },
+    {
+      "id": "bin/flow.mjs#output",
+      "file": "bin/flow.mjs",
+      "anchor": "output",
+      "range": {
+        "from": 375,
+        "to": 376
+      },
+      "module": "cli",
+      "aspects": []
+    },
+    {
+      "id": "bin/flow.mjs#commands",
+      "file": "bin/flow.mjs",
+      "anchor": "commands",
+      "range": {
+        "from": 381,
+        "to": 453
+      },
+      "module": "cli",
+      "aspects": []
+    },
+    {
+      "id": "bin/flow.mjs#entry",
+      "file": "bin/flow.mjs",
+      "anchor": "entry",
+      "range": {
+        "from": 458,
+        "to": 676
+      },
+      "module": "cli",
+      "aspects": []
+    },
+    {
+      "id": "client.js#locale-dictionaries",
+      "file": "client.js",
+      "anchor": "locale-dictionaries",
+      "range": {
+        "from": 149,
+        "to": 723
+      },
+      "module": "panel",
+      "aspects": [
+        "liveness",
+        "state-machine"
+      ]
+    },
+    {
+      "id": "client.js#defensive-helpers",
+      "file": "client.js",
+      "anchor": "defensive-helpers",
+      "range": {
+        "from": 725,
+        "to": 850
+      },
+      "module": "panel",
+      "aspects": [
+        "liveness",
+        "state-machine"
+      ]
+    },
+    {
+      "id": "client.js#state-normalization",
+      "file": "client.js",
+      "anchor": "state-normalization",
+      "range": {
+        "from": 852,
+        "to": 1694
+      },
+      "module": "panel",
+      "aspects": [
+        "liveness",
+        "state-machine"
+      ]
+    },
+    {
+      "id": "client.js#icon",
+      "file": "client.js",
+      "anchor": "icon",
+      "range": {
+        "from": 1696,
+        "to": 1730
+      },
+      "module": "panel",
+      "aspects": [
+        "liveness",
+        "state-machine"
+      ]
+    },
+    {
+      "id": "client.js#presentational-pieces",
+      "file": "client.js",
+      "anchor": "presentational-pieces",
+      "range": {
+        "from": 1732,
+        "to": 2041
+      },
+      "module": "panel",
+      "aspects": [
+        "liveness",
+        "state-machine"
+      ]
+    },
+    {
+      "id": "client.js#experiment-tree",
+      "file": "client.js",
+      "anchor": "experiment-tree",
+      "range": {
+        "from": 2043,
+        "to": 2177
+      },
+      "module": "panel",
+      "aspects": [
+        "liveness",
+        "state-machine"
+      ]
+    },
+    {
+      "id": "client.js#fold-header",
+      "file": "client.js",
+      "anchor": "fold-header",
+      "range": {
+        "from": 2179,
+        "to": 2368
+      },
+      "module": "panel",
+      "aspects": [
+        "liveness",
+        "state-machine"
+      ]
+    },
+    {
+      "id": "client.js#right-column-cards",
+      "file": "client.js",
+      "anchor": "right-column-cards",
+      "range": {
+        "from": 2370,
+        "to": 4879
+      },
+      "module": "panel",
+      "aspects": [
+        "liveness",
+        "state-machine"
+      ]
+    },
+    {
+      "id": "client.js#top-bar",
+      "file": "client.js",
+      "anchor": "top-bar",
+      "range": {
+        "from": 4881,
+        "to": 5228
+      },
+      "module": "panel",
+      "aspects": [
+        "liveness",
+        "state-machine"
+      ]
+    },
+    {
+      "id": "client.js#display-preferences",
+      "file": "client.js",
+      "anchor": "display-preferences",
+      "range": {
+        "from": 5231,
+        "to": 5959
+      },
+      "module": "panel",
+      "aspects": [
+        "liveness",
+        "state-machine"
+      ]
+    },
+    {
+      "id": "client.js#right-bar-seats",
+      "file": "client.js",
+      "anchor": "right-bar-seats",
+      "range": {
+        "from": 5961,
+        "to": 6060
+      },
+      "module": "panel",
+      "aspects": [
+        "liveness",
+        "state-machine"
+      ]
+    },
+    {
+      "id": "client.js#styles",
+      "file": "client.js",
+      "anchor": "styles",
+      "range": {
+        "from": 6062,
+        "to": 6606
+      },
+      "module": "panel",
+      "aspects": [
+        "liveness",
+        "state-machine"
+      ]
+    },
+    {
+      "id": "CONTRACT.md#c1.1",
+      "file": "CONTRACT.md",
+      "anchor": "c1.1",
+      "range": {
+        "from": 40,
+        "to": 142
+      },
+      "module": "docs",
+      "aspects": [
+        "contract-text",
+        "state-machine"
+      ]
+    },
+    {
+      "id": "CONTRACT.md#c3.1",
+      "file": "CONTRACT.md",
+      "anchor": "c3.1",
+      "range": {
+        "from": 286,
+        "to": 349
+      },
+      "module": "docs",
+      "aspects": [
+        "contract-text",
+        "state-machine"
+      ]
+    },
+    {
+      "id": "CONTRACT.md#c3.2",
+      "file": "CONTRACT.md",
+      "anchor": "c3.2",
+      "range": {
+        "from": 351,
+        "to": 886
+      },
+      "module": "docs",
+      "aspects": [
+        "contract-text",
+        "state-machine"
+      ]
+    },
+    {
+      "id": "CONTRACT.md#c3.3",
+      "file": "CONTRACT.md",
+      "anchor": "c3.3",
+      "range": {
+        "from": 888,
+        "to": 1067
+      },
+      "module": "docs",
+      "aspects": [
+        "contract-text",
+        "state-machine"
+      ]
+    },
+    {
+      "id": "CONTRACT.md#c3.4",
+      "file": "CONTRACT.md",
+      "anchor": "c3.4",
+      "range": {
+        "from": 1069,
+        "to": 1112
+      },
+      "module": "docs",
+      "aspects": [
+        "contract-text",
+        "state-machine"
+      ]
+    },
+    {
+      "id": "CONTRACT.md#c3.5",
+      "file": "CONTRACT.md",
+      "anchor": "c3.5",
+      "range": {
+        "from": 1114,
+        "to": 1303
+      },
+      "module": "docs",
+      "aspects": [
+        "contract-text",
+        "state-machine"
+      ]
+    },
+    {
+      "id": "CONTRACT.md#c3.6",
+      "file": "CONTRACT.md",
+      "anchor": "c3.6",
+      "range": {
+        "from": 1305,
+        "to": 1385
+      },
+      "module": "docs",
+      "aspects": [
+        "contract-text",
+        "state-machine"
+      ]
+    },
+    {
+      "id": "CONTRACT.md#c3.7",
+      "file": "CONTRACT.md",
+      "anchor": "c3.7",
+      "range": {
+        "from": 1387,
+        "to": 1594
+      },
+      "module": "docs",
+      "aspects": [
+        "contract-text",
+        "state-machine"
+      ]
+    },
+    {
+      "id": "CONTRACT.md#c6",
+      "file": "CONTRACT.md",
+      "anchor": "c6",
+      "range": {
+        "from": 2318,
+        "to": 2688
+      },
+      "module": "docs",
+      "aspects": [
+        "contract-text",
+        "state-machine"
+      ]
+    },
+    {
+      "id": "CONTRACT.md#c6.1.4",
+      "file": "CONTRACT.md",
+      "anchor": "c6.1.4",
+      "range": {
+        "from": 2463,
+        "to": 2516
+      },
+      "module": "docs",
+      "aspects": [
+        "contract-text",
+        "state-machine"
+      ]
+    },
+    {
+      "id": "CONTRACT.md#c8",
+      "file": "CONTRACT.md",
+      "anchor": "c8",
+      "range": {
+        "from": 2859,
+        "to": 2874
+      },
+      "module": "docs",
+      "aspects": [
+        "contract-text",
+        "state-machine"
+      ]
+    },
+    {
+      "id": "CONTRACT.md#c9",
+      "file": "CONTRACT.md",
+      "anchor": "c9",
+      "range": {
+        "from": 2876,
+        "to": 3374
+      },
+      "module": "docs",
+      "aspects": [
+        "contract-text",
+        "state-machine"
+      ]
+    },
+    {
+      "id": "index.js#entry",
+      "file": "index.js",
+      "anchor": "entry",
+      "range": {
+        "from": 559,
+        "to": 785
+      },
+      "module": "framework",
+      "aspects": []
+    },
+    {
+      "id": "lib/core.mjs#decisions",
+      "file": "lib/core.mjs",
+      "anchor": "decisions",
+      "range": {
+        "from": 113,
+        "to": 211
+      },
+      "module": "store",
+      "aspects": []
+    },
+    {
+      "id": "lib/core.mjs#default-gate-seeds",
+      "file": "lib/core.mjs",
+      "anchor": "default-gate-seeds",
+      "range": {
+        "from": 213,
+        "to": 310
+      },
+      "module": "store",
+      "aspects": []
+    },
+    {
+      "id": "lib/core.mjs#experiments",
+      "file": "lib/core.mjs",
+      "anchor": "experiments",
+      "range": {
+        "from": 312,
+        "to": 332
+      },
+      "module": "store",
+      "aspects": []
+    },
+    {
+      "id": "lib/core.mjs#decisions-2",
+      "file": "lib/core.mjs",
+      "anchor": "decisions-2",
+      "range": {
+        "from": 334,
+        "to": 350
+      },
+      "module": "store",
+      "aspects": []
+    },
+    {
+      "id": "lib/core.mjs#aggregate",
+      "file": "lib/core.mjs",
+      "anchor": "aggregate",
+      "range": {
+        "from": 352,
+        "to": 430
+      },
+      "module": "store",
+      "aspects": []
+    },
+    {
+      "id": "lib/core.mjs#description",
+      "file": "lib/core.mjs",
+      "anchor": "description",
+      "range": {
+        "from": 432,
+        "to": 455
+      },
+      "module": "store",
+      "aspects": []
+    },
+    {
+      "id": "lib/host/enforce.mjs#enforce",
+      "file": "lib/host/enforce.mjs",
+      "anchor": "enforce",
+      "range": {
+        "from": 13,
+        "to": 282
+      },
+      "module": "framework",
+      "aspects": []
+    },
+    {
+      "id": "lib/host/session.mjs#heartbeats",
+      "file": "lib/host/session.mjs",
+      "anchor": "heartbeats",
+      "range": {
+        "from": 95,
+        "to": 453
+      },
+      "module": "framework",
+      "aspects": [
+        "liveness"
+      ]
+    },
+    {
+      "id": "lib/host/session.mjs#reminder",
+      "file": "lib/host/session.mjs",
+      "anchor": "reminder",
+      "range": {
+        "from": 455,
+        "to": 990
+      },
+      "module": "framework",
+      "aspects": [
+        "liveness"
+      ]
+    },
+    {
+      "id": "lib/host/session.mjs#capture",
+      "file": "lib/host/session.mjs",
+      "anchor": "capture",
+      "range": {
+        "from": 992,
+        "to": 2305
+      },
+      "module": "framework",
+      "aspects": [
+        "liveness"
+      ]
+    },
+    {
+      "id": "lib/host/session.mjs#switches",
+      "file": "lib/host/session.mjs",
+      "anchor": "switches",
+      "range": {
+        "from": 2307,
+        "to": 2623
+      },
+      "module": "framework",
+      "aspects": [
+        "liveness"
+      ]
+    },
+    {
+      "id": "lib/host/shared.mjs#workspace",
+      "file": "lib/host/shared.mjs",
+      "anchor": "workspace",
+      "range": {
+        "from": 56,
+        "to": 194
+      },
+      "module": "framework",
+      "aspects": []
+    },
+    {
+      "id": "lib/host/shared.mjs#http",
+      "file": "lib/host/shared.mjs",
+      "anchor": "http",
+      "range": {
+        "from": 196,
+        "to": 273
+      },
+      "module": "framework",
+      "aspects": []
+    },
+    {
+      "id": "lib/host/state.mjs#state",
+      "file": "lib/host/state.mjs",
+      "anchor": "state",
+      "range": {
+        "from": 117,
+        "to": 1031
+      },
+      "module": "framework",
+      "aspects": []
+    },
+    {
+      "id": "lib/host/team.mjs#team",
+      "file": "lib/host/team.mjs",
+      "anchor": "team",
+      "range": {
+        "from": 13,
+        "to": 104
+      },
+      "module": "framework",
+      "aspects": []
+    },
+    {
+      "id": "lib/host/tools.mjs#tools",
+      "file": "lib/host/tools.mjs",
+      "anchor": "tools",
+      "range": {
+        "from": 134,
+        "to": 660
+      },
+      "module": "framework",
+      "aspects": []
+    },
+    {
+      "id": "lib/state-snapshot.mjs#primitives",
+      "file": "lib/state-snapshot.mjs",
+      "anchor": "primitives",
+      "range": {
+        "from": 146,
+        "to": 193
+      },
+      "module": "panel",
+      "aspects": [
+        "liveness",
+        "state-machine"
+      ]
+    },
+    {
+      "id": "lib/state-snapshot.mjs#snapshot-tasks",
+      "file": "lib/state-snapshot.mjs",
+      "anchor": "snapshot-tasks",
+      "range": {
+        "from": 535,
+        "to": 695
+      },
+      "module": "panel",
+      "aspects": [
+        "liveness",
+        "state-machine"
+      ]
+    },
+    {
+      "id": "lib/state-snapshot.mjs#snapshot-heartbeats",
+      "file": "lib/state-snapshot.mjs",
+      "anchor": "snapshot-heartbeats",
+      "range": {
+        "from": 697,
+        "to": 756
+      },
+      "module": "panel",
+      "aspects": [
+        "liveness",
+        "state-machine"
+      ]
+    },
+    {
+      "id": "lib/state-snapshot.mjs#payload",
+      "file": "lib/state-snapshot.mjs",
+      "anchor": "payload",
+      "range": {
+        "from": 913,
+        "to": 1638
+      },
+      "module": "panel",
+      "aspects": [
+        "liveness",
+        "state-machine"
+      ]
+    },
+    {
+      "id": "lib/state-snapshot.mjs#description-projection",
+      "file": "lib/state-snapshot.mjs",
+      "anchor": "description-projection",
+      "range": {
+        "from": 1640,
+        "to": 2097
+      },
+      "module": "panel",
+      "aspects": [
+        "liveness",
+        "state-machine"
+      ]
+    },
+    {
+      "id": "README.md#description",
+      "file": "README.md",
+      "anchor": "description",
+      "range": {
+        "from": 123,
+        "to": 174
+      },
+      "module": "docs",
+      "aspects": [
+        "contract-text"
+      ]
+    },
+    {
+      "id": "README.md#panel-tui",
+      "file": "README.md",
+      "anchor": "panel-tui",
+      "range": {
+        "from": 228,
+        "to": 241
+      },
+      "module": "docs",
+      "aspects": [
+        "contract-text"
+      ]
+    },
+    {
+      "id": "README.md#selftest-count",
+      "file": "README.md",
+      "anchor": "selftest-count",
+      "range": {
+        "from": 289,
+        "to": 303
+      },
+      "module": "docs",
+      "aspects": [
+        "contract-text"
+      ]
+    }
+  ]
+}

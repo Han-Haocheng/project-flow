@@ -1023,7 +1023,7 @@ flow gate update release --step '<原步骤>' \
 #### 安装 / 幂等 / 卸载
 
 ```bash
-flow gate install-hook                # 写 .git/hooks/pre-commit（可执行，自带 shebang）
+flow gate install-hook                # 写 .git/hooks/pre-commit + commit-msg（可执行，自带 shebang）
 flow gate install-hook --force        # 已有非本工具生成的 hook 时才需要：显式覆盖
 flow gate install-hook --uninstall    # 只删带标记行的本工具 hook
 flow gate install-hook --phase commit # 唯一支持的 phase（pre-commit 只对应 commit）
@@ -1054,16 +1054,22 @@ flow gate install-hook --phase commit # 唯一支持的 phase（pre-commit 只�
 
 precommit 的第 5 步 `decision-trailer`（`flow gate decision-trailer`）约束**策略文件**的提交：
 
-- **策略文件**（staged 命中任一即触发）：`CONTRACT.md`、`docs/agent-context.md`、`.agents/flow/flow.json`、
+- **策略文件**（命中任一即触发）：`CONTRACT.md`、`docs/agent-context.md`、`.agents/flow/flow.json`、
   `.agents/gates/**`、`lib/stage.mjs`，以及「改默认值」的注册表 `lib/store/contract.mjs` / `lib/cli/contract.mjs`。
+  命中来源：优先 `git diff --cached --name-only`；暂存区为空时回退 `git diff --name-only`（只认已跟踪文件；
+  未跟踪文件不算——否则整目录 gitignore 的 `.agents/**` 会把每次提交误判成策略改动）。
+  本仓库流程是「先 precommit 再 add」，不回退就等于门没生效；结果里的 `filesSource` 标记 `staged|worktree`。
 - **要求**：commit message 末段必须有一条 `Decision: D-YYYYMMDD-NN` trailer，且该决策 `status=answered`
   （open / withdrawn / superseded 都不算）。缺 trailer、指向未知 id、或未拍板 → 步失败（exit 1），
   输出 staged 策略文件、当前 open 决策（≤5 条）与示例 `Decision: <id>`。
 - **白名单**（即使含策略文件也放行）：首行 `Merge …`（merge）、`Revert "…"`、`chore(deps):` / `chore(deps-dev):`。
-- **消息来源**：`FLOW_COMMIT_MESSAGE`（env，优先级最高）→ `FLOW_COMMIT_MESSAGE_FILE`（env，指向消息文件）
-  → git 的 `COMMIT_EDITMSG` / `MERGE_MSG`。**git 限制**：`pre-commit` 阶段看不到 `git commit -m` 的正文，
-  因此真实 hook 下应由 hook/CI 传入消息（如 `FLOW_COMMIT_MESSAGE_FILE`），或改用 `git commit -F <file>`；
-  都拿不到消息时按「缺 trailer」失败并提示如何提供。
+- **消息来源**：`FLOW_COMMIT_MESSAGE`（env，最高）→ `FLOW_COMMIT_MESSAGE_FILE`（env，指向消息文件）→
+  git 的 `COMMIT_EDITMSG` / `MERGE_MSG`。**git 限制**：`pre-commit` 阶段看不到 `git commit -m` 正文；因此
+  `flow gate install-hook` 同时安装 **commit-msg hook**（`$1` 是消息文件，脚本导出 `FLOW_COMMIT_MESSAGE_FILE` 后
+  跑 `flow gate decision-trailer`），真实 `git commit -m` 由 commit-msg 阶段拦截。
+  装了本工具 commit-msg hook 时，pre-commit 的 `decision-trailer` 步返回 `deferred-to-commit-msg`（不误拦、
+  也不假装通过——真正的判定在 commit-msg）；未装 hook 时，暂存区为空的 C 回退路径**要求** env 传入消息，
+  否则按「缺 trailer」失败并提示如何提供。
 - 非策略文件的提交不读消息、直接通过（`skipped:true`，`code=no-policy-files`）；非 git 工作树跳过。
 ### 3.4 运行记录 `logs/<gateId>/<timestamp>.json`
 
@@ -3541,6 +3547,21 @@ Web Client 按 `tool.client.toolview` 槽位（key = 工具线名）派生视图
 所以「用户看到的不再是 JSON」不需要自定义视图，改 `render` 后结果文本本身就是中文报告。
 做富视图要新增 keyed 槽位注册 + locale 文案 + **重新构建客户端产物**，与本次收口无关，
 **留作后续卡**（见 §5.6 末尾）。
+
+## 单元模型（T-20261114212257）
+
+单元是**写权限粒度**（卡仍挂模块/切片）：`{id, file, anchor, range:{from,to}, module, aspects[]}`。
+
+- **id 用语义锚点**：`<file>#<section>`（如 `lib/dispatch.mjs#settle-branch`）；重构后锚点不变则 id 不变，
+  `range` 只是派生结果（重跑 `flow unit verify` 重算）。
+- **数据源**：`docs/module-domain.json` 的 `sections`（from/to 注释锚点）；`from`/`to` 可为 `null`
+  表示文件边界（entry 段）；`module` 从 `modules[].owns` 反查，`aspects` 从 `aspects[].files` 文件级继承。
+- **校验（`flow unit verify`）**：锚点必须唯一可定位（丢失/重复报可读错误）、区间不越界、同文件单元**不许
+  部分重叠**（完全包含视为嵌套段，允许）；失败时**保留旧 `docs/units.json` 不覆盖**。通过时生成/更新
+  `docs/units.json`（确定性内容，无时间戳）。
+- **命令（只读查看 + 生成）**：`flow unit list [--file F] [--module M]`、`flow unit show <id>`、
+  `flow unit verify [--check]`（`--check` 只校验不写盘）。写单元（edit_unit）留给后续卡。
+
 
 ## 每线一 worktree（A1 rollout，T-20261114142114）
 

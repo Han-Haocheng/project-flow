@@ -32,6 +32,7 @@ import { cmdCheck } from '../lib/cli/check.mjs'
 import { cmdAspect } from '../lib/cli/aspect.mjs'
 import { cmdBackup, cmdDoctor, cmdInit, cmdStatus, USAGE } from '../lib/cli/misc.mjs'
 import { cmdConfig } from '../lib/cli/config.mjs'
+import { cmdUnit } from '../lib/cli/units.mjs'
 
 // A closed downstream pipe (`flow status | head`) must end quietly, not throw.
 process.stdout.on('error', (error) => {
@@ -91,7 +92,7 @@ const VALUE_FLAGS = new Set([
   // 2026-11-12 裁定 6：aspect 锁的租约参数（--ttl 秒 / --wait 毫秒）与占用对象。
   'ttl', 'wait', 'aspect',
   // T-20261114105732：配置读写（CAS revision / 审计 / 生效来源）。
-  'key', 'value', 'expected-revision', 'settings-json', 'actor', 'no-artifact', 'scope',
+  'key', 'value', 'expected-revision', 'settings-json', 'actor', 'no-artifact', 'scope', 'module',
 ])
 const REPEAT_FLAGS = new Set([
   'step', 'allow', 'claim', 'option', 'blocks', 'affects',
@@ -189,6 +190,11 @@ export const SPEC = Object.freeze({
     get: { flags: ['key'] },
     set: { flags: ['key', 'value', 'unset', 'expected-revision', 'reason', 'actor'] },
     explain: { flags: ['key', 'settings-json'] },
+  }),
+  unit: Object.freeze({
+    list: { flags: ['file', 'module'] },
+    show: { flags: ['id'] },
+    verify: { flags: ['check'] },
   }),
   heartbeat: Object.freeze({
     start: { flags: ['goal', 'task', 'agent', 'session', 'note'], repeat: ['claim'] },
@@ -438,8 +444,10 @@ async function dispatch(ctx, parsed) {
       return cmdAspect(ctx, sub)
     case 'config':
       return cmdConfig(ctx, sub)
+    case 'unit':
+      return cmdUnit(ctx, sub)
     default:
-      throw new CliError('usage', `未知命令 "${command}"（可用 init|status|exp|task|gate|heartbeat|decision|desc|check|config；-h 查看帮助）`)
+      throw new CliError('usage', `未知命令 "${command}"（可用 init|status|exp|task|gate|heartbeat|decision|desc|check|config|unit；-h 查看帮助）`)
   }
 }
 
@@ -598,7 +606,7 @@ async function main() {
     throw new CliError('usage', `多余的参数：${extra.slice(1).join(' ')}`)
   }
   if (
-    (['exp', 'task', 'gate', 'decision', 'desc'].includes(command) &&
+    (['exp', 'task', 'gate', 'decision', 'desc', 'unit'].includes(command) &&
       [
         'show', 'update', 'rm', 'run', 'logs', 'enable', 'disable', 'answer', 'withdraw',
         // task-83 P3b：`flow task link T-xxx --team B-yyy` / `flow task unlink T-xxx`
@@ -618,6 +626,7 @@ async function main() {
       ].includes(action) &&
       // `gate run --phase X` takes no id；`desc show` 是展示命令，不带 id。
       !(command === 'gate' && action === 'run' && parsed.flags.phase !== undefined) &&
+      !(command === 'unit' && action === 'verify') &&
       !(command === 'desc' && action === 'show')) ||
     // 心跳只有 `rm <session>` 把会话 id 作为位置参数（start/update/end 的
     // `--session` 是 flag，不走这条路径）。
