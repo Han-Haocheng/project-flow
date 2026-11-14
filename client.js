@@ -278,6 +278,7 @@ window.__ModuleLoader__.load({
       'instruction.send': '发送',
       'instruction.sending': '投递中…',
       'instruction.sent': '已投递（{delivery}）',
+  'instruction.queued': '已写入收件箱，下次会话轮次处理（{delivery}）',
       'instruction.delivery.session': '会话注入',
       'instruction.delivery.inbox': '收件箱',
       'instruction.failed': '投递失败：{message}',
@@ -563,6 +564,7 @@ window.__ModuleLoader__.load({
       'instruction.send': 'Send',
       'instruction.sending': 'Sending…',
       'instruction.sent': 'Delivered ({delivery})',
+  'instruction.queued': 'Queued in inbox; processed on the next session turn ({delivery})',
       'instruction.delivery.session': 'session injection',
       'instruction.delivery.inbox': 'inbox',
       'instruction.failed': 'Delivery failed: {message}',
@@ -4424,9 +4426,10 @@ window.__ModuleLoader__.load({
         try {
           const result = await postInstruction(props.workspaceRoot, body, cardId);
           setText('');
+          const deliveryKey = result.delivery === 'session' ? 'session' : 'inbox';
           setNotice(
-            t('instruction.sent', {
-              delivery: t('instruction.delivery.' + (result.delivery === 'session' ? 'session' : 'inbox')),
+            t(deliveryKey === 'inbox' ? 'instruction.queued' : 'instruction.sent', {
+              delivery: t('instruction.delivery.' + deliveryKey),
             })
           );
           if (typeof props.onChanged === 'function') props.onChanged();

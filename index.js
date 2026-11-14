@@ -104,6 +104,7 @@ import {
 import {
   CONFIG_ROUTE_PATH,
   DECISION_ANSWER_ROUTE_PATH,
+  INSTRUCTION_ACK_ROUTE_PATH,
   INSTRUCTION_ROUTE_PATH,
   GATE_ROUTE_PATH,
   HEARTBEAT_GATE_TOOLS,
@@ -153,7 +154,7 @@ import {
   ROOT_SESSION_DECISION_ONLY,
   ROOT_SESSION_HEARTBEAT_ONLY,
 } from './lib/host/session.mjs'
-import { handleConfig, handleDecisionAnswer, handleGate, handleInit, handleInstruction } from './lib/host/routes.mjs'
+import { handleConfig, handleDecisionAnswer, handleGate, handleInit, handleInstruction, handleInstructionAck } from './lib/host/routes.mjs'
 import { applyTeamBoard, rememberTeamCaller, teamStatusFor } from './lib/host/team.mjs'
 import {
   DISPATCH_TOOL_DENY,
@@ -692,6 +693,7 @@ export function apply(ctx, config) {
   mountJsonRoute(ctx, CONFIG_ROUTE_PATH, 'config route', handleConfig)
   mountJsonRoute(ctx, DECISION_ANSWER_ROUTE_PATH, 'decision answer route', handleDecisionAnswer)
   mountJsonRoute(ctx, INSTRUCTION_ROUTE_PATH, 'instruction route', handleInstruction)
+  mountJsonRoute(ctx, INSTRUCTION_ACK_ROUTE_PATH, 'instruction ack route', handleInstructionAck)
 
   /* T-20261114144117：pf-worker = 当前 preset 组合去掉 bash 两个插件。优先程序化注册；
      拿不到 roster 时只 warning，不碰用户 profile 配置。 */

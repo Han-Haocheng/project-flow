@@ -8,7 +8,7 @@ import { Readable } from 'node:stream'
 
 import { initProject, loadContract } from '../lib/core.mjs'
 import { buildSnapshot } from '../lib/state-snapshot.mjs'
-import { handleInstruction } from '../lib/host/routes.mjs'
+import { handleInstruction, handleInstructionAck } from '../lib/host/routes.mjs'
 
 const ROOTS = []
 after(() => { for (const root of ROOTS) { try { fs.rmSync(root, { recursive: true, force: true }) } catch { /* best effort */ } } })
@@ -32,7 +32,7 @@ function makeCtx(root, injected = []) {
   }
 }
 
-function call(ctx, body) {
+function call(ctx, body, handler = handleInstruction) {
   const request = Readable.from([Buffer.from(JSON.stringify(body))])
   request.method = 'POST'
   request.url = '/api/project-flow/instruction'
@@ -44,7 +44,7 @@ function call(ctx, body) {
     writeHead(code) { this.statusCode = code },
     end(chunk) { if (chunk !== undefined) this.payload += String(chunk) },
   }
-  return handleInstruction(ctx, request, response).then(() => response)
+  return handler(ctx, request, response).then(() => response)
 }
 
 function audit(root) {
@@ -85,6 +85,23 @@ test('instruction：无宿主注入时落 inbox、去重、payload.inbox 形状'
   assert.equal(payload.inbox.pending[0].cardId, 'T-1')
   const deliveries = audit(root).map((item) => item.delivery)
   assert.deepEqual(deliveries, ['inbox', 'deduplicated'])
+})
+
+test('instruction/ack：读走即归档，unreadCount 递减，已读不重复计数', async () => {
+  const root = fresh('ack')
+  const ctx = makeCtx(root, null)
+  const a = await call(ctx, { root, text: '指令 A' })
+  await call(ctx, { root, text: '指令 B' })
+  const ackOne = await call(ctx, { root, id: JSON.parse(a.payload).data.id }, handleInstructionAck)
+  assert.equal(ackOne.statusCode, 200, ackOne.payload)
+  assert.equal(JSON.parse(ackOne.payload).data.unreadCount, 1)
+  const afterOne = await buildSnapshot({ root, realRoot: root, ledgerRoot: root, entry: { path: root, name: 'fixture' }, hostWarnings: [], now: Date.now() })
+  assert.equal(afterOne.inbox.unreadCount, 1)
+  const ackAll = await call(ctx, { root, all: true }, handleInstructionAck)
+  assert.equal(JSON.parse(ackAll.payload).data.unreadCount, 0)
+  const afterAll = await buildSnapshot({ root, realRoot: root, ledgerRoot: root, entry: { path: root, name: 'fixture' }, hostWarnings: [], now: Date.now() })
+  assert.deepEqual(afterAll.inbox, { pending: [], unreadCount: 0 })
+  assert.ok(audit(root).some((item) => item.delivery === 'ack'), 'ack 必须有审计')
 })
 
 test('instruction：缺 text / 无 store 给 400，空 inbox 降级', async () => {

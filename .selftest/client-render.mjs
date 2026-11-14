@@ -4307,11 +4307,17 @@ checkAsync('InstructionCard: a quick button sends its preset through the same ro
   try {
     const view = probe.normalize({ tasks: { total: 1, counts: { active: 1 }, active: [{ id: 'T-1', title: '卡' }] } });
     let card = instructionCard(view.inbox, view.tasks);
-    await collect(card, 'project-flow-instructionQuick')[0].props.onClick();
+    const quick = collect(card, 'project-flow-instructionQuick')[0];
+    const preset = textOf(quick);
+    await quick.props.onClick();
     assert.equal(calls.length, 1);
-    assert.ok(calls[0].body.text.includes('precommit'), calls[0].body.text);
+    // The quick button must send exactly its visible preset text, not a variant.
+    assert.equal(calls[0].body.text, preset, calls[0].body.text);
+    assert.equal(calls[0].body.root, '/w/ledger');
     card = instructionCard(view.inbox, view.tasks, {}, false);
-    assert.ok(textOf(card).includes('已投递（收件箱）'), textOf(card));
+    // inbox delivery is queued for a later turn, not "delivered to the session".
+    assert.ok(textOf(card).includes('已写入收件箱，下次会话轮次处理（收件箱）'), textOf(card));
+    assert.ok(!textOf(card).includes('已投递（收件箱）'), 'inbox must not claim immediate delivery');
   } finally {
     if (previousFetch === undefined) delete window.fetch;
     else window.fetch = previousFetch;

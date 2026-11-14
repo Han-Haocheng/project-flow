@@ -239,6 +239,7 @@
         "lib/store/",
         "lib/core.mjs",
         "lib/util.mjs",
+        "lib/util/time.mjs",
         "lib/paths.mjs",
         "lib/atomic.mjs",
         "lib/lock.mjs",
