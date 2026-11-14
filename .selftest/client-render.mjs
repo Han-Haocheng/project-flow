@@ -44,6 +44,10 @@ const PROBE_DIR = fileURLToPath(new URL('./.client-probe/', import.meta.url));
 const PROBE = PROBE_DIR + 'client.probe.js';
 
 const results = [];
+const asyncChecks = [];
+function checkAsync(name, fn) {
+  asyncChecks.push({ name, fn });
+}
 function check(name, fn) {
   try {
     fn();
@@ -59,7 +63,7 @@ function check(name, fn) {
 // ------------------------------------------------------------- probe source
 const ANCHOR = "    return {\n      inject: ['slots', 'locale', 'sidebarRightTabs', 'sidebarRight'],";
 const PROBE_NAME =
-  "    return {\n      __probe: { zh, en, normalize, PanelView, readDisplayPrefs, writeDisplayPrefs, cardCollapsed, FoldCard, DisplayBar, DisplayRow: DisplayBar, Panel, PanelRoot, PanelBody, PanelTitle, HeaderAction, ExperimentTree, TasksCard, FrameworkCard, TaskRow, TaskDetail, GatesCard, SignalsCard, TopBar, Footer, ErrorState, DetailBlock, PanelIcon, PanelGlyph, relativeFromSeconds, ageText, runPanel: Panel, CSS, DecisionsCard, normalizeDecisions, decisionAnswerCommand },\n      inject: ['slots', 'locale', 'sidebarRightTabs', 'sidebarRight'],";
+  "    return {\n      __probe: { zh, en, normalize, PanelView, readDisplayPrefs, writeDisplayPrefs, cardCollapsed, FoldCard, DisplayBar, DisplayRow: DisplayBar, Panel, PanelRoot, PanelBody, PanelTitle, HeaderAction, ExperimentTree, TasksCard, FrameworkCard, SettingsCard, TaskRow, TaskDetail, GatesCard, SignalsCard, TopBar, Footer, ErrorState, DetailBlock, PanelIcon, PanelGlyph, relativeFromSeconds, ageText, runPanel: Panel, CSS, DecisionsCard, normalizeDecisions, decisionAnswerCommand },\n      inject: ['slots', 'locale', 'sidebarRightTabs', 'sidebarRight'],";
 
 const source = readFileSync(SRC, 'utf8');
 assert.equal(source.split(ANCHOR).length - 1, 1, 'probe anchor not found exactly once');
@@ -721,7 +725,7 @@ check('i18n: zh/en dictionaries stay in lockstep (keys, placeholders, ASCII-only
   assert.deepEqual(chinese, [], `en still contains Chinese: ${chinese.join(', ')}`);
   // Every literal t('…') must resolve; the dynamic prefixes are whitelisted but
   // must exist in the dictionary (so a renamed bucket cannot go silent).
-  const dynamic = ['tasks.status.', 'gates.phase.', 'hb.status.', 'tasks.stage.', 'tasks.dispatch.status.'];
+  const dynamic = ['tasks.status.', 'gates.phase.', 'hb.status.', 'tasks.stage.', 'tasks.dispatch.status.', 'settings.autoDispatch.source.'];
   const used = [...source.matchAll(/\bt\(\s*'([^']+)'/g)].map((m) => m[1]);
   const missing = [...new Set(used)].filter((key) => !(key in zh) && !dynamic.some((prefix) => key.startsWith(prefix)));
   assert.deepEqual(missing, [], `t() keys with no zh definition: ${missing.join(', ')}`);
@@ -3881,6 +3885,207 @@ check('Gate switch: a worktree session writes to ledgerRoot, never to its own ch
     else window.fetch = previousFetch;
   }
 });
+
+/* ------------------------------------------------ settings / auto dispatch (T-20261114105823) */
+
+const settingsPayload = (auto, proposals = []) =>
+  probe.normalize({ settings: { autoDispatch: auto, proposals } }).settings;
+
+const settingsTasks = () =>
+  probe.normalize({
+    tasks: {
+      total: 3,
+      counts: { active: 3 },
+      active: [
+        { id: 'T-Q1', title: '分析一', stage: 'queued-analysis' },
+        { id: 'T-Q2', title: '分析二', stage: 'queued-analysis' },
+        { id: 'T-Q3', title: '实现一', stage: 'queued-implementation' },
+      ],
+      stages: {
+        'queued-analysis': [{ id: 'T-Q1' }, { id: 'T-Q2' }],
+        'queued-implementation': [{ id: 'T-Q3' }],
+        'queued-review': [],
+      },
+    },
+  }).tasks;
+
+const settingsCard = (settings, tasks, translate = t, extra = {}, reset = true) =>
+  renderWithState(
+    probe.SettingsCard,
+    Object.assign({ settings, tasks, t: translate, workspaceRoot: '/w/settings', onChanged: () => {}, showTitle: false }, extra),
+    { reset }
+  );
+
+check('PanelView: the settings card mounts from payload.settings', () => {
+  const payload = panelViewPayload();
+  payload.settings = { autoDispatch: { value: true, source: 'project', writable: true }, proposals: [] };
+  const view = probe.normalize(payload);
+  const full = renderWithState(probe.PanelView, panelViewProps(view), { reset: true });
+  assert.equal(collect(full, 'project-flow-settings').length, 1, 'settings card missing');
+  const sw = collect(full, 'project-flow-settingSwitch')[0];
+  assert.equal(sw.props['aria-checked'], true);
+  assert.ok(textOf(full).includes('开 · 来源：项目契约'), textOf(full));
+});
+
+check('settings: normalize reads autoDispatch value/source/writable and proposals', () => {
+  const settings = probe.normalize({
+    settings: {
+      autoDispatch: { value: true, source: 'project', writable: false },
+      proposals: [
+        { task: 'T-1', title: '建议卡', agent: 'alice', reason: '等待太久' },
+        { task: '', title: 'drop me' },
+      ],
+    },
+  }).settings;
+  assert.deepEqual(settings.autoDispatch, { value: true, source: 'project', writable: false });
+  assert.equal(settings.proposals.length, 1);
+  assert.equal(settings.proposals[0].reason, '等待太久');
+
+  const hostile = probe.normalize({
+    settings: { autoDispatch: { value: 'yes', source: 'bogus', writable: 'yes' } },
+  }).settings;
+  assert.equal(hostile.autoDispatch.value, false, 'only strict true counts as on');
+  assert.equal(hostile.autoDispatch.source, 'default', 'unknown sources fall back to default');
+  assert.equal(hostile.autoDispatch.writable, false, 'only strict true is writable');
+  assert.equal(probe.normalize({}).settings, null, 'an older payload hides the settings card');
+});
+
+check('SettingsCard: switch exposes role/aria and previews impact without writing', () => {
+  const settings = settingsPayload({ value: false, source: 'project', writable: true });
+  const tasks = settingsTasks();
+  let card = settingsCard(settings, tasks);
+  const sw = collect(card, 'project-flow-settingSwitch')[0];
+  assert.ok(sw, 'auto-dispatch switch missing');
+  assert.equal(sw.props.role, 'switch');
+  assert.equal(sw.props['aria-checked'], false);
+  assert.ok(textOf(card).includes('关 · 来源：项目契约'), textOf(card));
+
+  sw.props.onClick({});
+  card = settingsCard(settings, tasks, t, {}, false);
+  const preview = collect(card, 'project-flow-settingPreview')[0];
+  assert.ok(preview, 'the switch must open an impact preview first');
+  const previewText = textOf(preview);
+  assert.ok(previewText.includes('开启后将立即派工 3 张等待中的卡'), previewText);
+  assert.ok(previewText.includes('analyzer 2') && previewText.includes('implementer 1'), previewText);
+  assert.ok(previewText.includes('本仓库尚无 worktree 隔离'), previewText);
+
+  const cancel = collect(card, 'project-flow-settingActions')[0].children[1];
+  cancel.props.onClick();
+  card = settingsCard(settings, tasks, t, {}, false);
+  assert.equal(collect(card, 'project-flow-settingPreview').length, 0, 'Cancel must remove the preview');
+});
+
+check('SettingsCard: writable:false disables the switch and explains why', () => {
+  const settings = settingsPayload({ value: true, source: 'settings', writable: false });
+  let card = settingsCard(settings, settingsTasks());
+  const sw = collect(card, 'project-flow-settingSwitch')[0];
+  assert.equal(sw.props.disabled, true);
+  assert.equal(sw.props['aria-checked'], true);
+  assert.ok(textOf(card).includes('当前不可写'), textOf(card));
+  sw.props.onClick({});
+  card = settingsCard(settings, settingsTasks(), t, {}, false);
+  assert.equal(collect(card, 'project-flow-settingPreview').length, 0, 'a disabled switch must not open a preview');
+});
+
+check('SettingsCard: agent proposals are read-only with a jump link', () => {
+  const settings = settingsPayload({ value: false, source: 'default', writable: true }, [
+    { task: 'T-Q1', title: '建议卡', agent: 'alice', reason: '等待太久' },
+  ]);
+  const card = settingsCard(settings, settingsTasks());
+  const rows = collect(card, 'project-flow-settingProposal');
+  assert.equal(rows.length, 1);
+  assert.equal(collect(rows[0], 'button').length, 0, 'a proposal must not offer a one-click approval');
+  assert.ok(textOf(rows[0]).includes('建议人 alice'));
+  const link = collect(rows[0], 'project-flow-settingProposalLink')[0];
+  assert.equal(link.props.href, '#project-flow-task-T-Q1');
+  assert.ok(textOf(card).includes('只读'), 'the read-only note is missing');
+
+  // Task-note marker fallback: agents may propose in the card notes instead.
+  const tasks = settingsTasks();
+  tasks.active[0].notes = 'waiting\n[auto-dispatch-proposal] 建议开启 auto';
+  const fromNotes = settingsCard(settingsPayload({ value: false, source: 'default', writable: true }), tasks);
+  const noteRows = collect(fromNotes, 'project-flow-settingProposal');
+  assert.equal(noteRows.length, 1);
+  assert.ok(textOf(noteRows[0]).includes('建议开启 auto'));
+});
+
+checkAsync('SettingsCard: confirm writes through the config API and refreshes', async () => {
+  const settings = settingsPayload({ value: false, source: 'default', writable: true });
+  const tasks = settingsTasks();
+  const calls = [];
+  let changed = 0;
+  const previousFetch = window.fetch;
+  window.fetch = (url, init) => {
+    const body = JSON.parse(String(init && init.body));
+    calls.push({ url: String(url), body });
+    return Promise.resolve({
+      ok: true,
+      status: 200,
+      text: async () => JSON.stringify({ ok: true, config: { value: body.value, revision: 'rev123' } }),
+    });
+  };
+  try {
+    let card = settingsCard(settings, tasks, t, { onChanged: () => (changed += 1) });
+    collect(card, 'project-flow-settingSwitch')[0].props.onClick({});
+    card = settingsCard(settings, tasks, t, { onChanged: () => (changed += 1) }, false);
+    assert.equal(calls.length, 0, 'the preview alone must not write');
+    const confirm = collect(card, 'project-flow-settingActions')[0].children[0];
+    await confirm.props.onClick();
+    card = settingsCard(settings, tasks, t, { onChanged: () => (changed += 1) }, false);
+    assert.equal(calls.length, 1, 'confirm must POST exactly once');
+    assert.ok(calls[0].url.includes('api/project-flow/config'), 'wrong endpoint: ' + calls[0].url);
+    assert.deepEqual(calls[0].body, {
+      root: '/w/settings',
+      key: 'dispatch.auto',
+      value: true,
+      reason: '面板开关（用户确认）',
+    });
+    assert.equal(changed, 1, 'a successful write must trigger a state refresh');
+    assert.ok(textOf(card).includes('已写入项目契约（revision rev123）'), textOf(card));
+  } finally {
+    if (previousFetch === undefined) delete window.fetch;
+    else window.fetch = previousFetch;
+  }
+});
+
+checkAsync('SettingsCard: a failed write shows the host reason and stays on the current value', async () => {
+  const settings = settingsPayload({ value: true, source: 'project', writable: true });
+  const previousFetch = window.fetch;
+  window.fetch = () =>
+    Promise.resolve({
+      ok: false,
+      status: 409,
+      text: async () => JSON.stringify({ ok: false, error: { code: 'conflict', message: '配置已被其他会话修改' } }),
+    });
+  try {
+    let card = settingsCard(settings, settingsTasks());
+    collect(card, 'project-flow-settingSwitch')[0].props.onClick({});
+    card = settingsCard(settings, settingsTasks(), t, {}, false);
+    const confirm = collect(card, 'project-flow-settingActions')[0].children[0];
+    await confirm.props.onClick();
+    card = settingsCard(settings, settingsTasks(), t, {}, false);
+    const alert = collect(card, 'project-flow-settingError')[0];
+    assert.ok(alert, 'write failure must be visible');
+    assert.equal(alert.props.role, 'alert');
+    assert.ok(textOf(alert).includes('配置已被其他会话修改'), textOf(alert));
+  } finally {
+    if (previousFetch === undefined) delete window.fetch;
+    else window.fetch = previousFetch;
+  }
+});
+
+// ------------------------------------------------------------- async checks
+for (const entry of asyncChecks) {
+  try {
+    await entry.fn();
+    results.push({ name: entry.name, ok: true });
+    console.log('ok   ' + entry.name);
+  } catch (error) {
+    results.push({ name: entry.name, ok: false, error });
+    console.log('FAIL ' + entry.name);
+    console.log('     ' + String((error && error.message) || error).split('\n').join('\n     '));
+  }
+}
 
 // ------------------------------------------------------------------- summary
 const failed = results.filter((entry) => !entry.ok);

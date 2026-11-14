@@ -86,6 +86,8 @@ window.__ModuleLoader__.load({
     const INIT_ENDPOINT = 'api/project-flow/init';
     /** Flip one gate definition on/off; the body is `{ root, id, enabled }`. */
     const GATE_ENDPOINT = 'api/project-flow/gate';
+    /** Config write surface (same-origin): `{ root, key, value, reason }`. */
+    const CONFIG_ENDPOINT = 'api/project-flow/config';
     const POLL_MS = 2500;
     const CLOCK_MS = 1000;
     const MAX_TREE_ROWS = 300;
@@ -236,6 +238,35 @@ window.__ModuleLoader__.load({
       'display.collapseCard': '收起此卡',
       'display.expandCard': '展开此卡',
       'display.experimentsOff': '项目未开启实验区（experiments.enabled=false）',
+      'settings.title': '面板设置',
+      'settings.autoDispatch.label': '自动派工',
+      'settings.autoDispatch.switchAria': '切换自动派工',
+      'settings.autoDispatch.on': '开',
+      'settings.autoDispatch.off': '关',
+      'settings.autoDispatch.state': '{state} · 来源：{source}',
+      'settings.autoDispatch.source.project': '项目契约',
+      'settings.autoDispatch.source.legacy-config': '旧配置',
+      'settings.autoDispatch.source.settings': '插件设置',
+      'settings.autoDispatch.source.default': '默认',
+      'settings.autoDispatch.preview': '影响预览',
+      'settings.autoDispatch.impactOn': '开启后将立即派工 {n} 张等待中的卡。',
+      'settings.autoDispatch.impactOff': '关闭后将停止自动派工；当前 {n} 张等待卡需手动派工。',
+      'settings.autoDispatch.roles': '涉及角色：{roles}',
+      'settings.autoDispatch.noRoles': '当前没有等待派工的卡',
+      'settings.autoDispatch.worktree': '注意：本仓库尚无 worktree 隔离，派工会在当前工作区直接进行。',
+      'settings.autoDispatch.confirmOn': '确认开启',
+      'settings.autoDispatch.confirmOff': '确认关闭',
+      'settings.autoDispatch.cancel': '取消',
+      'settings.autoDispatch.saving': '写入中…',
+      'settings.autoDispatch.saved': '已写入项目契约（revision {revision}）',
+      'settings.autoDispatch.failed': '写入失败：{message}',
+      'settings.autoDispatch.readonly': '当前不可写：项目未初始化或配置文件不可写。',
+      'settings.autoDispatch.reason': '面板开关（用户确认）',
+      'settings.autoDispatch.proposals': 'agent 建议',
+      'settings.autoDispatch.proposalsNote': '只读：建议不提供一键开启，开启请用上方开关并二次确认。',
+      'settings.autoDispatch.proposalsEmpty': '暂无 agent 建议。',
+      'settings.autoDispatch.proposalBy': '建议人 {agent}',
+      'settings.autoDispatch.jump': '跳转到卡',
       'live.busy': '正在刷新…',
       'live.updated': '已更新',
       'live.error': '读取失败',
@@ -463,6 +494,35 @@ window.__ModuleLoader__.load({
       'display.collapseCard': 'Collapse this card',
       'display.expandCard': 'Expand this card',
       'display.experimentsOff': 'The experiment area is off for this project (experiments.enabled=false)',
+      'settings.title': 'Panel settings',
+      'settings.autoDispatch.label': 'Auto dispatch',
+      'settings.autoDispatch.switchAria': 'Toggle auto dispatch',
+      'settings.autoDispatch.on': 'on',
+      'settings.autoDispatch.off': 'off',
+      'settings.autoDispatch.state': '{state} · source: {source}',
+      'settings.autoDispatch.source.project': 'project contract',
+      'settings.autoDispatch.source.legacy-config': 'legacy config',
+      'settings.autoDispatch.source.settings': 'plugin settings',
+      'settings.autoDispatch.source.default': 'default',
+      'settings.autoDispatch.preview': 'Impact preview',
+      'settings.autoDispatch.impactOn': 'Turning it on will immediately dispatch {n} waiting card(s).',
+      'settings.autoDispatch.impactOff': 'Turning it off stops auto dispatch; {n} waiting card(s) will need a manual dispatch.',
+      'settings.autoDispatch.roles': 'Roles involved: {roles}',
+      'settings.autoDispatch.noRoles': 'No card is waiting for dispatch',
+      'settings.autoDispatch.worktree': 'Note: this repository has no worktree isolation; dispatch runs directly in the current workspace.',
+      'settings.autoDispatch.confirmOn': 'Confirm on',
+      'settings.autoDispatch.confirmOff': 'Confirm off',
+      'settings.autoDispatch.cancel': 'Cancel',
+      'settings.autoDispatch.saving': 'Writing…',
+      'settings.autoDispatch.saved': 'Written to the project contract (revision {revision})',
+      'settings.autoDispatch.failed': 'Write failed: {message}',
+      'settings.autoDispatch.readonly': 'Read-only: the project is not initialized or the config file is not writable.',
+      'settings.autoDispatch.reason': 'Panel switch (user confirmed)',
+      'settings.autoDispatch.proposals': 'Agent proposals',
+      'settings.autoDispatch.proposalsNote': 'Read-only: proposals never enable anything. Use the switch above and confirm.',
+      'settings.autoDispatch.proposalsEmpty': 'No agent proposal yet.',
+      'settings.autoDispatch.proposalBy': 'proposed by {agent}',
+      'settings.autoDispatch.jump': 'Jump to card',
       'live.busy': 'Refreshing…',
       'live.updated': 'Updated',
       'live.error': 'Read failed',
@@ -1275,6 +1335,39 @@ window.__ModuleLoader__.load({
     }
 
     /**
+     * Panel settings (T-20261114105823; payload.settings). Only autoDispatch is
+     * consumed today: value/source/writable come from lib/dispatch.mjs via the
+     * host, never re-derived here. A missing section keeps the old payload's
+     * behavior (settings card hidden); proposals are optional and read-only.
+     */
+    function normalizeSettings(raw) {
+      const src = asObject(raw);
+      if (Object.keys(src).length === 0) return null;
+      const auto = asObject(src.autoDispatch);
+      const sourceRaw = asText(auto.source);
+      const source =
+        sourceRaw === 'project' || sourceRaw === 'legacy-config' || sourceRaw === 'settings'
+          ? sourceRaw
+          : 'default';
+      return {
+        autoDispatch: {
+          value: auto.value === true,
+          source,
+          writable: auto.writable === true,
+        },
+        proposals: asArray(src.proposals)
+          .map((entry) => asObject(entry))
+          .map((entry) => ({
+            task: asText(entry.task),
+            title: asText(entry.title),
+            agent: asText(entry.agent),
+            reason: asText(entry.reason),
+          }))
+          .filter((entry) => entry.task !== ''),
+      };
+    }
+
+    /**
      * aspect 锁段（T-20261112211817）：宿主富化产物（数据来自 `flow aspect list --json`）。
      * 键缺席、available!==true 或没有锁 → null，PanelView 不挂载整张卡（隐藏而不是报错）。
      */
@@ -1451,6 +1544,8 @@ window.__ModuleLoader__.load({
         description: normalizeDescription(src.description),
         /* Module-map graph for the framework card; degraded carries summary only. */
         framework: normalizeFramework(src.framework),
+        /* Panel settings (auto-dispatch switch); null hides the settings card. */
+        settings: normalizeSettings(src.settings),
         warnings,
       };
     }
@@ -3569,6 +3664,261 @@ window.__ModuleLoader__.load({
       };
     }
 
+    /** Cards that would be dispatched immediately, by entry stage and role. */
+    function autoDispatchImpactOf(tasks) {
+      const section = asObject(tasks);
+      const stages = asObject(section.stages);
+      const defs = [
+        { stage: 'queued-analysis', role: 'analyzer' },
+        { stage: 'queued-implementation', role: 'implementer' },
+        { stage: 'queued-review', role: 'reviewer' },
+      ];
+      const countOf = (stage) => {
+        if (Object.keys(stages).length > 0) return asArray(stages[stage]).length;
+        const rows = asArray(section.active).concat(asArray(section.draft));
+        return rows.filter((row) => asText(asObject(row).stage) === stage).length;
+      };
+      const roles = [];
+      let total = 0;
+      for (const def of defs) {
+        const count = countOf(def.stage);
+        if (count > 0) {
+          total += count;
+          roles.push({ role: def.role, count });
+        }
+      }
+      return { total, roles };
+    }
+
+    /**
+     * Read-only agent proposals: explicit `settings.proposals` first, then the
+     * `[auto-dispatch-proposal]` marker in a card's notes. Never writes and never
+     * turns a proposal into an approval action.
+     */
+    function autoDispatchProposalsOf(settings, tasks) {
+      const rows = [];
+      const seen = new Set();
+      const add = (entry) => {
+        const task = asText(entry.task);
+        if (task === '' || seen.has(task)) return;
+        seen.add(task);
+        rows.push({ task, title: asText(entry.title), agent: asText(entry.agent), reason: asText(entry.reason) });
+      };
+      for (const entry of asArray(asObject(settings).proposals)) add(entry);
+      const marker = '[auto-dispatch-proposal]';
+      const section = asObject(tasks);
+      for (const group of ['active', 'draft']) {
+        for (const row of asArray(section[group])) {
+          const task = asObject(row);
+          const notes = asText(task.notes);
+          const at = notes.indexOf(marker);
+          if (at < 0) continue;
+          const reason = notes.slice(at + marker.length).split(/\r?\n/)[0].trim();
+          add({ task: task.id, title: task.title, agent: task.owner, reason });
+        }
+      }
+      return rows.slice(0, 5);
+    }
+
+    /**
+     * Write the auto-dispatch switch through the host's config route (the HTTP
+     * equivalent of `flow config set dispatch.auto <value>`). The panel never
+     * touches the config file; the route owns lock/CAS/audit.
+     */
+    async function postConfigSet(root, value, reason) {
+      const response = await window.fetch(CONFIG_ENDPOINT, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', accept: 'application/json' },
+        cache: 'no-store',
+        credentials: 'same-origin',
+        body: JSON.stringify({ root, key: 'dispatch.auto', value: value === true, reason }),
+      });
+      let payload = null;
+      try {
+        const raw = await response.text();
+        payload = raw ? JSON.parse(raw) : null;
+      } catch (error) {
+        payload = null;
+      }
+      if (!response.ok || !payload || payload.ok !== true) {
+        const hostError = payload && payload.error ? payload.error : null;
+        const failure = new Error((hostError && asText(hostError.message)) || 'HTTP ' + response.status);
+        failure.code = (hostError && asText(hostError.code)) || 'http-' + response.status;
+        throw failure;
+      }
+      const data = asObject(payload.config) && Object.keys(asObject(payload.config)).length > 0
+        ? asObject(payload.config)
+        : asObject(payload.data) && Object.keys(asObject(payload.data)).length > 0
+          ? asObject(payload.data)
+          : asObject(payload);
+      return {
+        value: data.value === undefined ? value === true : data.value === true,
+        revision: asText(data.revision),
+      };
+    }
+
+    /** Settings card: auto-dispatch switch, impact preview, confirm and proposals. */
+    function SettingsCard(props) {
+      const t = props.t;
+      const settings = asObject(props.settings);
+      const auto = asObject(settings.autoDispatch);
+      const current = auto.value === true;
+      const source = asText(auto.source) || 'default';
+      const writable = auto.writable === true;
+      const impact = autoDispatchImpactOf(props.tasks);
+      const proposals = autoDispatchProposalsOf(settings, props.tasks);
+      const [pending, setPending] = useState(null);
+      const [busy, setBusy] = useState(false);
+      const [error, setError] = useState(null);
+      const [saved, setSaved] = useState(null);
+      const sourceLabel = t('settings.autoDispatch.source.' + source);
+      const roleText = impact.roles.length
+        ? impact.roles.map((entry) => entry.role + ' ' + entry.count).join(' · ')
+        : t('settings.autoDispatch.noRoles');
+      const openPreview = (next) => {
+        if (!writable || busy) return;
+        setError(null);
+        setSaved(null);
+        setPending(next);
+      };
+      const write = async () => {
+        if (pending === null || busy) return;
+        setBusy(true);
+        setError(null);
+        try {
+          const result = await postConfigSet(
+            props.workspaceRoot,
+            pending === true,
+            t('settings.autoDispatch.reason')
+          );
+          setSaved({ value: pending, revision: result.revision });
+          setPending(null);
+          if (typeof props.onChanged === 'function') props.onChanged();
+        } catch (failure) {
+          setError(asText(failure && failure.message) || t('settings.autoDispatch.failed'));
+        } finally {
+          setBusy(false);
+        }
+      };
+      const switchEl = React.createElement(
+        'button',
+        {
+          type: 'button',
+          role: 'switch',
+          'aria-checked': current ? true : false,
+          className: 'project-flow-settingSwitch' + (current ? ' project-flow-settingSwitch--on' : ''),
+          disabled: writable === false || busy,
+          'aria-label': t('settings.autoDispatch.switchAria'),
+          title: writable === false ? t('settings.autoDispatch.readonly') : undefined,
+          onClick: () => openPreview(!current),
+        },
+        React.createElement('span', { className: 'project-flow-settingKnob', 'aria-hidden': 'true' }),
+        React.createElement(
+          'span',
+          { className: 'project-flow-settingState' },
+          t(current ? 'settings.autoDispatch.on' : 'settings.autoDispatch.off')
+        )
+      );
+      const preview =
+        pending === null
+          ? null
+          : React.createElement(
+              'div',
+              {
+                className: 'project-flow-settingPreview',
+                role: 'group',
+                'aria-label': t('settings.autoDispatch.preview'),
+              },
+              React.createElement('strong', { className: 'project-flow-settingPreviewTitle' }, t('settings.autoDispatch.preview')),
+              React.createElement(
+                'p',
+                { className: 'project-flow-settingPreviewLine' },
+                t(pending === true ? 'settings.autoDispatch.impactOn' : 'settings.autoDispatch.impactOff', { n: impact.total })
+              ),
+              React.createElement('p', { className: 'project-flow-settingPreviewLine' }, t('settings.autoDispatch.roles', { roles: roleText })),
+              React.createElement('p', { className: 'project-flow-settingPreviewWarn' }, t('settings.autoDispatch.worktree')),
+              React.createElement(
+                'div',
+                { className: 'project-flow-settingActions' },
+                React.createElement(
+                  'button',
+                  { type: 'button', className: 'project-flow-btn', onClick: write, disabled: busy },
+                  t(busy ? 'settings.autoDispatch.saving' : pending === true ? 'settings.autoDispatch.confirmOn' : 'settings.autoDispatch.confirmOff')
+                ),
+                React.createElement(
+                  'button',
+                  { type: 'button', className: 'project-flow-btn', onClick: () => setPending(null), disabled: busy },
+                  t('settings.autoDispatch.cancel')
+                )
+              )
+            );
+      const proposalRows =
+        proposals.length === 0
+          ? React.createElement('p', { className: 'project-flow-muted' }, t('settings.autoDispatch.proposalsEmpty'))
+          : React.createElement(
+              'ul',
+              { className: 'project-flow-list project-flow-settingProposals' },
+              proposals.map((entry) =>
+                React.createElement(
+                  'li',
+                  { className: 'project-flow-settingProposal', key: entry.task },
+                  React.createElement('span', { className: 'project-flow-settingProposalTask' }, entry.task),
+                  React.createElement('span', { className: 'project-flow-settingProposalTitle' }, entry.title || entry.task),
+                  entry.agent
+                    ? React.createElement('span', { className: 'project-flow-muted' }, t('settings.autoDispatch.proposalBy', { agent: entry.agent }))
+                    : null,
+                  entry.reason
+                    ? React.createElement('span', { className: 'project-flow-muted project-flow-settingProposalReason' }, entry.reason)
+                    : null,
+                  React.createElement(
+                    'a',
+                    { className: 'project-flow-settingProposalLink', href: '#project-flow-task-' + entry.task },
+                    t('settings.autoDispatch.jump')
+                  )
+                )
+              )
+            );
+      return React.createElement(
+        'div',
+        { className: 'project-flow-settings' },
+        React.createElement(
+          'div',
+          { className: 'project-flow-settingRow' },
+          switchEl,
+          React.createElement(
+            'div',
+            { className: 'project-flow-settingText' },
+            React.createElement('span', { className: 'project-flow-settingLabel' }, t('settings.autoDispatch.label')),
+            React.createElement(
+              'span',
+              { className: 'project-flow-muted' },
+              t('settings.autoDispatch.state', {
+                state: t(current ? 'settings.autoDispatch.on' : 'settings.autoDispatch.off'),
+                source: sourceLabel,
+              })
+            )
+          )
+        ),
+        writable === false
+          ? React.createElement('p', { className: 'project-flow-settingNote' }, t('settings.autoDispatch.readonly'))
+          : null,
+        saved !== null
+          ? React.createElement(
+              'p',
+              { className: 'project-flow-settingSaved', role: 'status' },
+              t('settings.autoDispatch.saved', { revision: saved.revision || t('misc.dash') })
+            )
+          : null,
+        error !== null
+          ? React.createElement('p', { className: 'project-flow-settingError', role: 'alert' }, t('settings.autoDispatch.failed', { message: error }))
+          : null,
+        preview,
+        React.createElement('h4', { className: 'project-flow-subTitle' }, t('settings.autoDispatch.proposals')),
+        React.createElement('p', { className: 'project-flow-muted project-flow-settingNote' }, t('settings.autoDispatch.proposalsNote')),
+        proposalRows
+      );
+    }
+
     /** Gate definitions: title, phase, last run and a per-row enable switch. */
     function GatesCard(props) {
       const gates = asArray(props.gates);
@@ -4547,6 +4897,22 @@ window.__ModuleLoader__.load({
           onAllCollapsed: (next) => updateDisplay({ allCollapsed: next }),
           onToggle: (key) => updateDisplay({ [key]: display[key] === false }),
         }),
+        /* Settings (T-20261114105823): the write is an HTTP config call; the
+           switch is disabled when the host reports writable:false. */
+        view.settings
+          ? foldCard(
+              'settings',
+              'settings.title',
+              React.createElement(SettingsCard, {
+                settings: view.settings,
+                tasks: view.tasks,
+                t,
+                workspaceRoot: ledgerWriteRoot,
+                onChanged: props.onRefresh,
+                showTitle: false,
+              })
+            )
+          : null,
         /* Pending decisions sit above both columns, full width. */
         foldCard(
           'decisions',
@@ -4839,6 +5205,7 @@ window.__ModuleLoader__.load({
                 sessionId,
                 refreshing,
                 failed,
+                onRefresh: refresh,
               });
 
       return React.createElement(
@@ -5102,6 +5469,31 @@ window.__ModuleLoader__.load({
 .project-flow-displayAll,.project-flow-displayToggle{border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-secondary);border-radius:6px;padding:1px 8px;font-size:11px;line-height:18px;cursor:pointer;}
 .project-flow-displayAll{color:var(--dsw-alias-label-primary);}
 .project-flow-displayToggle--off{opacity:.55;text-decoration:line-through;}
+.project-flow-settings{display:flex;flex-direction:column;gap:4px;min-width:0;}
+.project-flow-settingRow{display:flex;align-items:center;gap:8px;min-width:0;}
+.project-flow-settingSwitch{flex:none;display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 8px;border-radius:11px;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-secondary);font-size:11px;cursor:pointer;}
+.project-flow-settingSwitch--on{border-color:var(--dsw-alias-brand-primary);color:var(--dsw-alias-brand-primary);}
+.project-flow-settingSwitch[disabled]{opacity:.5;cursor:not-allowed;}
+.project-flow-settingSwitch:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px;}
+.project-flow-settingKnob{width:10px;height:10px;border-radius:50%;background:currentColor;opacity:.6;flex:none;}
+.project-flow-settingSwitch--on .project-flow-settingKnob{opacity:1;}
+.project-flow-settingText{display:flex;flex-direction:column;min-width:0;}
+.project-flow-settingLabel{font-size:11.5px;font-weight:600;color:var(--dsw-alias-label-primary);}
+.project-flow-settingNote{font-size:10.5px;margin:2px 0;}
+.project-flow-settingSaved{font-size:10.5px;color:var(--project-flow-ok-text);margin:2px 0;}
+.project-flow-settingError{font-size:10.5px;color:var(--project-flow-error-text);margin:2px 0;overflow-wrap:anywhere;}
+.project-flow-settingPreview{margin:4px 0;padding:6px 8px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-1);}
+.project-flow-settingPreviewTitle{font-size:11.5px;}
+.project-flow-settingPreviewLine{margin:2px 0;font-size:11px;color:var(--dsw-alias-label-primary);}
+.project-flow-settingPreviewWarn{margin:4px 0;font-size:10.5px;color:var(--project-flow-warn-text);}
+.project-flow-settingActions{display:flex;gap:6px;margin-top:4px;}
+.project-flow-settingActions .project-flow-btn{height:22px;font-size:10.5px;padding:0 8px;}
+.project-flow-settingProposals{display:flex;flex-direction:column;gap:3px;margin:2px 0 0;padding:0;list-style:none;}
+.project-flow-settingProposal{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 6px;font-size:11px;min-width:0;}
+.project-flow-settingProposalTask{font-family:${MONO};font-weight:600;font-size:10.5px;}
+.project-flow-settingProposalTitle{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%;}
+.project-flow-settingProposalReason{flex:1 1 100%;overflow-wrap:anywhere;font-size:10.5px;}
+.project-flow-settingProposalLink{flex:none;font-size:10px;color:var(--dsw-alias-brand-primary);}
 .project-flow-displayToggle[disabled]{opacity:.4;cursor:not-allowed;text-decoration:none;}
 .project-flow-cardHead--fold{align-items:center;gap:2px;justify-content:flex-start;}
 .project-flow-cardFold{flex:none;width:16px;height:16px;display:inline-flex;align-items:center;justify-content:center;border:0;padding:0;margin-right:2px;background:none;color:var(--dsw-alias-label-secondary);cursor:pointer;font-size:11px;line-height:1;}
