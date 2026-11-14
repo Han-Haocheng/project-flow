@@ -375,6 +375,7 @@ const EXPECTED_ROUTE_PATHS = [
   '/api/project-flow/gate',
   '/api/project-flow/config',
   '/api/project-flow/decision/answer',
+  '/api/project-flow/instruction',
 ]
 const actualRoutePaths = routes.map((entry) => entry.path).sort()
 const expectedRoutePaths = [...EXPECTED_ROUTE_PATHS].sort()
@@ -390,11 +391,13 @@ const initRoute = routes.find((entry) => entry.path === '/api/project-flow/init'
 const gateRoute = routes.find((entry) => entry.path === '/api/project-flow/gate')
 const configRoute = routes.find((entry) => entry.path === '/api/project-flow/config')
 const decisionRoute = routes.find((entry) => entry.path === '/api/project-flow/decision/answer')
+const instructionRoute = routes.find((entry) => entry.path === '/api/project-flow/instruction')
 check('state route present', route !== undefined && route.kind === 'exact')
 check('init route present', initRoute !== undefined && initRoute.kind === 'exact')
 check('gate route present', gateRoute !== undefined && gateRoute.kind === 'exact')
 check('config route present', configRoute !== undefined && configRoute.kind === 'exact')
 check('decision route present (POST)', decisionRoute !== undefined && decisionRoute.kind === 'exact')
+check('instruction route present (POST)', instructionRoute !== undefined && instructionRoute.kind === 'exact')
 
 // ------------------------------------------------------------- tool surface
 
