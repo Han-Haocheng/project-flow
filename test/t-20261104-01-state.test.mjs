@@ -446,6 +446,8 @@ test('带最小 flow.json 契约的真实 root：200 ok、注册表仍恰好枚�
   assert.equal(payload.contract.source, '.agents/flow/flow.json')
   assert.equal(payload.contract.name, 'fixture-project')
   assert.equal(payload.tasks.total, 0)
+  // 配置面（T-20261114105732）：最小 flow.json 没写 dispatch.auto → 默认关、来源 default。
+  assert.deepEqual(payload.settings, { autoDispatch: { value: false, source: 'default', writable: true } })
   assert.equal(result.listCalls, 3, '每次请求只能枚举一次 registry（3 次请求 = 3 次 list）')
   assert.equal(result.dead, 0, result.hits.join(', '))
   // §9.1.1 的 <100 ms 是**空载稳定态**的预算，不是"任何机器任何负载下都成立"的硬线：
@@ -462,6 +464,31 @@ test('带最小 flow.json 契约的真实 root：200 ok、注册表仍恰好枚�
     median < 1000,
     `store 读取路径中位耗时 ${median.toFixed(1)}ms 超过保底上限 1000ms（空载 ~7–18ms，负载下 ~60ms；samples ${result.samples.map((value) => value.toFixed(1)).join('/')}），疑似读路径回归为同步 IO（失联挂载事故量级 6.4s）`,
   )
+})
+
+test('payload.settings.autoDispatch：契约 dispatch.auto 的生效值/来源/可写性（T-20261114105732）', async () => {
+  const file = path.join(STORE_PROJECT, '.agents', 'flow', 'flow.json')
+  const original = fs.readFileSync(file, 'utf8')
+  const readSettings = async () => {
+    const payload = jsonOf(await settled(startStateRequest(STORE_PROJECT_REAL)))
+    assert.equal(payload.ok, true, JSON.stringify(payload.error ?? payload.warnings ?? null))
+    return payload.settings
+  }
+  try {
+    // 没写 dispatch.auto：默认关、来源 default；项目已初始化且 flow.json 可写。
+    assert.deepEqual(await readSettings(), { autoDispatch: { value: false, source: 'default', writable: true } })
+    const contract = JSON.parse(original)
+    // 写 dispatch.auto: true：值/来源必须来自同一个 resolver（source 指向 project，不是 default）。
+    contract.dispatch = { auto: true }
+    fs.writeFileSync(file, JSON.stringify(contract, null, 2) + '\n', 'utf8')
+    assert.deepEqual(await readSettings(), { autoDispatch: { value: true, source: 'project', writable: true } })
+    // 显式 false 同样来自 project：面板要能区分「项目关掉」与「从没配过」。
+    contract.dispatch = { auto: false }
+    fs.writeFileSync(file, JSON.stringify(contract, null, 2) + '\n', 'utf8')
+    assert.deepEqual(await readSettings(), { autoDispatch: { value: false, source: 'project', writable: true } })
+  } finally {
+    fs.writeFileSync(file, original, 'utf8')
+  }
 })
 
 test('请求期间事件循环不被阻塞：异步慢 root 下 20ms 计时器先于响应触发', async () => {

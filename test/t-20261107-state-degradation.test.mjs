@@ -420,6 +420,8 @@ test('降级（core.mjs 缺失）：payload 形状与健康一致，且带可读
   // 只回 summary 的 framework 节，而不是抛错或凭空造树。
   assert.equal(probe.payload.framework.degraded, true, 'a probe copy without docs/ has no module map to project')
   assert.deepEqual(Object.keys(probe.payload.framework).sort(), ['degraded', 'summary'])
+  // 配置面（T-20261114105732）：读不到契约时 value 默认 false、source=default、不可写，且不抛错。
+  assert.deepEqual(probe.payload.settings, { autoDispatch: { value: false, source: 'default', writable: false } })
   const reasons = probe.payload.warnings.filter(
     (line) => typeof line === 'string' && line.startsWith('core-unavailable: ')
   )
