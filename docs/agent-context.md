@@ -152,6 +152,7 @@ needs: <一句话：要对方做什么；没有写 n/a>
 - 新增/删除/改名顶层声明或模块：`flow desc build`；语义（文件级/模块级，≥10 字符，写「是什么/负责什么」而不是复述文件名）用 `flow desc set --input <json>`。
 - 提交前 `node bin/flow.mjs check description` 必须 0 问题；不通过就补语义或修正成员归属，禁止为绿整段删区段。
 - 行为变化先改 `CONTRACT.md`（按登记区段），再让代码与测试跟上；`CONTRACT.md` 是共享文件，只改登记给本模块的区段。
+- **测试分层**：新增门禁或 CLI 动词必须配**真实路径测试**（`test/t-<卡号>-e2e-real.test.mjs`：临时 git 仓库/临时 root + 真 `git commit -m`/`spawn node bin/flow.mjs`，断言退出码与 JSON 信封），不能只有单元测试；单文件控制在 60s 内（T-20261114212916）。
 
 ### 4.5 自动派工开关：agent 只提议
 

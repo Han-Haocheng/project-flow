@@ -251,6 +251,17 @@ test('契约形状：每条命令真实 --json 输出都符合登记形状', () 
   fs.mkdirSync(path.join(root, 'lib'), { recursive: true })
   fs.writeFileSync(path.join(root, 'lib', 'a.mjs'), 'export const a = 1\n')
   fs.writeFileSync(path.join(root, '.gitignore'), '.agents/\n')
+  // T-20261114212257：unit 命令需要 docs/module-domain.json 的 sections 锚点。
+  fs.mkdirSync(path.join(root, 'docs'), { recursive: true })
+  fs.writeFileSync(
+    path.join(root, 'docs', 'module-domain.json'),
+    JSON.stringify({
+      schema: 1,
+      modules: { core: { title: '核心', owns: ['lib/a.mjs'] } },
+      aspects: { sample: { title: '样例', files: ['lib/a.mjs'] } },
+      sections: { 'lib/a.mjs': { demo: { from: 'export const a = 1', to: null } } },
+    }, null, 1),
+  )
   const git = (args) => {
     const result = spawnSync('git', ['-C', root, ...args], { encoding: 'utf8' })
     assert.equal(result.status, 0, 'git ' + args.join(' ') + ': ' + result.stderr)
@@ -341,6 +352,10 @@ test('契约形状：每条命令真实 --json 输出都符合登记形状', () 
   expect('task.dispatch-ack', ['task', 'dispatch-ack', taskId, '--agent', 'contract-dispatch'])
   expect('task.dispatch-close', ['task', 'dispatch-close', taskId, '--outcome', 'ok'])
   expect('task.dispatch-list', ['task', 'dispatch-list'])
+  /* T-20261114212257：单元模型三命令（只读 + 生成 docs/units.json）。 */
+  expect('unit.list', ['unit', 'list'])
+  expect('unit.verify', ['unit', 'verify'])
+  expect('unit.show', ['unit', 'show', 'lib/a.mjs#demo'])
   /* T-20261113170144：交接产物 put/list/show 共用 SPEC 的 task.art 键，用 put 覆盖。 */
   expect('task.art', ['task', 'art', 'put', taskId, '--role', 'implementer', '--summary', '交接摘要', '--file', 'lib/a.mjs'])
   expect('task.update', ['task', 'update', taskId, '--notes', 'notes'])
