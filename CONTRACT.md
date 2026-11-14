@@ -750,13 +750,18 @@ manifest 声明的所有路径（`store.root`、`experiments.dir`、`tasks.dir`�
 调用会写主工作树，并在 store 层再次断言目标路径 containment，越界直接 `invalid`。
 `explain` 输出生效值 + 来源（`project|legacy-config|settings|default`），优先级复用
 `lib/dispatch.mjs` 的 `resolveAutoDispatch`/`autoDispatchSource`，不另写一套。
+**settings 快照输入（T-20261114142801）**：宿主把 **mount config 的只读视图**（当前只含已解析的 `autoDispatch`
+布尔）随 state 请求送进快照，`payload.settings.autoDispatch.value/source` 由 `resolveAutoDispatch(contract, settings)`
+统一解析（优先级见上）；`writable` = 台账已初始化且 `flow.json` 可写（只读 `access` 检查，不写盘）。
+没有 mount 证据且契约也没写该键时，投影必须标 `degraded:true`（当前生效值可能来自插件配置，不能自称
+`default`/`project` 已完备）；契约写明时优先级已确定，可 `degraded:false`。
 
-**agent 提议面（T-20261114140210）**：自动派工开关只能由用户/前端改（唯一写入面 `flow config set dispatch.auto`）。
-agent **只能提议**：写法是往目标卡 `notes` 追加一行以 `[auto-dispatch-proposal]` 开头的内容（**原因 + 影响面**），
-**不得自行调用 `flow config set`**。状态快照把它投影成 `payload.settings.proposals[]`：每行
-`{taskId, task, title, by, agent, reason, raw}`（`task`/`agent` 是面板消费的别名，`raw` 保留原始标记行），
-只取**未终态**卡（done/archived/cancelled 不算），按 `updated_at` 倒序、最多 **20** 条；无标记/坏行/降级都返回数组
-（键始终存在，空提议 = `[]`，不抛错）。面板只读展示，**提议不等于批准**。
+**agent 提议面（T-20261114140210 / T-20261114142801）**：自动派工开关只能由用户/前端改（唯一写入面 `flow config set dispatch.auto`）。
+agent **只能提议**：写法是往目标卡 `notes` 追加一行 `[auto-dispatch-proposal] by=<id> <原因 + 影响面>`
+（`by=` 可省略，此时 `by` 为空、整行保留在 `raw`；**不得**把卡 owner 当提案作者），**不得自行调用 `flow config set`**。
+状态快照把它投影成 `payload.settings.proposals[]`：每行 `{taskId, title, by, reason, raw, updated_at}`
+（一套键，无别名；面板对旧 payload 的 `task`/`agent` 只做兼容读），只取**未终态**卡，按 `updated_at` 倒序、
+最多 **20** 条；无标记/坏行/降级都返回数组（空提议 = `[]`，不抛错）。面板只读展示，**提议不等于批准**。
 
 **派工入口矩阵（T-20261113212311）**：analyzer = `queued-analysis | analyzing`；implementer =
 `queued-implementation | implementing`；reviewer = `queued-review | reviewing`；其它组合仍拒绝。

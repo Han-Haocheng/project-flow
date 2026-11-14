@@ -1357,10 +1357,13 @@ window.__ModuleLoader__.load({
         },
         proposals: asArray(src.proposals)
           .map((entry) => asObject(entry))
+          /* Compatibility read (T-20261114142801): the payload now carries one name per
+             fact (taskId/by). Old task/agent fields are still accepted for replaying
+             cached payloads; no interaction changes. */
           .map((entry) => ({
-            task: asText(entry.task),
+            task: asText(entry.task) || asText(entry.taskId),
             title: asText(entry.title),
-            agent: asText(entry.agent),
+            agent: asText(entry.agent) || asText(entry.by),
             reason: asText(entry.reason),
           }))
           .filter((entry) => entry.task !== ''),
@@ -3699,10 +3702,16 @@ window.__ModuleLoader__.load({
       const rows = [];
       const seen = new Set();
       const add = (entry) => {
-        const task = asText(entry.task);
+        /* taskId/by are the contract names; task/agent keep old payloads readable. */
+        const task = asText(entry.task) || asText(entry.taskId);
         if (task === '' || seen.has(task)) return;
         seen.add(task);
-        rows.push({ task, title: asText(entry.title), agent: asText(entry.agent), reason: asText(entry.reason) });
+        rows.push({
+          task,
+          title: asText(entry.title),
+          agent: asText(entry.agent) || asText(entry.by),
+          reason: asText(entry.reason),
+        });
       };
       for (const entry of asArray(asObject(settings).proposals)) add(entry);
       const marker = '[auto-dispatch-proposal]';

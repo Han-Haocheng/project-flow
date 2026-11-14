@@ -1080,6 +1080,25 @@ test('seam：注入实现返回裸 payload 时规范成 {ok:true,payload}', asyn
   })
   assert.deepEqual(result, { ok: true, payload: { hello: 'world' } })
 })
+// ---------------------------------- settings：mount config 进入快照（T-20261114142801）
+test('settings：宿主请求带上 mount config 后，autoDispatch 用它解析（契约无该键 → source=settings）', async () => {
+  const root = makeProject('settings-mount')
+  const workspaces = [{ path: root, name: path.basename(root) }]
+  const withMount = await seamModule.collectPanelState(bareCtx, root, workspaces, { mountSettings: { autoDispatch: true } })
+  assert.equal(withMount.ok, true, JSON.stringify(withMount.error ?? withMount.warnings ?? null))
+  assert.deepEqual(
+    withMount.settings.autoDispatch,
+    { value: true, source: 'settings', writable: true, degraded: false },
+    '契约（flow.json）没写 dispatch.auto 时，mount config true 必须是生效值'
+  )
+  const withoutMount = await seamModule.collectPanelState(bareCtx, root, workspaces, {})
+  assert.deepEqual(
+    withoutMount.settings.autoDispatch,
+    { value: false, source: 'default', writable: true, degraded: true },
+    '没有 mount config 时显式 degraded，不自称 project/default 已完备'
+  )
+})
+
 // ------------------------------------ web 路由 ← CLI 契约（T-20261112154725 / 裁决 A）
 //
 // 生产路由先 spawn `flow state --json`（读 seam 注入），失败才回落进程内只读并标

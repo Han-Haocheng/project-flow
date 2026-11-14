@@ -239,7 +239,7 @@ test('每卡 dispatch 摘要：pending/acked/closed 三态 + stale/orphan 复用
 // ------------------------------- settings.proposals（T-20261114140210，agent 提议闭环）
 const PROPOSAL_MARKER = '[auto-dispatch-proposal]'
 
-test('settings.proposals：无标记给空数组；有标记解析成只读提议行（含面板消费的别名）', async () => {
+test('settings.proposals：无标记给空数组；有标记解析成只读提议行（单套键 + 署名）', async () => {
   const { root, contract } = freshProject('proposals-basic')
   addTask(root, contract, { type: 'feat', title: '普通卡', stage: 'queued-analysis' })
   const before = (await snapshotOf(root)).settings
@@ -250,38 +250,49 @@ test('settings.proposals：无标记给空数组；有标记解析成只读提�
     type: 'feat',
     title: '提议卡',
     stage: 'created',
-    owner: 'analyzer',
-    notes: '背景说明\n' + PROPOSAL_MARKER + ' 能省一次派工，影响面：lib/dispatch.mjs',
+    owner: 'card-owner',
+    notes: '背景说明\n' + PROPOSAL_MARKER + ' by=analyzer:child-1 能省一次派工，影响面：lib/dispatch.mjs',
   })
   const after = (await snapshotOf(root)).settings
   assert.equal(after.proposals.length, 1)
   const [row] = after.proposals
-  assert.deepEqual(Object.keys(row), ['taskId', 'task', 'title', 'by', 'agent', 'reason', 'raw', 'updated_at'])
+  assert.deepEqual(Object.keys(row), ['taskId', 'title', 'by', 'reason', 'raw', 'updated_at'], 'payload 只留一套键（taskId/by）')
   assert.equal(row.taskId, proposal.id)
-  assert.equal(row.task, proposal.id, '面板 normalizeSettings 读 entry.task')
   assert.equal(row.title, '提议卡')
-  assert.equal(row.by, 'analyzer')
-  assert.equal(row.agent, 'analyzer', '面板读 entry.agent')
+  assert.equal(row.by, 'analyzer:child-1', 'by 从标记行解析，不冒用卡 owner')
+  assert.notEqual(row.by, 'card-owner', '卡归属会话不是提案作者')
   assert.equal(row.reason, '能省一次派工，影响面：lib/dispatch.mjs')
-  assert.equal(row.raw, PROPOSAL_MARKER + ' 能省一次派工，影响面：lib/dispatch.mjs')
+  assert.equal(row.raw, PROPOSAL_MARKER + ' by=analyzer:child-1 能省一次派工，影响面：lib/dispatch.mjs')
+  assert.equal(row.updated_at, typeof row.updated_at === 'string' ? row.updated_at : null)
 })
 
-test('settings.proposals：多标记按 updated_at 倒序；坏行给原始行、非行首标记不算', async () => {
+test('settings.proposals：多标记按 updated_at 倒序；坏行/坏署名给空 by + 原始行、非行首标记不算', async () => {
   const { root, contract } = freshProject('proposals-multi')
-  const older = addTask(root, contract, { type: 'feat', title: '旧提议', stage: 'queued-analysis', notes: PROPOSAL_MARKER + ' 旧提议' })
-  const newer = addTask(root, contract, { type: 'feat', title: '新提议', stage: 'queued-analysis', notes: PROPOSAL_MARKER + ' 新提议' })
+  const older = addTask(root, contract, { type: 'feat', title: '旧提议', stage: 'queued-analysis', notes: PROPOSAL_MARKER + ' by=analyzer:a 旧提议' })
+  const newer = addTask(root, contract, { type: 'feat', title: '新提议', stage: 'queued-analysis', notes: PROPOSAL_MARKER + ' by=reviewer:r 新提议' })
+  // 只有标记（既无 by 也无说明）：by 为空、reason 回落原始行。
   const broken = addTask(root, contract, { type: 'feat', title: '坏行', stage: 'queued-analysis', notes: PROPOSAL_MARKER })
+  // 有说明但没有 by=：署名解析不到 → by 为空，说明保留。
+  const unsigned = addTask(root, contract, { type: 'feat', title: '无署名', stage: 'queued-analysis', notes: PROPOSAL_MARKER + ' 没有署名的提议' })
   const inline = addTask(root, contract, { type: 'feat', title: '行内标记', stage: 'queued-analysis', notes: '前缀 ' + PROPOSAL_MARKER + ' 不是行首' })
   patchTaskRecord(root, older.id, { updated_at: new Date(DISPATCH_NOW - 3 * 60_000).toISOString() })
   patchTaskRecord(root, newer.id, { updated_at: new Date(DISPATCH_NOW - 1 * 60_000).toISOString() })
   patchTaskRecord(root, broken.id, { updated_at: new Date(DISPATCH_NOW - 2 * 60_000).toISOString() })
-  patchTaskRecord(root, inline.id, { updated_at: new Date(DISPATCH_NOW - 4 * 60_000).toISOString() })
+  patchTaskRecord(root, unsigned.id, { updated_at: new Date(DISPATCH_NOW - 4 * 60_000).toISOString() })
+  patchTaskRecord(root, inline.id, { updated_at: new Date(DISPATCH_NOW - 5 * 60_000).toISOString() })
 
   const { proposals } = (await snapshotOf(root)).settings
-  assert.deepEqual(proposals.map((row) => row.taskId), [newer.id, broken.id, older.id], '按 updated_at 倒序；非行首标记不产生提议')
-  const brokenRow = proposals[1]
-  assert.equal(brokenRow.reason, PROPOSAL_MARKER, '解析失败（标记后没有说明）时给原始行，不丢信息')
-  assert.equal(brokenRow.raw, PROPOSAL_MARKER)
+  assert.deepEqual(
+    proposals.map((row) => row.taskId),
+    [newer.id, broken.id, older.id, unsigned.id],
+    '按 updated_at 倒序；非行首标记不产生提议'
+  )
+  assert.equal(proposals[0].by, 'reviewer:r')
+  assert.equal(proposals[1].by, '', '只有标记时 by 为空（不冒用 owner）')
+  assert.equal(proposals[1].reason, PROPOSAL_MARKER, '标记后没有说明时 reason 回落原始行，不丢信息')
+  assert.equal(proposals[1].raw, PROPOSAL_MARKER)
+  assert.equal(proposals[3].by, '', '没有 by= 的说明行 by 为空')
+  assert.equal(proposals[3].reason, '没有署名的提议')
 })
 
 test('settings.proposals：最多 20 条，超限保留 updated_at 最新的 20 张卡', async () => {
@@ -292,7 +303,7 @@ test('settings.proposals：最多 20 条，超限保留 updated_at 最新的 20 
       type: 'feat',
       title: '建议 ' + index,
       stage: 'queued-analysis',
-      notes: PROPOSAL_MARKER + ' 第 ' + index + ' 条',
+      notes: PROPOSAL_MARKER + ' by=analyzer:child 第 ' + index + ' 条',
     })
     patchTaskRecord(root, task.id, { updated_at: new Date(DISPATCH_NOW - index * 60_000).toISOString() })
     ids.push(task.id)
@@ -302,6 +313,38 @@ test('settings.proposals：最多 20 条，超限保留 updated_at 最新的 20 
   assert.equal(proposals[0].taskId, ids[0], 'updated_at 最新的排第一')
   assert.equal(proposals[19].taskId, ids[19], '第 21 条起被截断')
   assert.equal(proposals.some((row) => row.taskId === ids[20]), false, '最旧的 5 条不进 payload')
+})
+
+// ------------------------- settings.autoDispatch 纳入 mount config（T-20261114142801）
+function snapshotWithSettings(root, settings) {
+  return buildSnapshot({
+    root,
+    realRoot: root,
+    entry: { path: root, name: path.basename(root) },
+    hostWarnings: [],
+    now: DISPATCH_NOW,
+    settings,
+  })
+}
+
+test('settings.autoDispatch：mount config 参与 resolver；契约没写时 value=true/source=settings', async () => {
+  const { root } = freshProject('settings-mount')
+  // 契约（flow.json）没有 dispatch.auto：只有 mount config 能决定。
+  const withoutMount = (await snapshotOf(root)).settings.autoDispatch
+  assert.equal(withoutMount.value, false)
+  assert.equal(withoutMount.source, 'default')
+  assert.equal(withoutMount.degraded, true, '拿不到 mount config 时必须显式 degraded，不自称 project')
+
+  const withMount = (await snapshotWithSettings(root, { autoDispatch: true })).settings.autoDispatch
+  assert.equal(withMount.value, true, '契约无该键 + mount config true → 生效值 true')
+  assert.equal(withMount.source, 'settings', '来源是 mount settings，不是 project')
+  assert.equal(withMount.degraded, false, 'mount config 已纳入解析 → 不再 degraded')
+  assert.equal(withMount.writable, true)
+
+  const withMountOff = (await snapshotWithSettings(root, { autoDispatch: false })).settings.autoDispatch
+  assert.equal(withMountOff.value, false)
+  assert.equal(withMountOff.source, 'settings')
+  assert.equal(withMountOff.degraded, false)
 })
 
 test('dispatch.orphan 复用 liveness 口径：同一张卡，注册表判死 → orphan，判活 → 不 orphan', async () => {

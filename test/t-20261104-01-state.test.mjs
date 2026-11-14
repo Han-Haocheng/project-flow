@@ -447,7 +447,7 @@ test('带最小 flow.json 契约的真实 root：200 ok、注册表仍恰好枚�
   assert.equal(payload.contract.name, 'fixture-project')
   assert.equal(payload.tasks.total, 0)
   // 配置面（T-20261114105732）：最小 flow.json 没写 dispatch.auto → 默认关、来源 default。
-  assert.deepEqual(payload.settings, { autoDispatch: { value: false, source: 'default', writable: true }, proposals: [] })
+  assert.deepEqual(payload.settings, { autoDispatch: { value: false, source: 'default', writable: true, degraded: true }, proposals: [] })
   assert.equal(result.listCalls, 3, '每次请求只能枚举一次 registry（3 次请求 = 3 次 list）')
   assert.equal(result.dead, 0, result.hits.join(', '))
   // §9.1.1 的 <100 ms 是**空载稳定态**的预算，不是"任何机器任何负载下都成立"的硬线：
@@ -476,16 +476,16 @@ test('payload.settings.autoDispatch：契约 dispatch.auto 的生效值/来源/�
   }
   try {
     // 没写 dispatch.auto：默认关、来源 default；项目已初始化且 flow.json 可写。
-    assert.deepEqual(await readSettings(), { autoDispatch: { value: false, source: 'default', writable: true }, proposals: [] })
+    assert.deepEqual(await readSettings(), { autoDispatch: { value: false, source: 'default', writable: true, degraded: true }, proposals: [] })
     const contract = JSON.parse(original)
     // 写 dispatch.auto: true：值/来源必须来自同一个 resolver（source 指向 project，不是 default）。
     contract.dispatch = { auto: true }
     fs.writeFileSync(file, JSON.stringify(contract, null, 2) + '\n', 'utf8')
-    assert.deepEqual(await readSettings(), { autoDispatch: { value: true, source: 'project', writable: true }, proposals: [] })
+    assert.deepEqual(await readSettings(), { autoDispatch: { value: true, source: 'project', writable: true, degraded: false }, proposals: [] })
     // 显式 false 同样来自 project：面板要能区分「项目关掉」与「从没配过」。
     contract.dispatch = { auto: false }
     fs.writeFileSync(file, JSON.stringify(contract, null, 2) + '\n', 'utf8')
-    assert.deepEqual(await readSettings(), { autoDispatch: { value: false, source: 'project', writable: true }, proposals: [] })
+    assert.deepEqual(await readSettings(), { autoDispatch: { value: false, source: 'project', writable: true, degraded: false }, proposals: [] })
   } finally {
     fs.writeFileSync(file, original, 'utf8')
   }
