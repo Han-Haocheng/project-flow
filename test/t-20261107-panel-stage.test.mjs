@@ -236,6 +236,74 @@ test('每卡 dispatch 摘要：pending/acked/closed 三态 + stale/orphan 复用
   assert.deepEqual(Object.keys(bareRow), ROW_KEYS, '无工单的行仍是 15 键契约（只增不改）')
 })
 
+// ------------------------------- settings.proposals（T-20261114140210，agent 提议闭环）
+const PROPOSAL_MARKER = '[auto-dispatch-proposal]'
+
+test('settings.proposals：无标记给空数组；有标记解析成只读提议行（含面板消费的别名）', async () => {
+  const { root, contract } = freshProject('proposals-basic')
+  addTask(root, contract, { type: 'feat', title: '普通卡', stage: 'queued-analysis' })
+  const before = (await snapshotOf(root)).settings
+  assert.equal(Object.hasOwn(before, 'proposals'), true, 'proposals 键必须始终存在（形状稳定）')
+  assert.deepEqual(before.proposals, [], '没有标记时是空数组，不是 undefined/null')
+
+  const proposal = addTask(root, contract, {
+    type: 'feat',
+    title: '提议卡',
+    stage: 'created',
+    owner: 'analyzer',
+    notes: '背景说明\n' + PROPOSAL_MARKER + ' 能省一次派工，影响面：lib/dispatch.mjs',
+  })
+  const after = (await snapshotOf(root)).settings
+  assert.equal(after.proposals.length, 1)
+  const [row] = after.proposals
+  assert.deepEqual(Object.keys(row), ['taskId', 'task', 'title', 'by', 'agent', 'reason', 'raw', 'updated_at'])
+  assert.equal(row.taskId, proposal.id)
+  assert.equal(row.task, proposal.id, '面板 normalizeSettings 读 entry.task')
+  assert.equal(row.title, '提议卡')
+  assert.equal(row.by, 'analyzer')
+  assert.equal(row.agent, 'analyzer', '面板读 entry.agent')
+  assert.equal(row.reason, '能省一次派工，影响面：lib/dispatch.mjs')
+  assert.equal(row.raw, PROPOSAL_MARKER + ' 能省一次派工，影响面：lib/dispatch.mjs')
+})
+
+test('settings.proposals：多标记按 updated_at 倒序；坏行给原始行、非行首标记不算', async () => {
+  const { root, contract } = freshProject('proposals-multi')
+  const older = addTask(root, contract, { type: 'feat', title: '旧提议', stage: 'queued-analysis', notes: PROPOSAL_MARKER + ' 旧提议' })
+  const newer = addTask(root, contract, { type: 'feat', title: '新提议', stage: 'queued-analysis', notes: PROPOSAL_MARKER + ' 新提议' })
+  const broken = addTask(root, contract, { type: 'feat', title: '坏行', stage: 'queued-analysis', notes: PROPOSAL_MARKER })
+  const inline = addTask(root, contract, { type: 'feat', title: '行内标记', stage: 'queued-analysis', notes: '前缀 ' + PROPOSAL_MARKER + ' 不是行首' })
+  patchTaskRecord(root, older.id, { updated_at: new Date(DISPATCH_NOW - 3 * 60_000).toISOString() })
+  patchTaskRecord(root, newer.id, { updated_at: new Date(DISPATCH_NOW - 1 * 60_000).toISOString() })
+  patchTaskRecord(root, broken.id, { updated_at: new Date(DISPATCH_NOW - 2 * 60_000).toISOString() })
+  patchTaskRecord(root, inline.id, { updated_at: new Date(DISPATCH_NOW - 4 * 60_000).toISOString() })
+
+  const { proposals } = (await snapshotOf(root)).settings
+  assert.deepEqual(proposals.map((row) => row.taskId), [newer.id, broken.id, older.id], '按 updated_at 倒序；非行首标记不产生提议')
+  const brokenRow = proposals[1]
+  assert.equal(brokenRow.reason, PROPOSAL_MARKER, '解析失败（标记后没有说明）时给原始行，不丢信息')
+  assert.equal(brokenRow.raw, PROPOSAL_MARKER)
+})
+
+test('settings.proposals：最多 20 条，超限保留 updated_at 最新的 20 张卡', async () => {
+  const { root, contract } = freshProject('proposals-limit')
+  const ids = []
+  for (let index = 0; index < 25; index += 1) {
+    const task = addTask(root, contract, {
+      type: 'feat',
+      title: '建议 ' + index,
+      stage: 'queued-analysis',
+      notes: PROPOSAL_MARKER + ' 第 ' + index + ' 条',
+    })
+    patchTaskRecord(root, task.id, { updated_at: new Date(DISPATCH_NOW - index * 60_000).toISOString() })
+    ids.push(task.id)
+  }
+  const { proposals } = (await snapshotOf(root)).settings
+  assert.equal(proposals.length, 20, '超过 20 条只投影前 20')
+  assert.equal(proposals[0].taskId, ids[0], 'updated_at 最新的排第一')
+  assert.equal(proposals[19].taskId, ids[19], '第 21 条起被截断')
+  assert.equal(proposals.some((row) => row.taskId === ids[20]), false, '最旧的 5 条不进 payload')
+})
+
 test('dispatch.orphan 复用 liveness 口径：同一张卡，注册表判死 → orphan，判活 → 不 orphan', async () => {
   const { root, contract } = freshProject('dispatch-liveness')
   const task = addTask(root, contract, { type: 'feat', title: '已 ack 且在跑', stage: 'queued-analysis' })

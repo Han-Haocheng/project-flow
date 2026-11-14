@@ -131,6 +131,14 @@ needs: <一句话：要对方做什么；没有写 n/a>
 - 提交前 `node bin/flow.mjs check description` 必须 0 问题；不通过就补语义或修正成员归属，禁止为绿整段删区段。
 - 行为变化先改 `CONTRACT.md`（按登记区段），再让代码与测试跟上；`CONTRACT.md` 是共享文件，只改登记给本模块的区段。
 
+### 4.5 自动派工开关：agent 只提议
+
+- `dispatch.auto` 的唯一写入面是 `flow config set dispatch.auto`（前端开关同源，见 `CONTRACT.md` 的配置写入面）。
+  **agent 不得自行调用它**替用户打开/关闭开关。
+- 提议写法：往目标卡 `notes` 追加一行 `[auto-dispatch-proposal] <原因 + 影响面>`；一行一条，可多条。
+- 面板把**未终态**卡里的这些行投影成 `payload.settings.proposals[]`（只读，最多 20 条、`updated_at` 倒序）。
+  提议不等于批准：只有用户在面板开关上二次确认（或用户执行 `flow config set`）后才生效。
+
 ## 5 会话接续（新会话 / 上下文压缩后）
 
 1. `node bin/flow.mjs status` + `flow task list` 读台账，`flow heartbeat list` 看谁在跑；不凭对话记忆改文件。

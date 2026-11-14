@@ -748,6 +748,13 @@ manifest 声明的所有路径（`store.root`、`experiments.dir`、`tasks.dir`�
 `explain` 输出生效值 + 来源（`project|legacy-config|settings|default`），优先级复用
 `lib/dispatch.mjs` 的 `resolveAutoDispatch`/`autoDispatchSource`，不另写一套。
 
+**agent 提议面（T-20261114140210）**：自动派工开关只能由用户/前端改（唯一写入面 `flow config set dispatch.auto`）。
+agent **只能提议**：写法是往目标卡 `notes` 追加一行以 `[auto-dispatch-proposal]` 开头的内容（**原因 + 影响面**），
+**不得自行调用 `flow config set`**。状态快照把它投影成 `payload.settings.proposals[]`：每行
+`{taskId, task, title, by, agent, reason, raw}`（`task`/`agent` 是面板消费的别名，`raw` 保留原始标记行），
+只取**未终态**卡（done/archived/cancelled 不算），按 `updated_at` 倒序、最多 **20** 条；无标记/坏行/降级都返回数组
+（键始终存在，空提议 = `[]`，不抛错）。面板只读展示，**提议不等于批准**。
+
 **派工入口矩阵（T-20261113212311）**：analyzer = `queued-analysis | analyzing`；implementer =
 `queued-implementation | implementing`；reviewer = `queued-review | reviewing`；其它组合仍拒绝。
 同阶段重派（如 analyzing → analyzing）不写阶段边，只追加 dispatch/claim 回执，因此可安全用于
