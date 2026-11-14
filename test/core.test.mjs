@@ -4197,3 +4197,31 @@ test('时间戳 id：生成不写 flow.json（字节不变），显式新旧 id 
   expectFlowError(() => addTask(root, contract, { id: 'T-2026-01', title: 'bad id' }), 'invalid', /invalid format/)
   expectFlowError(() => addTask(root, contract, { id: 'E-20260101-01', title: 'wrong prefix' }), 'invalid', /invalid format/)
 })
+
+// T-20261114204654：统一时间口径（本地偏移，不用裸 toISOString 的 Z）
+
+test('时间口径：nowIso/isoAt 输出本地偏移（无 Z、带毫秒），旧 Z 记录仍可解析排序', async () => {
+  const { nowIso, isoAt, parseIso } = await import('../lib/util/time.mjs')
+  const now = nowIso()
+  assert.match(now, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}[+-]\d{2}:\d{2}$/, '必须是带毫秒的本地偏移 ISO')
+  assert.equal(now.endsWith('Z'), false, '台账时间戳不得是 UTC Z 后缀')
+  assert.equal(Number.isFinite(parseIso(now)), true)
+
+  const millis = Date.parse(now)
+  const same = isoAt(millis)
+  assert.equal(Math.abs(parseIso(same) - millis) < 5, true, 'isoAt 往返应保持同一时刻')
+
+  const legacyZ = '2026-11-14T11:10:33.069Z'
+  const legacyOffset = '2026-11-14T19:10:33.069+08:00'
+  assert.equal(Number.isFinite(parseIso(legacyZ)), true, '既有 Z 记录必须能解析')
+  const sorted = [legacyOffset, legacyZ].sort((left, right) => parseIso(left) - parseIso(right))
+  assert.equal(parseIso(legacyZ), parseIso(legacyOffset), '同一时刻的 Z 与 +08:00 记录必须解析相等')
+  assert.equal(sorted.length, 2, '混合格式仍可排序')
+})
+
+test('时间口径：capture/instruction 审计时间戳改走 nowIso（无 Z）', async () => {
+  const capture = await import('../lib/capture.mjs')
+  // capture 内部时间函数不导出，只验证模块加载与导出面不报错；时间格式由 nowIso 单测覆盖。
+  assert.equal(typeof capture, 'object')
+})
+

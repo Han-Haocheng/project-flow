@@ -1353,6 +1353,15 @@ worktree 即主工作区；失败时用 `git rev-parse --git-common-dir` 推导�
   维护，调用方传入 → `invalid`；`id`/`schema`/`kind`/`asked_at`/`created_at`/`question`/
   `options` 一经创建不可改（没有独立 update 命令）。
 
+### 3.6.1 时间戳口径（T-20261114204654）
+
+台账、审计、inbox、checkpoint、capture 等**所有项目内时间戳**一律写**本地偏移** ISO：
+`YYYY-MM-DDTHH:mm:ss.sss±HH:mm`（例如 `2026-11-14T19:10:33.069+08:00`）。统一入口是
+`lib/util/time.mjs` 的 `nowIso()` / `isoAt(ms)`：跟随系统时区，**不硬编码 +08:00**；禁止直接
+`new Date().toISOString()` 产出 `Z` 后缀（用户会把 UTC 误读成本地时间）。与外部协议对接确需 UTC
+的例外必须在该调用点写明理由。**读侧不做迁移**：`Date.parse`/`parseIso()` 同时接受既有 `Z` 记录与
+偏移记录，排序按解析后的毫秒值比较。
+
 ### 3.7 项目描述记录 `description/`
 
 `.agents/description/` 是**语义台账**：不止记「有哪些文件」，还记「每个文件/模块是干什么的」。
@@ -2851,6 +2860,7 @@ linked worktree 里的会话读写同一份心跳；解析降级时记 `heartbea
 | GET | `/api/project-flow/state?root=<dir>` | 只读投影：实验树、任务、门禁、心跳、决策 |
 | POST | `/api/project-flow/init` | 初始化台账（`{root}`），走 core |
 | POST | `/api/project-flow/gate` | 门禁开关（`{root, id, enabled}`），走 core |
+| POST | `/api/project-flow/instruction/ack` | 读走即归档（`{root,id?|all:true}`）：inbox 文件移到 `inbox/archive/`，返回 `{acked,unreadCount}`；审计 `delivery=ack` |
 | POST | `/api/project-flow/instruction` | 面板指令投递（`{root,text,cardId?,actor?}`）：优先注入宿主 sessions（delivery=session），不支持则写 `.agents/flow/inbox/<id>.json`（delivery=inbox）；同 text+cardId 未读去重；每条追加 `instruction-audit.jsonl(at,text,actor,delivery)`；**只投递不执行** |
 | POST | `/api/project-flow/decision/answer` | 面板回答决策（`{root,id,choice,note?,expectedRevision?}`）；choice 必须命中 options（approval=approve/reject）；answered→409，不存在→404，缺 choice→400，stale expectedRevision→409；走 `answerDecision`（`answer.by=user`） |
 | POST | `/api/project-flow/config` | 配置写入（`{root,key,value,expectedRevision,actor?,reason?}`）；`expectedRevision` **必填**（缺→400 `missing-expected-revision`，先 GET state 取 revision）；与 `flow config set` 共用 `writeContractConfig`（写锁 + CAS + 审计）；响应 `{ok,data:{key,value,revision,writtenRoot}}`，linked worktree 的 `writtenRoot` 指主工作树；stale→409，非法键/值/无 store→400 |

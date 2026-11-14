@@ -34,6 +34,12 @@
 - `.agents/description/` 是**派生数据**（文件图、模块图、语义、计划），只能经 `flow desc build` / `flow desc set` 写；**禁止手改目录内 JSON**。新增/删除顶层声明或改模块后先 `flow desc build`，语义（文件/模块）仍由人写。
 - `.agents/reports/` 是交接产物目录（见 §3），与台账同属 `.agents/`，不进 git、不进 module-domain 扫描。
 
+## 1.1 面板指令 inbox（Lead 每轮协议）
+
+- 面板指令只投递、不执行：优先会话注入（delivery=session），否则写 `.agents/flow/inbox/`（delivery=inbox）。
+- **Lead 每轮开始若 `payload.inbox.unreadCount > 0`，先逐条读 inbox 并按对话协议处理，然后 POST `/api/project-flow/instruction/ack`（id 或 all:true）归档**；归档后 unreadCount 递减。
+- ack 会把文件移到 `inbox/archive/`，审计写入 `instruction-audit.jsonl`（delivery=ack）。
+
 ## 2 门禁与基线
 
 ### 2.1 门禁定义与命令
@@ -60,6 +66,9 @@
 - 门禁红时不得以「别人的在途改动」作为唯一解释；必须给出命中路径与对照证据（例如同一命令在基线上的表现）。
 
 ## 3 交接协议（artifact 指针 + 消息信封）
+
+> 时间戳口径：项目内一律本地偏移 ISO（`nowIso()`/`isoAt()`，见 CONTRACT §3.6.1）；不要用裸
+> `toISOString()` 的 `Z` 后缀。既有 `Z` 记录读侧兼容，不迁移。
 
 ### 3.1 原则：正文进文件，消息只发指针
 
