@@ -25,6 +25,8 @@ import path from 'node:path'
 import { syncBuiltinESMExports } from 'node:module'
 import { pathToFileURL } from 'node:url'
 
+import { contractRevision } from '../lib/store/contract.mjs'
+
 const ROUTE = '/api/project-flow/state'
 const ORIGIN = 'http://127.0.0.1:3080'
 // 失联挂载 fixture 前缀：故意不创建，任何 fs 调用都必须被探针拦截。
@@ -448,6 +450,10 @@ test('带最小 flow.json 契约的真实 root：200 ok、注册表仍恰好枚�
   assert.equal(payload.tasks.total, 0)
   // 配置面（T-20261114105732）：最小 flow.json 没写 dispatch.auto → 默认关、来源 default。
   assert.deepEqual(payload.settings, { autoDispatch: { value: false, source: 'settings', writable: true, degraded: false }, proposals: [] })
+  // T-20261114190334：state 响应自带可编程 CAS revision（与 config get / 错误体一致），
+  // 面板开关不再被 400 missing-expected-revision 卡死。
+  assert.match(payload.configRevision, /^[0-9a-f]{16}$/)
+  assert.equal(payload.configRevision, contractRevision(STORE_PROJECT))
   assert.equal(result.listCalls, 3, '每次请求只能枚举一次 registry（3 次请求 = 3 次 list）')
   assert.equal(result.dead, 0, result.hits.join(', '))
   // §9.1.1 的 <100 ms 是**空载稳定态**的预算，不是"任何机器任何负载下都成立"的硬线：
@@ -466,31 +472,49 @@ test('带最小 flow.json 契约的真实 root：200 ok、注册表仍恰好枚�
   )
 })
 
-test('payload.settings.autoDispatch：契约 dispatch.auto 的生效值/来源/可写性（T-20261114105732）', async () => {
+test('payload.settings.autoDispatch：契约 dispatch.auto 的生效值/来源/可写性 + revision（T-20261114105732 / T-20261114190334）', async () => {
   const file = path.join(STORE_PROJECT, '.agents', 'flow', 'flow.json')
   const original = fs.readFileSync(file, 'utf8')
-  const readSettings = async () => {
+  const readPayload = async () => {
     const payload = jsonOf(await settled(startStateRequest(STORE_PROJECT_REAL)))
     assert.equal(payload.ok, true, JSON.stringify(payload.error ?? payload.warnings ?? null))
-    return payload.settings
+    return payload
   }
   try {
-    // 没写 dispatch.auto：默认关、来源 default；项目已初始化且 flow.json 可写。
-    assert.deepEqual(await readSettings(), { autoDispatch: { value: false, source: 'settings', writable: true, degraded: false }, proposals: [] })
+    // 没写 dispatch.auto：mount config（空对象 → 关）是生效来源；项目已初始化且 flow.json 可写。
+    // revision 是可编程 CAS 令牌，必须与 flow.json sha256 前 16 一致（否则面板写入 400）。
+    const defaultPayload = await readPayload()
+    assert.equal(defaultPayload.settings.autoDispatch.value, false)
+    assert.equal(defaultPayload.settings.autoDispatch.source, 'settings')
+    assert.equal(defaultPayload.settings.autoDispatch.writable, true)
+    assert.equal(defaultPayload.settings.autoDispatch.degraded, false)
+    assert.deepEqual(defaultPayload.settings.proposals, [])
+    assert.equal(defaultPayload.configRevision, contractRevision(STORE_PROJECT))
+
     const contract = JSON.parse(original)
-    // 写 dispatch.auto: true：值/来源必须来自同一个 resolver（source 指向 project，不是 default）。
+    // 写 dispatch.auto: true：契约优先级最高，来源必须是 project。
     contract.dispatch = { auto: true }
     fs.writeFileSync(file, JSON.stringify(contract, null, 2) + '\n', 'utf8')
-    assert.deepEqual(await readSettings(), { autoDispatch: { value: true, source: 'project', writable: true, degraded: false }, proposals: [] })
+    const enabledPayload = await readPayload()
+    assert.equal(enabledPayload.settings.autoDispatch.value, true)
+    assert.equal(enabledPayload.settings.autoDispatch.source, 'project')
+    assert.equal(enabledPayload.settings.autoDispatch.degraded, false)
+    assert.match(enabledPayload.settings.autoDispatch.revision, /^[0-9a-f]{16}$/, 'payload 自带 flow.json revision')
+    assert.equal(enabledPayload.settings.autoDispatch.revision, contractRevision(STORE_PROJECT))
+    assert.equal(enabledPayload.configRevision, contractRevision(STORE_PROJECT))
+    assert.notEqual(enabledPayload.configRevision, defaultPayload.configRevision, '写 flow.json 后 revision 必须前移')
+
     // 显式 false 同样来自 project：面板要能区分「项目关掉」与「从没配过」。
     contract.dispatch = { auto: false }
     fs.writeFileSync(file, JSON.stringify(contract, null, 2) + '\n', 'utf8')
-    assert.deepEqual(await readSettings(), { autoDispatch: { value: false, source: 'project', writable: true, degraded: false }, proposals: [] })
+    const disabledPayload = await readPayload()
+    assert.equal(disabledPayload.settings.autoDispatch.value, false)
+    assert.equal(disabledPayload.settings.autoDispatch.source, 'project')
+    assert.equal(disabledPayload.settings.autoDispatch.revision, contractRevision(STORE_PROJECT))
   } finally {
     fs.writeFileSync(file, original, 'utf8')
   }
 })
-
 test('请求期间事件循环不被阻塞：异步慢 root 下 20ms 计时器先于响应触发', async () => {
   const result = await withProbes(async () => {
     listCalls = 0

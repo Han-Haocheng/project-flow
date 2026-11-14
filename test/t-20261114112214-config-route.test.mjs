@@ -100,10 +100,22 @@ test('config route：stale revision → 409 conflict；非法键/值 → 400；�
   const ctx = makeCtx([root])
   const missing = await callConfig(ctx, { root, key: 'dispatch.auto', value: true }).done
   assert.equal(missing.statusCode, 400, missing.payload)
-  assert.match(JSON.parse(missing.payload).error.message, /expectedRevision is required.*GET \/api\/project-flow\/state/)
+  const missingBody = JSON.parse(missing.payload)
+  assert.match(missingBody.error.message, /expectedRevision is required.*GET \/api\/project-flow\/state/)
+  // T-20261114190334：错误体自己给出可编程 revision（用户实测的死循环：让去 GET state，
+  // 但 state 里没有 revision）。拿到就能直接重试，不需要再读一次。
+  assert.equal(typeof missingBody.data.revision, 'string')
+  assert.match(missingBody.data.revision, /^[0-9a-f]{16}$/)
+  assert.equal(missingBody.data.revision, contractRevision(root), '错误体 revision = flow.json sha256 前 16')
+  assert.equal(missingBody.data.expectedRevision, missingBody.data.revision)
+  assert.ok(missingBody.error.message.includes(missingBody.data.revision), '文案也点名当前 revision')
+  const retried = await callConfig(ctx, { root, key: 'dispatch.auto', value: true, expectedRevision: missingBody.data.revision }).done
+  assert.equal(retried.statusCode, 200, retried.payload)
 
   const stale = await callConfig(ctx, { root, key: 'dispatch.auto', value: false, expectedRevision: '0000000000000000' }).done
   assert.equal(stale.statusCode, 409, stale.payload)
+  const staleBody = JSON.parse(stale.payload)
+  assert.equal(staleBody.data.revision, contractRevision(root), 'conflict 也回当前 revision，可机械重试')
 
   const badKey = await callConfig(ctx, { root, key: 'other.key', value: true, expectedRevision: contractRevision(root) }).done
   assert.equal(badKey.statusCode, 400)

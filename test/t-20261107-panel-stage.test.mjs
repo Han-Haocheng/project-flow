@@ -10,6 +10,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { addTask, initProject, loadContract } from '../lib/core.mjs'
 import { buildSnapshot } from '../lib/state-snapshot.mjs'
+import { contractRevision } from '../lib/store/contract.mjs'
 import { STAGE_IDS, legacyStageFromStatus } from '../lib/stage.mjs'
 
 const ROW_KEYS = [
@@ -332,6 +333,10 @@ test('settings.autoDispatch：mount config 参与 resolver；契约没写时 val
   // 契约（flow.json）没有 dispatch.auto：只有 mount config 能决定。
   const withoutMount = (await snapshotOf(root)).settings.autoDispatch
   assert.equal(withoutMount.value, false)
+  assert.match(withoutMount.revision, /^[0-9a-f]{16}$/, 'payload 必须自带 flow.json revision（T-20261114190334）')
+  assert.equal(withoutMount.revision, contractRevision(root), 'revision = flow.json sha256 前 16（与 config get 一致）')
+  const withConfigRevision = await snapshotOf(root)
+  assert.equal(withConfigRevision.configRevision, contractRevision(root), '顶层 configRevision 同样给出可编程 CAS 令牌')
   assert.equal(withoutMount.source, 'default')
   assert.equal(withoutMount.degraded, true, '拿不到 mount config 时必须显式 degraded，不自称 project')
 

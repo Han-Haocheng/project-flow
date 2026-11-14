@@ -772,6 +772,13 @@ edit/write/ops/run_tests/git_read 仍可用。
 统一解析（优先级见上）；`writable` = 台账已初始化且 `flow.json` 可写（只读 `access` 检查，不写盘）。
 没有 mount 证据且契约也没写该键时，投影必须标 `degraded:true`（当前生效值可能来自插件配置，不能自称
 `default`/`project` 已完备）；契约写明时优先级已确定，可 `degraded:false`。
+**CAS revision 的可编程入口（T-20261114190334）**：`flow.json` 的 CAS 令牌 = 原始字节 sha256 前 16 位（与
+`flow config get` 的 `revision`、错误体完全一致）。state 响应给出两处：`payload.settings.autoDispatch.revision`
+（与值/来源/可写性并列；CLI enrichment 可能整体重写 `settings.autoDispatch`，所以另给顶层 `payload.configRevision`，
+它在 enrichment 后仍保留）。不可读时省略 `settings.autoDispatch.revision`、顶层 `configRevision` 为 `null`——不给假值。
+`POST /api/project-flow/config` 缺 `expectedRevision` 返回 400 `missing-expected-revision`，错误体
+`data.revision` / `data.expectedRevision` 带当前值（文案也点名）；`409 conflict` 同样回当前 revision。
+面板拿到响应即可机械重试，不需要额外 GET state。
 
 **agent 提议面（T-20261114140210 / T-20261114142801）**：自动派工开关只能由用户/前端改（唯一写入面 `flow config set dispatch.auto`）。
 agent **只能提议**：写法是往目标卡 `notes` 追加一行 `[auto-dispatch-proposal] by=<id> <原因 + 影响面>`

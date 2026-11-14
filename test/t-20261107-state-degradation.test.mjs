@@ -422,6 +422,9 @@ test('降级（core.mjs 缺失）：payload 形状与健康一致，且带可读
   assert.deepEqual(Object.keys(probe.payload.framework).sort(), ['degraded', 'summary'])
   // 配置面（T-20261114105732）：读不到契约时 value 默认 false、source=default、不可写，且不抛错。
   assert.deepEqual(probe.payload.settings, { autoDispatch: { value: false, source: 'default', writable: false, degraded: true }, proposals: [] })
+  // 不可读时不造假值：settings.autoDispatch 省略 revision，顶层 configRevision 明确为 null。
+  assert.equal(Object.hasOwn(probe.payload.settings.autoDispatch, 'revision'), false)
+  assert.equal(probe.payload.configRevision, null)
   const reasons = probe.payload.warnings.filter(
     (line) => typeof line === 'string' && line.startsWith('core-unavailable: ')
   )

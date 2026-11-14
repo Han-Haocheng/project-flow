@@ -585,14 +585,24 @@ test('index 接线：mountSettings.autoDispatch 进 payload（契约无键→set
   const { routes } = await mount([root], { dispatch: { auto: true } })
   const payload = json(await startState(routes, root).done)
   assert.equal(payload.ok, true, JSON.stringify(payload.error ?? null))
-  assert.deepEqual(payload.settings.autoDispatch, { value: true, source: 'settings', writable: true, degraded: false })
+  // T-20261114190334：payload 同时带 CAS revision；CLI enrichment 之后顶层 configRevision 必须保留。
+  assert.equal(payload.settings.autoDispatch.value, true)
+  assert.equal(payload.settings.autoDispatch.source, 'settings')
+  assert.equal(payload.settings.autoDispatch.writable, true)
+  assert.equal(payload.settings.autoDispatch.degraded, false)
+  assert.match(payload.configRevision, /^[0-9a-f]{16}$/)
 
   const file = path.join(root, '.agents', 'flow', 'flow.json')
   const contract = JSON.parse(fs.readFileSync(file, 'utf8'))
   contract.dispatch = { auto: false }
   fs.writeFileSync(file, JSON.stringify(contract, null, 2) + '\n', 'utf8')
   const next = json(await startState(routes, root).done)
-  assert.deepEqual(next.settings.autoDispatch, { value: false, source: 'project', writable: true, degraded: false })
+  assert.equal(next.settings.autoDispatch.value, false)
+  assert.equal(next.settings.autoDispatch.source, 'project')
+  assert.equal(next.settings.autoDispatch.writable, true)
+  assert.equal(next.settings.autoDispatch.degraded, false)
+  assert.match(next.settings.autoDispatch.revision, /^[0-9a-f]{16}$/)
+  assert.equal(next.settings.autoDispatch.revision, next.configRevision, 'revision 与顶层 configRevision 同源')
 })
 
 test('正常 root：预热后延迟 <100ms，payload 正常', async () => {
@@ -1113,17 +1123,20 @@ test('settings：宿主请求带上 mount config 后，autoDispatch 用它解析
   const workspaces = [{ path: root, name: path.basename(root) }]
   const withMount = await seamModule.collectPanelState(bareCtx, root, workspaces, { mountSettings: { autoDispatch: true } })
   assert.equal(withMount.ok, true, JSON.stringify(withMount.error ?? withMount.warnings ?? null))
-  assert.deepEqual(
-    withMount.settings.autoDispatch,
-    { value: true, source: 'settings', writable: true, degraded: false },
-    '契约（flow.json）没写 dispatch.auto 时，mount config true 必须是生效值'
-  )
+  const mounted = withMount.settings.autoDispatch
+  assert.equal(mounted.value, true, '契约（flow.json）没写 dispatch.auto 时，mount config true 必须是生效值')
+  assert.equal(mounted.source, 'settings')
+  assert.equal(mounted.writable, true)
+  assert.equal(mounted.degraded, false)
+  assert.match(mounted.revision, /^[0-9a-f]{16}$/)
+  assert.equal(mounted.revision, withMount.configRevision, 'revision 与顶层 configRevision 同源')
   const withoutMount = await seamModule.collectPanelState(bareCtx, root, workspaces, {})
-  assert.deepEqual(
-    withoutMount.settings.autoDispatch,
-    { value: false, source: 'default', writable: true, degraded: true },
-    '没有 mount config 时显式 degraded，不自称 project/default 已完备'
-  )
+  const unmounted = withoutMount.settings.autoDispatch
+  assert.equal(unmounted.value, false)
+  assert.equal(unmounted.source, 'default')
+  assert.equal(unmounted.writable, true)
+  assert.equal(unmounted.degraded, true, '没有 mount config 时显式 degraded，不自称 project/default 已完备')
+  assert.match(unmounted.revision, /^[0-9a-f]{16}$/, 'store 可读时 revision 仍给出')
 })
 
 // ------------------------------------ web 路由 ← CLI 契约（T-20261112154725 / 裁决 A）
