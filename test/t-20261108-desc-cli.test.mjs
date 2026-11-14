@@ -79,7 +79,8 @@ function addTask(root, title, extra = []) {
 }
 
 function setStage(root, id, stage) {
-  const result = runCli(root, ['task', 'update', id, '--stage', stage, '--json'])
+  // T-20261114161025：CLI 的交接产物门是硬门；描述测试不关心产物，用显式豁免留痕。
+  const result = runCli(root, ['task', 'update', id, '--stage', stage, '--no-artifact', '描述测试夹具', '--json'])
   assert.equal(result.code, 0, result.stdout + result.stderr)
   return result.json.data
 }

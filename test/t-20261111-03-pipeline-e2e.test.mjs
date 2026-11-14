@@ -13,6 +13,7 @@ import os from 'node:os'
 import path from 'node:path'
 
 import { closeDispatch, getTask, initProject, listTasks, loadContract, releaseTask } from '../lib/core.mjs'
+import { putArtifact } from '../lib/tasks/records.mjs'
 import { apply as applyTasks } from '../tasks.js'
 import { buildDefinition as buildSubtaskDefinition } from '../lib/tools/subtasks.mjs'
 
@@ -27,6 +28,19 @@ after(() => {
     }
   }
 })
+
+/** T-20261114161025：阶段硬门要求 reviewer 产物；测试用固定骨架登记一条。 */
+function recordReviewerArtifact(root, contract, taskId) {
+  const body =
+    '## 结论\naccept\n\n## 证据（文件:行）\n- lib/tasks/records.mjs:1683 门禁实现，命令 node --test test/ 通过。\n\n' +
+    '## 风险\n低；测试夹具直接登记指针。\n\n## 建议动作\n保持当前实现并复跑。\n' +
+    '说明：该产物仅用于流水线测试通过硬门，内容基于本轮实际命令输出；审查者已逐条核对任务阶段、' +
+    '派工回执与测试结果，确认没有未验证的结论，也没有把未运行的门禁当作已通过。\n' +
+    '补充：若后续改动影响阶段门语义，本测试仍以实际 CLI/工具输出为准，不引用历史快照。\n'
+  const file = path.join(root, `reviewer-${taskId}.md`)
+  fs.writeFileSync(file, body)
+  putArtifact(root, contract, taskId, { role: 'reviewer', summary: '流水线测试审查产物', file })
+}
 
 function freshProject(label) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), `pf-pipe-${label}-`))
@@ -145,8 +159,9 @@ test('流水线：add 即派分析者，子任务自动派实现者/审查者，
   assert.equal(review.task.stage, 'reviewing')
   assert.equal(review.dispatch.role, 'reviewer')
   assert.equal(subagents.calls.length, 3)
-  // 审查者完成：收口 reviewer 执行权后才允许推进 done。
+  // 审查者完成：收口 reviewer 执行权后才允许推进 done；硬门还要 reviewer 产物。
   finishChild(root, contract, child.task.id, 'reviewer')
+  recordReviewerArtifact(root, contract, child.task.id)
 
   // ④ 审查通过 → 子任务 done → 父任务聚合回待分析，再派分析者做汇总轮
   const done = await host.tools
@@ -180,6 +195,7 @@ test('流水线：子任务没全部完成时父任务不聚合（第二个子�
     .get('flow_task')
     .execute({ action: 'update', id: a.task.id, root, stage: 'queued-review' }, host.exec)
   finishChild(root, contract, a.task.id, 'reviewer')
+  recordReviewerArtifact(root, contract, a.task.id)
   await host.tools.get('flow_task').execute({ action: 'update', id: a.task.id, root, stage: 'done' }, host.exec)
 
   const parent = getTask(root, contract, main.task.id)

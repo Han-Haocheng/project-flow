@@ -77,11 +77,20 @@
 
 | 角色 | 交接时机 | 产物必含 |
 |---|---|---|
-| 分析者 | `analyzing → queued-implementation` 之前 | 任务书：目标、base、写域切分、验收命令、风险、依赖 |
-| 实现者 | `→ queued-review` 之前 | 分支 + commit、改动文件（在写域内）、命令原文 + 退出码、影响面、风险 |
-| 审查者 | `→ done` 之前 | 结论（accept / reject / request-rebase）+ 五条清单逐条结论 + 自己复跑的命令与结果；reject/rebase 必须列**必须修改项** |
+| 分析者 | `analyzing → queued-implementation` 之前（**硬门**） | 任务书：目标、base、写域切分、验收命令、风险、依赖 |
+| 实现者 | `→ queued-review` 之前（warning） | 分支 + commit、改动文件（在写域内）、命令原文 + 退出码、影响面、风险 |
+| 审查者 | `→ done` 之前（**硬门**） | 结论（accept / reject / request-rebase）+ 五条清单逐条结论 + 自己复跑的命令与结果；reject/rebase 必须列**必须修改项** |
 
-阶段门当前对缺失产物只给 warning（不硬拦），但交接报告必须给指针；没有 artifact 的「已完成」按未交接处理。
+**骨架与长度（T-20261114161025）**：产物正文必须含四段 `## 结论` / `## 证据（文件:行）` /
+`## 风险` / `## 建议动作`，全文 ≥200 字符；阶段门会读回文件校验，缺段/过短直接拒绝并给出固定路径
+`.agents/reports/<task-id>/<role>-<ts>.md` 与写法。
+
+**落地口径（T-20261114161025）**：CLI 路径按硬门执行；`flow_task`/插件等程序化调用暂仍 warning，
+插件侧统一写产物后再切 hard。
+
+**豁免**：确无产物时，推进阶段必须显式 `flow task update <id> --stage <目标> --no-artifact <理由>`；
+这会在同一次写入追加 checkpoint `kind:'no-artifact'`（role/from/to/reason/at）并在 notes 留一行
+`[no-artifact]` 记录。没有 reason 的豁免不算数；「已完成但没有 artifact」仍按未交接处理。
 
 ### 3.4 消息信封（唯一允许的字段）
 
@@ -125,6 +134,7 @@ needs: <一句话：要对方做什么；没有写 n/a>
 - 门禁红、构建竞争、跨会话冲突：保留现场、停止盲目重试、按信封上报中心，由中心决定顺序。
 - **测试禁止写死历史日期**：窗口/趋势/归档断言用固定 `BASE_NOW` + 相对偏移（如 `done = now - 2d`），并把 `now` 显式传给被测函数；不要写死 `2026-10-31` 再依赖真实挂钟——时间一过窗口就红（T-20261114000336）。
 - **测试禁止读真实台账**：一律用 `os.tmpdir()` 下的一次性项目 + 固定 fixture（如 20 done + 1 active）断言口径/比例；禁止读本仓库 `.agents/`（并行建卡/取消随时改动，读真实值必然假红）。环境耦合用例应改成 fixture，而不是加 skip 兜底（T-20261114121700）。
+- **门禁分 scope**：`global` 门禁是插件模板（不依赖 store，未初始化也能跑），`project` 门禁才落 `.agents/gates/`；项目可增不可减——不能 `rm`/`update` 全局门禁，禁用只能改契约 `gates.disabled.<id>` 写明理由（≥4 字）并 `flow gate rules --record` 留痕（T-20261114161527-02）。
 
 ### 4.4 描述与契约同步
 

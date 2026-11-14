@@ -91,7 +91,7 @@ const VALUE_FLAGS = new Set([
   // 2026-11-12 裁定 6：aspect 锁的租约参数（--ttl 秒 / --wait 毫秒）与占用对象。
   'ttl', 'wait', 'aspect',
   // T-20261114105732：配置读写（CAS revision / 审计 / 生效来源）。
-  'key', 'value', 'expected-revision', 'settings-json', 'actor',
+  'key', 'value', 'expected-revision', 'settings-json', 'actor', 'no-artifact',
 ])
 const REPEAT_FLAGS = new Set([
   'step', 'allow', 'claim', 'option', 'blocks', 'affects',
@@ -140,7 +140,7 @@ export const SPEC = Object.freeze({
     show: { flags: ['id'] },
     add: { flags: ['id', 'title', 'type', 'status', 'owner', 'notes', 'experiment', 'parent', 'stage', 'reason', 'merged-into', 'mount', 'mount-kind'] },
     // `--commits` 与 `flow exp update` 对齐（T-20261113110938 ①）：逗号分隔的短 sha 列表。
-    update: { flags: ['id', 'title', 'type', 'status', 'owner', 'notes', 'experiment', 'parent', 'stage', 'commits', 'no-dispatch', 'reason', 'merged-into', 'mount', 'mount-kind'] },
+    update: { flags: ['id', 'title', 'type', 'status', 'owner', 'notes', 'experiment', 'parent', 'stage', 'commits', 'no-dispatch', 'no-artifact', 'reason', 'merged-into', 'mount', 'mount-kind'] },
     // T-20261113163323：派工回执原语（claim 开放 → release 闭合）。
     claim: { flags: ['id', 'agent', 'role', 'session', 'reason'] },
     release: { flags: ['id', 'agent', 'outcome', 'reason', 'role', 'summary', 'file'] },

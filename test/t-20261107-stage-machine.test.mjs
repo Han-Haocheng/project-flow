@@ -313,7 +313,7 @@ test('⑤ 写 stage → 同批派生 status 落盘；两者同给矛盾 → inva
   // 进入 done 阶段：status=done，且 done_at 由 stampTaskTimes 正常写入（未被派生逻辑绕过）。
   // 阶段边由 core 校验（T-20261112151328）：queued-review → done 不是合法边，先经 reviewing。
   updateTask(root, contract, created.id, { stage: 'reviewing' })
-  const done = updateTask(root, contract, created.id, { stage: 'done' })
+  const done = updateTask(root, contract, created.id, { stage: 'done' }, { noArtifact: 'derive 测试豁免' })
   assert.equal(done.status, 'done')
   assert.match(String(done.done_at), /\d{4}-\d{2}-\d{2}T/)
   assert.equal(readTaskFile(root, created.id).status, 'done')
@@ -399,7 +399,7 @@ test('5b-4 core 写入口：reviewing → queued-implementation 打回边不得�
   const task = addTask(root, contract, { type: 'feat', title: '打回', stage: 'queued-analysis' })
   seedClaims(root, contract, task.id)
   for (const stage of ['analyzing', 'queued-implementation', 'implementing', 'queued-review', 'reviewing']) {
-    updateTask(root, contract, task.id, { stage })
+    updateTask(root, contract, task.id, { stage }, { noArtifact: 'edge-back 测试豁免' })
   }
   assert.equal(updateTask(root, contract, task.id, { stage: 'queued-implementation' }).stage, 'queued-implementation')
 })

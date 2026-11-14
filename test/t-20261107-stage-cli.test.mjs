@@ -98,7 +98,7 @@ test('D4-3：--stage 真能写入（add 与 update），且**不是**「未知�
 
   // update 带 stage：**这条就是本卡最容易漏的白名单路径**
   // 目标取 analyzing 的合法后继（阶段边由 core 校验，T-20261112151328）。
-  const updated = runCli(root, ['task', 'update', created.id, '--stage', 'queued-implementation', '--json'])
+  const updated = runCli(root, ['task', 'update', created.id, '--stage', 'queued-implementation', '--no-artifact', '阶段写入白名单测试', '--json'])
   assert.equal(updated.code, 0, updated.stdout + updated.stderr)
   // 白名单漏登记时这里是 usage/「未知参数 --stage」——专门钉住这个反向排查陷阱
   assert.equal(updated.json?.error, undefined, 'update --stage 不得报错')
@@ -380,6 +380,9 @@ test('阶段门：→queued-review 必须有已关闭 outcome=ok 的 implementer
 test('阶段门：reviewing→done 必须有已关闭 reviewer claim；--no-dispatch 覆盖写原因', () => {
   const root = freshProject('gate-done')
   const task = addTaskCli(root, '审查卡', ['--stage', 'reviewing', '--owner', 'someone'])
+  // T-20261114161025：reviewing→done 的 reviewer 产物硬门先满足，本用例继续测 dispatch 门。
+  const source = writeReportSource(root, 'reviewer-gate.md', REPORT_BODY)
+  assert.equal(runCli(root, ['task', 'art', 'put', task.id, '--role', 'reviewer', '--summary', '审查通过', '--file', source, '--json']).code, 0)
   const blocked = runCli(root, ['task', 'update', task.id, '--stage', 'done', '--json'])
   assert.equal(blocked.code, 2, blocked.stdout + blocked.stderr)
   assert.match(blocked.json.error.message, /尚未闭合|不是 outcome=ok/)
@@ -400,6 +403,8 @@ test('阶段门：reviewing→done 必须有已关闭 reviewer claim；--no-disp
     '覆盖必须留 warning：' + JSON.stringify(overridden.json.warnings))
 
   const reviewed = addTaskCli(root, '正常审查', ['--stage', 'reviewing', '--owner', 'someone'])
+  const reviewedSource = writeReportSource(root, 'reviewer-gate-2.md', REPORT_BODY)
+  assert.equal(runCli(root, ['task', 'art', 'put', reviewed.id, '--role', 'reviewer', '--summary', '审查通过', '--file', reviewedSource, '--json']).code, 0)
   assert.equal(claimCli(root, reviewed.id, ['--agent', 'rev', '--role', 'reviewer']).code, 0)
   assert.equal(releaseCli(root, reviewed.id, ['--agent', 'rev', '--outcome', 'ok']).code, 0)
   const done = runCli(root, ['task', 'update', reviewed.id, '--stage', 'done', '--json'])
@@ -1098,6 +1103,77 @@ test('dispatch-close：pending failed 不改变原记录形状（不凭空注入
   assert.equal('checkpoints' in after, 'checkpoints' in before, '不得凭空注入 checkpoints 字段')
   assert.equal(after.dispatch.outcome, 'failed')
 })
+
+// ------------------------------- T-20261114161025：交接产物硬门
+
+function writeReportSource(root, name, body) {
+  const rel = path.join('reports', name)
+  fs.mkdirSync(path.join(root, 'reports'), { recursive: true })
+  fs.writeFileSync(path.join(root, rel), body)
+  return rel
+}
+
+const REPORT_BODY =
+  '## 结论\n接受实现，进入下一阶段。\n\n' +
+  '## 证据（文件:行）\n- lib/tasks/records.mjs:1683 阶段门实现，命令 node --test test/ 通过。\n' +
+  '- CONTRACT.md:484 artifact 段落约定。\n\n' +
+  '## 风险\n剩余风险低；观察期兼容路径仍需回归测试覆盖。\n\n' +
+  '## 建议动作\n保持当前写法，合流前复跑 stage-cli 与全量测试。\n' +
+  '补充说明：以上判断基于本轮实际运行输出与 diff，不引用未验证的结论。\n'
+
+test('artifact 硬门：缺 analyzer 产物拒绝并给路径/豁免提示；有效产物放行', () => {
+  const root = freshProject('artifact-analyzer')
+  const missing = addTaskCli(root, '缺产物分析卡', ['--stage', 'analyzing'])
+  const rejected = runCli(root, ['task', 'update', missing.id, '--stage', 'queued-implementation', '--json'])
+  assert.equal(rejected.code, 2, rejected.stdout + rejected.stderr)
+  assert.match(rejected.json.error.message, /analyzer/)
+  assert.match(rejected.json.error.message, /\.agents\/reports\//)
+  assert.match(rejected.json.error.message, /--no-artifact/)
+
+  const withArtifact = addTaskCli(root, '有产物分析卡', ['--stage', 'analyzing'])
+  const source = writeReportSource(root, 'analyzer.md', REPORT_BODY)
+  const put = runCli(root, ['task', 'art', 'put', withArtifact.id, '--role', 'analyzer', '--summary', '分析结论', '--file', source, '--json'])
+  assert.equal(put.code, 0, put.stdout + put.stderr)
+  const moved = runCli(root, ['task', 'update', withArtifact.id, '--stage', 'queued-implementation', '--json'])
+  assert.equal(moved.code, 0, moved.stdout + moved.stderr)
+})
+
+test('artifact 硬门：四段缺失被拒；resume 豁免写 checkpoint 与 notes', () => {
+  const root = freshProject('artifact-skeleton')
+  const broken = addTaskCli(root, '缺段卡', ['--stage', 'analyzing'])
+  const source = writeReportSource(root, 'broken.md', '## 结论\n只有结论。\n' + '填充'.repeat(120) + '\n')
+  assert.equal(runCli(root, ['task', 'art', 'put', broken.id, '--role', 'analyzer', '--summary', '缺段', '--file', source, '--json']).code, 0)
+  const rejected = runCli(root, ['task', 'update', broken.id, '--stage', 'queued-implementation', '--json'])
+  assert.equal(rejected.code, 2, '四段缺失必须拒绝')
+  assert.match(rejected.json.error.message, /缺骨架段/)
+  assert.match(rejected.json.error.message, /证据/)
+
+  const waived = addTaskCli(root, '豁免卡', ['--stage', 'analyzing'])
+  const ok = runCli(root, ['task', 'update', waived.id, '--stage', 'queued-implementation', '--no-artifact', '外部评审替代', '--json'])
+  assert.equal(ok.code, 0, ok.stdout + ok.stderr)
+  const checkpoints = ok.json.data.checkpoints.filter((item) => item.kind === 'no-artifact')
+  assert.equal(checkpoints.length, 1, '豁免必须写 no-artifact checkpoint')
+  assert.equal(checkpoints[0].role, 'analyzer')
+  assert.equal(checkpoints[0].from, 'analyzing')
+  assert.equal(checkpoints[0].to, 'queued-implementation')
+  assert.equal(checkpoints[0].reason, '外部评审替代')
+  assert.match(String(ok.json.data.notes), /\[no-artifact\].*外部评审替代/)
+  assert.ok((ok.json.warnings || []).some((line) => line.startsWith('task-artifact-waived:')), '豁免必须留 warning')
+})
+
+test('artifact 硬门：reviewing→done 缺 reviewer 产物拒绝，补产物后放行', () => {
+  const root = freshProject('artifact-reviewer')
+  const task = addTaskCli(root, '审查卡', ['--stage', 'reviewing'])
+  const rejected = runCli(root, ['task', 'update', task.id, '--stage', 'done', '--json'])
+  assert.equal(rejected.code, 2, rejected.stdout + rejected.stderr)
+  assert.match(rejected.json.error.message, /reviewer/)
+
+  const source = writeReportSource(root, 'reviewer.md', REPORT_BODY.replace('接受实现', 'accept'))
+  assert.equal(runCli(root, ['task', 'art', 'put', task.id, '--role', 'reviewer', '--summary', '审查通过', '--file', source, '--json']).code, 0)
+  const done = runCli(root, ['task', 'update', task.id, '--stage', 'done', '--no-dispatch', '--reason', '测试审查产物门', '--json'])
+  assert.equal(done.code, 0, done.stdout + done.stderr)
+})
+
 
 // ------------------------------- T-20261114105732：flow config（dispatch.auto）
 
