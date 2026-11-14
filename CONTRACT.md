@@ -748,6 +748,11 @@ manifest 声明的所有路径（`store.root`、`experiments.dir`、`tasks.dir`�
 preset id 为 1–40 位 `[A-Za-z0-9-]`，空串/`--unset` 表示显式禁用该角色（代码侧会拒绝静默回退）；
 `get/explain dispatch.presets[.<role>]` 返回角色→preset 映射/来源；同一写路径仍走 config-audit 与 rules 留痕。
 
+**pf-worker 组合（T-20261114144117 / T-20261114160329）**：程序化注册时从 roster 过滤 `dsh-tool-bash`、
+`dsh-tool-bash-persistent` 与 `dsh-tool-executor-ptc`。PTC 的 `run_code` 会把已注册工具以 SDK 绑定暴露，
+不排除 executor 时 `tools.bash` 仍可从 run_code 触达（真机实测 PROBE-OK）；排除后子代理没有 run_code，
+edit/write/ops/run_tests/git_read 仍可用。
+
 `set` 走 `flow.json` 的**写锁 + CAS**（`--expected-revision` 取 sha256 前 16 位，
 不匹配报 `conflict`）、只接受 `true|false`（未知键/非法值 `usage`），`--unset` 清除；写入前后回显 diff，
 并**追加**一行审计到 `.agents/flow/config-audit.jsonl`：`{at, actor, key, from, to, reason?}`。

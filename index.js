@@ -706,7 +706,7 @@ export function apply(ctx, config) {
           const names = []
           for (const row of rows) {
             if (row === null || typeof row !== 'object' || typeof row.moduleName !== 'string') continue
-            if (/dsh-tool-bash/.test(row.moduleName)) continue
+            if (/dsh-tool-bash|dsh-tool-executor-ptc/.test(row.moduleName)) continue
             if (names.includes(row.moduleName) === false) names.push(row.moduleName)
           }
           if (names.length === 0) {
