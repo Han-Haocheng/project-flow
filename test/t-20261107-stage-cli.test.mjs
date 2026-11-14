@@ -1152,7 +1152,7 @@ test('config set：diff 回显 + revision 变化 + 审计行（actor/reason）',
 test('config set：非法键/非法值 usage；--unset 清除并审计', () => {
   const root = freshProject('config-invalid')
   assert.equal(runCli(root, ['config', 'get', 'dispatch.enabled', '--json']).code, 1, '未知 key 是 usage')
-  assert.match(runCli(root, ['config', 'get', 'dispatch.enabled', '--json']).json.error.message, /只支持/)
+  assert.match(runCli(root, ['config', 'get', 'dispatch.enabled', '--json']).json.error.message, /支持 dispatch.auto/) 
   assert.equal(runCli(root, ['config', 'set', 'dispatch.auto', 'yes', '--json']).code, 1, '非法值必须拒绝')
   assert.equal(runCli(root, ['config', 'set', 'dispatch.enabled', 'true', '--json']).code, 1)
 
@@ -1175,6 +1175,46 @@ test('config set：CAS 冲突 conflict，不覆盖并发写入', () => {
   assert.equal(stale.code, 2, 'stale revision 必须 conflict')
   assert.equal(stale.json.error.code, 'conflict')
   assert.equal(runCli(root, ['config', 'get', 'dispatch.auto', '--json']).json.data.value, true, '冲突时不得写入')
+})
+
+test('config set dispatch.presets：单角色/整体写入、get/explain、审计', () => {
+  const root = freshProject('config-presets')
+  const setRole = runCli(root, ['config', 'set', 'dispatch.presets.implementer', 'pf-worker', '--json'])
+  assert.equal(setRole.code, 0, setRole.stdout + setRole.stderr)
+  assert.equal(setRole.json.data.after, 'pf-worker')
+
+  const getRole = runCli(root, ['config', 'get', 'dispatch.presets.implementer', '--json']).json.data
+  assert.equal(getRole.value, 'pf-worker')
+  const getMap = runCli(root, ['config', 'get', 'dispatch.presets', '--json']).json.data
+  assert.deepEqual(getMap.value, { implementer: 'pf-worker' })
+  assert.equal(runCli(root, ['config', 'explain', 'dispatch.presets', '--json']).json.data.source, 'project')
+
+  const setAll = runCli(root, ['config', 'set', 'dispatch.presets', '{"analyzer":"pf-reader","implementer":"pf-worker"}', '--json'])
+  assert.equal(setAll.code, 0, setAll.stdout + setAll.stderr)
+  assert.deepEqual(runCli(root, ['config', 'get', 'dispatch.presets', '--json']).json.data.value, { analyzer: 'pf-reader', implementer: 'pf-worker' })
+
+  const cleared = runCli(root, ['config', 'set', 'dispatch.presets.implementer', '--unset', '--json'])
+  assert.equal(cleared.code, 0, cleared.stdout + cleared.stderr)
+  assert.deepEqual(runCli(root, ['config', 'get', 'dispatch.presets', '--json']).json.data.value, { analyzer: 'pf-reader' })
+  const audit = configAuditLines(root)
+  assert.equal(audit.at(-1).key, 'dispatch.presets.implementer')
+  assert.equal(audit.at(-1).from, 'pf-worker')
+  assert.equal(audit.at(-1).to, null)
+})
+
+test('config set dispatch.presets：非法 role / preset id / JSON / CAS 冲突', () => {
+  const root = freshProject('config-presets-invalid')
+  assert.equal(runCli(root, ['config', 'set', 'dispatch.presets.owner', 'pf-worker', '--json']).code, 1, '未知 role 拒绝')
+  assert.equal(runCli(root, ['config', 'set', 'dispatch.presets.implementer', 'bad id!', '--json']).code, 1, '非法 preset id 拒绝')
+  assert.equal(runCli(root, ['config', 'set', 'dispatch.presets', 'not-json', '--json']).code, 1, '非法 JSON 拒绝')
+  assert.equal(runCli(root, ['config', 'set', 'dispatch.presets', '{"owner":"x"}', '--json']).code, 1, '整体对象里的未知 role 拒绝')
+
+  const rev = runCli(root, ['config', 'get', 'dispatch.presets', '--json']).json.data.revision
+  assert.equal(runCli(root, ['config', 'set', 'dispatch.presets.analyzer', 'pf-reader', '--expected-revision', rev, '--json']).code, 0)
+  const stale = runCli(root, ['config', 'set', 'dispatch.presets.analyzer', 'other', '--expected-revision', rev, '--json'])
+  assert.equal(stale.code, 2, 'stale revision 必须 conflict')
+  assert.equal(stale.json.error.code, 'conflict')
+  assert.equal(runCli(root, ['config', 'get', 'dispatch.presets.analyzer', '--json']).json.data.value, 'pf-reader')
 })
 
 test('config explain：legacy-config 与 settings 来源，优先级不另写', () => {

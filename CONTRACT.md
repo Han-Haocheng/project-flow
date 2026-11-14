@@ -744,7 +744,11 @@ manifest 声明的所有路径（`store.root`、`experiments.dir`、`tasks.dir`�
 **窄工具：run_tests / git_read（T-20261114144117-02）**：`run_tests` 只接受 `test/` 内相对路径，先词法 containment 再 `realpath`，绝对路径/越界/symlink 逃逸/非 test 文件一律拒绝；无 path 跑 `node --test test/`；spawn 数组参数、固定 120s 超时、输出 tail ≤4000 字符，返回 `{ok,exitCode,tail}`。`git_read` 只允许 `status|diff|log` 且参数走白名单（其他参数/动作直接拒绝），绝不执行写操作。
 
 **配置写入面（T-20261114105732）**：`flow config get|set|explain dispatch.auto` 是用户/前端改这个开关的
-唯一写入面（agent 只提议）。`set` 走 `flow.json` 的**写锁 + CAS**（`--expected-revision` 取 sha256 前 16 位，
+唯一写入面（agent 只提议）。键白名单：`dispatch.auto`、`dispatch.presets`（整体对象）与 `dispatch.presets.<analyzer|implementer|reviewer>`（单角色）。
+preset id 为 1–40 位 `[A-Za-z0-9-]`，空串/`--unset` 表示显式禁用该角色（代码侧会拒绝静默回退）；
+`get/explain dispatch.presets[.<role>]` 返回角色→preset 映射/来源；同一写路径仍走 config-audit 与 rules 留痕。
+
+`set` 走 `flow.json` 的**写锁 + CAS**（`--expected-revision` 取 sha256 前 16 位，
 不匹配报 `conflict`）、只接受 `true|false`（未知键/非法值 `usage`），`--unset` 清除；写入前后回显 diff，
 并**追加**一行审计到 `.agents/flow/config-audit.jsonl`：`{at, actor, key, from, to, reason?}`。
 `actor` **只是审计标签**，不参与权限/身份判定；HTTP 路由接受调用方传入，CLI 缺省用 `DSH_SESSION_ID` 或 `cli`。

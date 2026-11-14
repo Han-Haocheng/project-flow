@@ -107,9 +107,9 @@ stderr 只在极少数非契约场景出现（见 §8）。
 | flow task dispatch-ack | 记录 task（工单 ackedAt + 同批 open claim；可选 session/requester） |
 | flow task dispatch-close | 记录 task（closedAt·outcome·reason?；任意 outcome 同批释放匹配 claim，--force 需 --reason 并写 claim note） |
 | flow task dispatch-list | 数组<记录 dispatchOrder>（含 taskId·claim·round/attempt；可选 --stale/--orphan/--session） |
-| flow config get | 对象（key·value（未设置 null）·revision） |
-| flow config set | 对象（key·before·after·revision·audit{at,actor,key,from,to,reason?}） |
-| flow config explain | 对象（key·value·source=project|legacy-config|settings|default） |
+| flow config get | 对象（key·value（未设置 null）·revision）；key 支持 dispatch.auto / dispatch.presets / dispatch.presets.<role> |
+| flow config set | 对象（key·before·after·revision·audit{at,actor,key,from,to,reason?}）；dispatch.presets 值为 JSON 对象，单角色值为 1–40 位字母数字连字符或空串 |
+| flow config explain | 对象（key·value·source=project|legacy-config|settings|default）；presets 无值时 value=null·source=default |
 | flow task link | 记录 task |
 | flow task unlink | 记录 task |
 | flow task archive | 对象（必填 archived·candidates·days·cutoff·dryRun·locked；可选 closed —— archiveAfterDays=0 时 closed:true 且 cutoff 为 null） |
