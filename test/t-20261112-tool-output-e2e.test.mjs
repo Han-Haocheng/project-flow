@@ -81,6 +81,7 @@ function makeHost(root, { subagents, config, capabilities } = {}) {
       return registered.has(name) ? { name } : undefined
     },
   }
+  const mainAgent = { id: 'session-main', session: { cwd: root, header: { origin: 'main', delegationDepth: 0 } } }
   const ctx = {
     get(name) {
       if (name === 'tools') return tools
@@ -88,6 +89,7 @@ function makeHost(root, { subagents, config, capabilities } = {}) {
         if (subagents === null || subagents === undefined) return subagents
         return capabilities === undefined ? subagents : { ...subagents, capabilities }
       }
+      if (name === 'agents') return { get: (id) => (id === mainAgent.id ? mainAgent : undefined), list: () => [mainAgent], roots: () => [mainAgent] }
       if (name === 'workingDirectory') return { get: () => root }
       return undefined
     },
@@ -103,7 +105,7 @@ function makeHost(root, { subagents, config, capabilities } = {}) {
     },
     logger: { warn() {} },
   }
-  const exec = { agent: { id: 'session-main', session: { cwd: root, header: { origin: 'main', delegationDepth: 0 } } } }
+  const exec = { agent: mainAgent }
   return { ctx, exec, registered, tools }
 }
 
@@ -393,8 +395,8 @@ test('派工端到端：显式配置 dispatch.model → startActivation 收到 a
 
   assert.equal(subagents.calls.length, 1, '必须恰好起一个子代理')
   const spec = subagents.calls[0]
-  assert.deepEqual(spec.request.agentOptions, { model: 'longcat-2.5-free' }, '模型必须进 request.agentOptions')
-  assert.equal(Object.hasOwn(spec.request.agentOptions, 'provider'), false, 'provider 不塞进 agentOptions')
+  assert.deepEqual(spec.agentOptions, { model: 'longcat-2.5-free' }, '模型必须进 request.agentOptions')
+  assert.equal(Object.hasOwn(spec.agentOptions, 'provider'), false, 'provider 不塞进 agentOptions')
   assert.equal(spec.provider, 'spawn', 'provider 仍走顶层')
   assert.equal(result.dispatch.model, 'longcat-2.5-free', '结果回报实际用的模型')
   const receipt = [...result.task.checkpoints].reverse().find((item) => item.kind === 'dispatch')
@@ -414,15 +416,12 @@ test('派工端到端：不配置 model/models → request 里没有 agentOption
 
   assert.equal(subagents.calls.length, 1)
   assert.equal(
-    Object.hasOwn(subagents.calls[0].request, 'agentOptions'),
+    Object.hasOwn(subagents.calls[0], 'agentOptions'),
     false,
     '零回归：没声明模型时 request 绝不能出现 agentOptions 键',
   )
-  assert.equal(
-    Object.hasOwn(subagents.calls[0], 'agentOptions'),
-    false,
-    'agentOptions 只在 request 里，不在 startActivation 顶层',
-  )
+  assert.equal(Object.hasOwn(subagents.calls[0], 'prompt'), true, 'prompt 必须摊平到 startActivation 顶层')
+  assert.equal(Object.hasOwn(subagents.calls[0], 'parent'), true, 'parent 必须在 startActivation 顶层')
   assert.equal(result.dispatch.model, '', '实际用的是父模型')
   const plainReceipt = [...result.task.checkpoints].reverse().find((item) => item.kind === 'dispatch')
   assert.equal(Object.hasOwn(plainReceipt, 'model'), false, '没配模型时回执不写 model 键')
@@ -437,11 +436,11 @@ test('派工端到端：models 按角色覆盖，reviewer 用覆盖值、实现�
 
   const impl = addTask(root, contract, { type: 'feat', title: '实现者', stage: 'queued-implementation' })
   await registered.get('flow_task').execute({ action: 'dispatch', id: impl.id, root }, exec)
-  assert.equal(subagents.calls.at(-1).request.agentOptions.model, 'iceman-contributor-free', '未覆盖角色回落 dispatch.model')
+  assert.equal(subagents.calls.at(-1).agentOptions.model, 'iceman-contributor-free', '未覆盖角色回落 dispatch.model')
 
   const review = addTask(root, contract, { type: 'feat', title: '审查者', stage: 'queued-review' })
   await registered.get('flow_task').execute({ action: 'dispatch', id: review.id, root }, exec)
-  assert.equal(subagents.calls.at(-1).request.agentOptions.model, 'longcat-2.5-free', 'models.reviewer 覆盖 dispatch.model')
+  assert.equal(subagents.calls.at(-1).agentOptions.model, 'longcat-2.5-free', 'models.reviewer 覆盖 dispatch.model')
 })
 
 test('派工端到端：宿主不支持 agentOptions → 降级按父模型起，不失败', async () => {
@@ -456,7 +455,7 @@ test('派工端到端：宿主不支持 agentOptions → 降级按父模型起�
   const result = await registered.get('flow_task').execute({ action: 'dispatch', id: task.id, root }, exec)
 
   assert.equal(subagents.calls.length, 1, '能力缺失也要照常派工（降级不失败）')
-  assert.equal(Object.hasOwn(subagents.calls[0].request, 'agentOptions'), false, '不支持时不带 agentOptions')
+  assert.equal(Object.hasOwn(subagents.calls[0], 'agentOptions'), false, '不支持时不带 agentOptions')
   assert.equal(result.dispatch.model, '', '回执 model 为空 = 实际用父模型')
   assert.match(String(result.dispatch.degraded ?? ''), /agentOptions/, '结果要说明降级原因')
   assert.equal(result.task.stage, 'analyzing', '降级不影响阶段推进')

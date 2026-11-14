@@ -66,12 +66,13 @@ function makeHost(root, { subagents = fakeSubagents() } = {}) {
       return registered.has(name) ? { name } : undefined
     },
   }
+  const sessionAgent = { id: 'session-cas', session: { cwd: root, header: { origin: 'main', delegationDepth: 0 } } }
   const ctx = {
     get(name) {
       if (name === 'tools') return tools
       if (name === 'subagents') return subagents
       if (name === 'workingDirectory') return { get: () => root }
-      if (name === 'agents') return { get: () => undefined, list: () => [], roots: () => [] }
+      if (name === 'agents') return { get: (id) => (id === sessionAgent.id ? sessionAgent : undefined), list: () => [sessionAgent], roots: () => [sessionAgent] }
       return undefined
     },
     effect(fn) {
@@ -93,7 +94,7 @@ function makeHost(root, { subagents = fakeSubagents() } = {}) {
   applyTasks(ctx, { dispatch: { auto: true } })
   const tool = registered.get('flow_task')
   assert.ok(tool, 'flow_task must be registered')
-  const exec = { agent: { id: 'session-cas', session: { cwd: root, header: { origin: 'main', delegationDepth: 0 } } } }
+  const exec = { agent: sessionAgent }
   return { tool, exec, subagents }
 }
 

@@ -80,22 +80,22 @@ test('无 exec.agent 的 auto add 仍能派工：parent 回退 agents.roots()[0]
   // 模拟「捕获建卡/无会话上下文」：工具调用没有 exec.agent。
   const added = await host.tool.execute({ action: 'add', title: '无调用会话', type: 'feat', root, stage: 'queued-analysis' }, {})
   assert.equal(host.calls.length, 1, '无 exec.agent 也必须派出 analyzer')
-  const request = host.service.calls[0].request
-  assert.ok(request.parent, 'request.parent 不得是 undefined')
-  assert.equal(request.parent.id, 'session-main', 'parent 必须从 agents.roots()[0] 解析')
+  const spec = host.service.calls[0]
+  assert.ok(spec.parent, 'spec.parent 不得是 undefined（顶层）')
+  assert.equal(spec.parent.id, 'session-main', 'parent 必须从 agents.roots()[0] 解析')
   const task = getTask(root, loadContract(root).contract, added.task.id)
   assert.equal(task.stage, 'analyzing')
   assert.equal(String(task.dispatch?.requester), 'session-main', '工单 requester 应回填解析出的父会话')
 })
 
-test('无 exec.agent 且无 agents 注册表 → spawn 不传 parent 字段（而不是 parent: undefined）', async () => {
+test('无 exec.agent 且无 agents 注册表 → 不发非法参数，给可读错误', async () => {
   const { root } = fresh('no-parent')
   setContractAuto(root, true)
   const host = makeHost(root, { dispatch: { auto: true } }, false)
   const added = await host.tool.execute({ action: 'add', title: '无父可解析', type: 'feat', root, stage: 'queued-analysis' }, {})
-  assert.equal(host.calls.length, 1, '仍应派工，只是不带 parent')
-  assert.equal(Object.prototype.hasOwnProperty.call(host.service.calls[0].request, 'parent'), false, '不得出现 parent: undefined')
-  assert.equal(getTask(root, loadContract(root).contract, added.task.id).stage, 'analyzing')
+  assert.equal(host.calls.length, 0, '不能把非法参数交给宿主')
+  assert.match(String(added.dispatch?.error), /自动派工需要活父会话/)
+  assert.equal(getTask(root, loadContract(root).contract, added.task.id).stage, 'queued-analysis')
 })
 
 test('parent 候选校验：不可解析 requester → 不带 parent；可解析 requester/roots → 用活 agent', async () => {
@@ -110,22 +110,48 @@ test('parent 候选校验：不可解析 requester → 不带 parent；可解析
     return { ctx, calls }
   }
 
-  // 1) requester 与 roots 都不可解析 → 完全不带 parent。
+  // 1) requester 与 roots 都不可解析 → 直接可读错误，不发非法参数。
   const none = mk({ get: () => undefined, roots: () => [] })
-  await dispatchTask({ ctx: none.ctx, agent: { id: 'session-dead' }, task: ghostTask, root, provider: 'spawn' })
-  assert.equal(Object.prototype.hasOwnProperty.call(none.calls[0].request, 'parent'), false, '全部不可解析时不得带 parent')
+  const rejected = await dispatchTask({ ctx: none.ctx, agent: { id: 'session-dead' }, task: ghostTask, root, provider: 'spawn' }).then(() => null, (error) => error)
+  assert.ok(rejected !== null, '不可解析必须拒绝')
+  assert.match(String(rejected.message), /自动派工需要活父会话/)
+  assert.equal(none.calls.length, 0, '不得调用 startActivation')
 
   // 2) requester 可解析 → parent 为该 id（exec.agent 不可解析也不影响）。
   const live = { id: 'session-live', session: { cwd: root } }
   const fromRequester = mk({ get: (id) => (id === 'session-live' ? live : undefined), roots: () => [] })
   const liveTask = { ...ghostTask, dispatch: { requester: 'session-live' } }
   await dispatchTask({ ctx: fromRequester.ctx, agent: { id: 'session-dead' }, task: liveTask, root, provider: 'spawn' })
-  assert.equal(fromRequester.calls[0].request.parent.id, 'session-live')
+  assert.equal(fromRequester.calls[0].parent.id, 'session-live')
 
   // 3) roots()[0] 可解析 → 用它（requester 仍是 ghost）。
   const fromRoots = mk({ get: (id) => (id === mainAgent.id ? mainAgent : undefined), roots: () => [mainAgent.id] })
   await dispatchTask({ ctx: fromRoots.ctx, agent: undefined, task: ghostTask, root, provider: 'spawn' })
-  assert.equal(fromRoots.calls[0].request.parent.id, 'session-main')
+  assert.equal(fromRoots.calls[0].parent.id, 'session-main')
+})
+
+test('fake 宿主身份校验：parent 缺失→TypeError、非同一实例→UNAUTHORIZED、同一实例→成功', async () => {
+  const { root, contract } = fresh('identity')
+  const mainAgent = { id: 'session-main', session: { cwd: root } }
+  const agents = { get: (id) => (id === mainAgent.id ? mainAgent : undefined), roots: () => [mainAgent.id] }
+  const service = {
+    calls: [],
+    async startActivation(spec) {
+      this.calls.push(spec)
+      if (spec.parent === undefined) throw new TypeError("Cannot read properties of undefined (reading 'id')")
+      if (agents.get(spec.parent.id) !== spec.parent) throw new Error('UNAUTHORIZED: exact live parent agent')
+      return { childId: 'child-' + this.calls.length }
+    },
+  }
+  const ctx = { get: (name) => (name === 'agents' ? agents : name === 'subagents' ? service : undefined) }
+  const task = (await import('../lib/core.mjs')).addTask(root, contract, { type: 'feat', title: '身份', stage: 'queued-analysis' })
+
+  await assert.rejects(() => service.startActivation({ prompt: [], parent: { ...mainAgent } }), /UNAUTHORIZED/)
+  await assert.rejects(() => service.startActivation({ prompt: [] }), /reading 'id'/)
+
+  const ok = await dispatchTask({ ctx, agent: mainAgent, task, root, provider: 'spawn' })
+  assert.match(String(ok.childId), /^child-\d+$/, '同一实例应成功返回 childId')
+  assert.equal(service.calls.at(-1).parent, mainAgent, '必须传同一 Agent 引用')
 })
 
 test('插件 config.auto=true 但契约 false → 契约优先，不派工', async () => {

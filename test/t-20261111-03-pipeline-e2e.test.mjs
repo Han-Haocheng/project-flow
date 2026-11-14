@@ -41,7 +41,7 @@ function fakeSubagents() {
   return {
     calls,
     async startActivation(spec) {
-      calls.push({ label: spec.label, prompt: spec.request.prompt[0].text, provider: spec.provider })
+      calls.push({ label: spec.label, prompt: spec.prompt[0].text, provider: spec.provider })
       return { childId: `child-${calls.length}` }
     },
   }
@@ -79,10 +79,12 @@ function makeHost(root, { subagents } = {}) {
       return registered.has(name) ? { name } : undefined
     },
   }
+  const mainAgent = { id: 'session-main', session: { cwd: root, header: { origin: 'main', delegationDepth: 0 } } }
   const ctx = {
     get(name) {
       if (name === 'tools') return tools
       if (name === 'subagents') return subagents
+      if (name === 'agents') return { get: (id) => (id === mainAgent.id ? mainAgent : undefined), list: () => [mainAgent], roots: () => [mainAgent] }
       if (name === 'workingDirectory') return { get: () => root }
       return undefined
     },

@@ -245,9 +245,9 @@ test('flow_task dispatch：起子代理 + 走 plugin 边到 working + 写回执'
   const spec = subagents.calls[0]
   assert.equal(spec.provider, 'spawn')
   assert.equal(spec.delivery, 'parent')
-  assert.equal(spec.request.parent, exec.agent, '父会话是调用者本人')
-  assert.equal(spec.request.cwd, root)
-  assert.match(spec.request.prompt[0].text, /派工测试/)
+  assert.equal(spec.parent, exec.agent, '父会话是调用者本人')
+  assert.equal(spec.cwd, root)
+  assert.match(spec.prompt[0].text, /派工测试/)
   assert.match(spec.label, new RegExp(task.id))
   assert.equal(result.task.stage, 'analyzing', '插件走 queued-analysis → analyzing')
   assert.equal(result.dispatch.childId, 'child-1')
@@ -306,7 +306,7 @@ test('阶段入口自动派工：update 推进到 queued-* 时插件直接起角
   const result = await tool.execute({ action: 'update', id: task.id, stage: 'queued-analysis', root }, exec)
   assert.equal(subagents.calls.length, 1, '推进到 queued-analysis 应自动派一个分析子代理')
   assert.equal(subagents.calls[0].provider, 'spawn')
-  assert.match(subagents.calls[0].request.prompt[0].text, /自动派工/)
+  assert.match(subagents.calls[0].prompt[0].text, /自动派工/)
   assert.equal(result.task.stage, 'analyzing', '插件随即走 plugin 边到 working 阶段')
   assert.equal(result.dispatch.auto, true)
   assert.equal(result.dispatch.role, 'analyzer')
@@ -1150,7 +1150,7 @@ test('派工模型（零回归）：没配 model/models → request 里没有 ag
   const result = await tool.execute({ action: 'dispatch', id: task.id, root }, exec)
   assert.equal(subagents.calls.length, 1)
   assert.equal(
-    Object.hasOwn(subagents.calls[0].request, 'agentOptions'),
+    Object.hasOwn(subagents.calls[0], 'agentOptions'),
     false,
     '零回归：没显式声明模型时 request 绝不能出现 agentOptions 键',
   )
@@ -1175,10 +1175,10 @@ test('派工模型：dispatch.model 透传 agentOptions.model，provider 仍走�
   })
   const result = await tool.execute({ action: 'dispatch', id: task.id, root }, exec)
   const spec = subagents.calls[0]
-  assert.deepEqual(spec.request.agentOptions, { model: 'longcat-2.5-free' }, '模型进 request.agentOptions')
+  assert.deepEqual(spec.agentOptions, { model: 'longcat-2.5-free' }, '模型进 request.agentOptions')
   assert.equal(spec.provider, 'fork', 'provider 仍走顶层字段')
   assert.equal(
-    Object.hasOwn(spec.request.agentOptions, 'provider'),
+    Object.hasOwn(spec.agentOptions, 'provider'),
     false,
     'provider 不塞进 agentOptions（单一真源）',
   )
@@ -1196,7 +1196,7 @@ test('派工模型：models.reviewer 覆盖、其余角色回落 dispatch.model'
   const a = fakeSubagents()
   const hostA = makeHost(root, { subagents: a, capabilities: MODEL_CAPABLE, config })
   const ra = await hostA.tool.execute({ action: 'dispatch', id: impl.id, root }, hostA.exec)
-  assert.equal(a.calls[0].request.agentOptions.model, 'longcat-2.5-free', '未覆盖的角色回落 dispatch.model')
+  assert.equal(a.calls[0].agentOptions.model, 'longcat-2.5-free', '未覆盖的角色回落 dispatch.model')
   assert.equal(ra.dispatch.role, 'implementer')
 
   /* 审查者（queued-review）→ models.reviewer 优先。 */
@@ -1204,7 +1204,7 @@ test('派工模型：models.reviewer 覆盖、其余角色回落 dispatch.model'
   const b = fakeSubagents()
   const hostB = makeHost(root, { subagents: b, capabilities: MODEL_CAPABLE, config })
   const rb = await hostB.tool.execute({ action: 'dispatch', id: rev.id, root }, hostB.exec)
-  assert.equal(b.calls[0].request.agentOptions.model, 'iceman-contributor-free', 'models[role] 覆盖 dispatch.model')
+  assert.equal(b.calls[0].agentOptions.model, 'iceman-contributor-free', 'models[role] 覆盖 dispatch.model')
   assert.equal(rb.dispatch.role, 'reviewer')
   assert.equal(lastDispatchReceipt(rb.task).model, 'iceman-contributor-free')
 })
@@ -1217,7 +1217,7 @@ test('派工模型：服务无 agentOptions 能力 → 降级不失败，回执 
   const { tool, exec } = makeHost(root, { subagents, config: { dispatch: { model: 'longcat-2.5-free' } } })
   const result = await tool.execute({ action: 'dispatch', id: task.id, root }, exec)
   assert.equal(subagents.calls.length, 1, '仍然起子代理（按父会话模型），不是失败')
-  assert.equal(Object.hasOwn(subagents.calls[0].request, 'agentOptions'), false, '能力缺失时不带 agentOptions')
+  assert.equal(Object.hasOwn(subagents.calls[0], 'agentOptions'), false, '能力缺失时不带 agentOptions')
   assert.equal(result.task.stage, 'analyzing', '台账照常推进')
   assert.equal(result.dispatch.model, '', '模型为空：实际用的是父模型')
   assert.equal(Object.hasOwn(lastDispatchReceipt(result.task), 'model'), false)
@@ -1230,7 +1230,7 @@ test('派工模型：服务无 agentOptions 能力 → 降级不失败，回执 
   const rejects = {
     async startActivation(spec) {
       calls.push(spec)
-      if (spec.request.agentOptions !== undefined) throw new Error('this backend does not support agentOptions')
+      if (spec.agentOptions !== undefined) throw new Error('this backend does not support agentOptions')
       return { childId: 'child-fallback' }
     },
   }
@@ -1241,8 +1241,8 @@ test('派工模型：服务无 agentOptions 能力 → 降级不失败，回执 
   })
   const r2 = await host2.tool.execute({ action: 'dispatch', id: task2.id, root: root2 }, host2.exec)
   assert.equal(calls.length, 2, '先带模型试一次，被拒后不带模型重试一次')
-  assert.equal(Object.hasOwn(calls[0].request, 'agentOptions'), true)
-  assert.equal(Object.hasOwn(calls[1].request, 'agentOptions'), false, '重试请求不带 agentOptions')
+  assert.equal(Object.hasOwn(calls[0], 'agentOptions'), true)
+  assert.equal(Object.hasOwn(calls[1], 'agentOptions'), false, '重试请求不带 agentOptions')
   assert.equal(r2.dispatch.childId, 'child-fallback')
   assert.equal(r2.dispatch.model, '')
   assert.match(String(r2.dispatch.degraded), /agentOptions/)
@@ -1276,7 +1276,7 @@ test('派工模型：requireModel=true 时能力缺失必须报错且台账不�
     config: { dispatch: { model: 'longcat-2.5-free', requireModel: true } },
   })
   const ok = await okHost.tool.execute({ action: 'dispatch', id: okTask.id, root: okRoot }, okHost.exec)
-  assert.equal(okSubagents.calls[0].request.agentOptions.model, 'longcat-2.5-free')
+  assert.equal(okSubagents.calls[0].agentOptions.model, 'longcat-2.5-free')
   assert.equal(ok.dispatch.model, 'longcat-2.5-free')
 })
 
@@ -1291,7 +1291,7 @@ test('派工模型：阶段入口自动派工也按角色透传模型（autoDisp
   })
   const result = await tool.execute({ action: 'update', id: task.id, stage: 'queued-analysis', root }, exec)
   assert.equal(subagents.calls.length, 1)
-  assert.equal(subagents.calls[0].request.agentOptions.model, 'longcat-2.5-free', 'provider/model 取末段')
+  assert.equal(subagents.calls[0].agentOptions.model, 'longcat-2.5-free', 'provider/model 取末段')
   assert.equal(result.dispatch.auto, true)
   assert.equal(result.dispatch.model, 'longcat-2.5-free')
   assert.equal(lastDispatchReceipt(result.task).model, 'longcat-2.5-free')
@@ -1688,6 +1688,7 @@ test('settleDispatchAfterClose：analyzer ok 派子卡实现者；幂等；revie
     get(name) {
       if (name === 'subagents') return subagents
       if (name === 'workingDirectory') return { get: () => root }
+      if (name === 'agents') return { get: (id) => (id === agent.id ? agent : undefined), list: () => [agent], roots: () => [agent] }
       return undefined
     },
     logger: { warn() {} },
@@ -1756,7 +1757,7 @@ test('settle reviewer 打回：以 result.task（子卡）为目标补派实现�
     get(name) {
       if (name === 'subagents') return subagents
       if (name === 'workingDirectory') return { get: () => root }
-      if (name === 'agents') return { get: () => undefined, list: () => [], roots: () => [] }
+      if (name === 'agents') return { get: (id) => (id === agent.id ? agent : undefined), list: () => [agent], roots: () => [agent] }
       return undefined
     },
     logger: { warn() {} },
@@ -1824,7 +1825,7 @@ test('R4：settle 失败重派走同阶段 allowSameStage，attempt 递增，第
     get(name) {
       if (name === 'subagents') return subagents
       if (name === 'workingDirectory') return { get: () => root }
-      if (name === 'agents') return { get: () => undefined, list: () => [], roots: () => [] }
+      if (name === 'agents') return { get: (id) => (id === agent.id ? agent : undefined), list: () => [agent], roots: () => [agent] }
       return undefined
     },
     logger: { warn() {} },
@@ -1902,7 +1903,7 @@ test('settle 复用派工时 auto 决议，不受后续 config 变化影响', as
       get(name) {
         if (name === 'subagents') return subagents
         if (name === 'workingDirectory') return { get: () => root }
-        if (name === 'agents') return { get: () => undefined, list: () => [], roots: () => [] }
+        if (name === 'agents') return { get: (id) => (id === agent.id ? agent : undefined), list: () => [agent], roots: () => [agent] }
         return undefined
       },
       logger: { warn() {} },
