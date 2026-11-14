@@ -181,7 +181,10 @@
         "scripts/commit-scope.mjs",
         "lib/host/",
         "test/t-20261113-aspect-waiter.test.mjs",
-        "scripts/doc-counts.mjs"
+        "scripts/doc-counts.mjs",
+        "scripts/worktree-new.mjs",
+        "scripts/worktree-merge.mjs",
+        "test/t-20261114-worktree.test.mjs"
       ],
       "shared": [
         "lib/core.mjs",

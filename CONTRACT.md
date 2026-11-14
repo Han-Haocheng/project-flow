@@ -3441,3 +3441,17 @@ Web Client 按 `tool.client.toolview` 槽位（key = 工具线名）派生视图
 所以「用户看到的不再是 JSON」不需要自定义视图，改 `render` 后结果文本本身就是中文报告。
 做富视图要新增 keyed 槽位注册 + locale 文案 + **重新构建客户端产物**，与本次收口无关，
 **留作后续卡**（见 §5.6 末尾）。
+
+## 每线一 worktree（A1 rollout，T-20261114142114）
+
+并行写域重叠时，**每条线一个 `git worktree`**（`../wt-<name>` + 分支 `line/<name>`），但**台账只有一份**，
+留在主工作区：`.agents/flow` 被 gitignore，linked worktree 里看到的不是台账，不要在那里跑
+`flow task/decision/heartbeat` 这类跨树写操作。
+
+- 建树：`node scripts/worktree-new.mjs <name> [--card T-xxx]`。拒绝非 git、主树脏、分支/目录已存在；
+  输出 worktree 路径、分支、base commit，并提示「台账仍在主工作区」。
+- 合流：**只在主工作区**运行 `node scripts/worktree-merge.mjs <name>`。固定 `--no-ff`；合前跑
+  `flow check description` 与 `precommit` 门禁（`--skip-gates` 仅临时仓库用，会显式警告），
+  门禁红则不合流；冲突中止并打印冲突文件、清理 MERGE_HEAD；合流后再跑一次 `check description`。
+- 三条铁律：① 台账在主树；② 合流只走主树脚本；③ 树内不跑跨树 flow 台账操作。
+- 文档与排查表：`docs/worktree.md`。

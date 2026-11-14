@@ -189,7 +189,8 @@ plugin_manager install_bundle  target=<仓库根目录>
 `flow mcp-serve`（MCP stdio adapter，与 CLI 共用同一份 core，不再有第二个入口）。
 旧入口 `flow-mcp` / `bin/mcp.mjs` 保留为**兼容别名**——行为不变，只在 stderr 打一行弃用提示；
 新配置直接写 `flow mcp-serve`。机器可读的 `--json` 契约（信封 + schemaVersion + 逐命令
-data 形状）见 [docs/cli-contract.md](docs/cli-contract.md)。
+data 形状）见 [docs/cli-contract.md](docs/cli-contract.md)。并行开发用「每线一 worktree」，
+建树/合流与三条铁律见 [docs/worktree.md](docs/worktree.md)。
 
 ## 派工模型配置（可选）
 
@@ -289,7 +290,7 @@ web 端「项目流」标签页与 TUI 面板读的是同一个工作区的同�
 `.selftest/` 与 `test/` 是可重跑的回归资产：
 
 ```text
-node --test test/                        # core + CLI + check：1267 用例（88 个文件）
+node --test test/                        # core + CLI + check：1272 用例（89 个文件）
 node .selftest/harness.mjs               # Host 只读端点：store 投影 / 未初始化空态
 node .selftest/host2-tools.mjs           # Host store 模式、6 工具、3 技能
 node .selftest/client-registration.mjs   # Client 座位注册 / locale
