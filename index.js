@@ -497,7 +497,20 @@ export function cliStateSnapshotReader(ctx, options = {}) {
         throw new Error('flow state returned a non-object payload')
       }
       payload.readPath = 'cli'
-      return { ok: true, payload: await enrichHostState(ctx, payload, root, aspectRun) }
+      const enriched = await enrichHostState(ctx, payload, root, aspectRun)
+      /* T-20261114143805：CLI 口径拿不到 mount config；契约没写 dispatch.auto 时，
+         用宿主 mount 的实际 auto 值补齐，避免 settings 恒 degraded。契约有键时
+         CLI 已给出 source='project'，保持 project 优先。 */
+      const mountAuto = request !== null && request !== undefined && request.settings !== undefined
+        ? request.settings.autoDispatch
+        : undefined
+      const current = enriched !== null && typeof enriched === 'object' && enriched.settings !== undefined
+        ? enriched.settings.autoDispatch
+        : undefined
+      if (typeof mountAuto === 'boolean' && current !== undefined && current !== null && current.source !== 'project') {
+        enriched.settings.autoDispatch = { value: mountAuto, source: 'settings', writable: true, degraded: false }
+      }
+      return { ok: true, payload: enriched }
     } catch (error) {
       const remaining = Math.max(200, deadlineMs - (Date.now() - started))
       const fallback = await fallbackSnapshot(request, { deadlineMs: remaining })
@@ -531,7 +544,11 @@ export function makeStateRoute(ctx, options = {}) {
     fallbackSnapshot: (request, context) => stateSnapshot(ctx, request, context),
   })
   return function stateRouteHandler(scope, request, response) {
-    return handleState(scope, request, response, { readSnapshot, deadlineMs: STATE_DEADLINE_MS })
+    return handleState(scope, request, response, {
+      readSnapshot,
+      deadlineMs: STATE_DEADLINE_MS,
+      ...(input.mountSettings === undefined ? {} : { mountSettings: input.mountSettings }),
+    })
   }
 }
 // ------------------------------------------------------------------- tools
@@ -661,7 +678,12 @@ export function apply(ctx, config) {
   const sessionHooks = { restrict: restrictMainSessionTools, rememberCaller: rememberTeamCaller }
   // T-20261112154725：web 路由先读后端 CLI 契约（`flow state --json`），CLI 不可用时用
   // 剩余预算做进程内只读兜底并标 degraded；总预算仍是 STATE_DEADLINE_MS。
-  mountJsonRoute(ctx, ROUTE_PATH, 'state route', makeStateRoute(ctx))
+  mountJsonRoute(
+    ctx,
+    ROUTE_PATH,
+    'state route',
+    makeStateRoute(ctx, { mountSettings: { autoDispatch: settings.autoDispatch } }),
+  )
   mountJsonRoute(ctx, INIT_ROUTE_PATH, 'init route', handleInit)
   mountJsonRoute(ctx, GATE_ROUTE_PATH, 'gate route', handleGate)
   mountJsonRoute(ctx, CONFIG_ROUTE_PATH, 'config route', handleConfig)

@@ -90,7 +90,7 @@ async function disposeMounts() {
 }
 
 /** One plugin mount: routes captured from webServer.register, pool disposed at teardown. */
-async function mount(roots) {
+async function mount(roots, config = {}) {
   await disposeMounts()
   const routes = new Map()
   const services = {
@@ -112,7 +112,7 @@ async function mount(roots) {
     },
     logger: { warn() {} },
   }
-  plugin.apply(ctx, {})
+  plugin.apply(ctx, config)
   return { ctx, routes }
 }
 
@@ -566,6 +566,21 @@ test('假死期间事件循环不被阻塞：state-timeout + 主线程同步 fs 
     during.p99 <= budget,
     `假死期间主线程 p99 延迟应 ≤${budget.toFixed(1)}ms（同轮空载 p99 × ${LOOP_BASELINE_RATIO_MAX}，下限 ${LOOP_P99_MAX_MS}ms）：${detail}`,
   )
+})
+
+test('index 接线：mountSettings.autoDispatch 进 payload（契约无键→settings；契约有键仍 project）', async () => {
+  const root = makeProject('settings-wire')
+  const { routes } = await mount([root], { dispatch: { auto: true } })
+  const payload = json(await startState(routes, root).done)
+  assert.equal(payload.ok, true, JSON.stringify(payload.error ?? null))
+  assert.deepEqual(payload.settings.autoDispatch, { value: true, source: 'settings', writable: true, degraded: false })
+
+  const file = path.join(root, '.agents', 'flow', 'flow.json')
+  const contract = JSON.parse(fs.readFileSync(file, 'utf8'))
+  contract.dispatch = { auto: false }
+  fs.writeFileSync(file, JSON.stringify(contract, null, 2) + '\n', 'utf8')
+  const next = json(await startState(routes, root).done)
+  assert.deepEqual(next.settings.autoDispatch, { value: false, source: 'project', writable: true, degraded: false })
 })
 
 test('正常 root：预热后延迟 <100ms，payload 正常', async () => {
