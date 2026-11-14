@@ -9,6 +9,8 @@ import path from 'node:path'
 
 import { Readable } from 'node:stream'
 
+import { execFileSync } from 'node:child_process'
+
 import { initProject, loadContract } from '../lib/core.mjs'
 import { configAuditPath, contractRevision } from '../lib/store/contract.mjs'
 import { handleConfig } from '../lib/host/routes.mjs'
@@ -61,6 +63,7 @@ test('config route：写 dispatch.auto 走 writeContractConfig（CAS + 审计 + 
   assert.equal(body.data.key, 'dispatch.auto')
   assert.equal(body.data.value, true)
   assert.equal(typeof body.data.revision, 'string')
+  assert.equal(body.data.writtenRoot, root, '普通项目 writtenRoot = 项目根')
   assert.equal(loadContract(root).contract.dispatch.auto, true)
   const audit = fs.readFileSync(configAuditPath(root), 'utf8').trim().split('\n').filter(Boolean).map((line) => JSON.parse(line))
   assert.equal(audit.at(-1).key, 'dispatch.auto')
@@ -68,29 +71,57 @@ test('config route：写 dispatch.auto 走 writeContractConfig（CAS + 审计 + 
   assert.equal(audit.at(-1).actor, 'panel')
 })
 
+test('config route：linked worktree → writtenRoot 指主树且 containment 通过', async () => {
+  const main = fresh('worktree-main')
+  execFileSync('git', ['init', '-q'], { cwd: main })
+  execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: main })
+  execFileSync('git', ['config', 'user.name', 'test'], { cwd: main })
+  fs.writeFileSync(path.join(main, 'README.md'), 'x\n')
+  execFileSync('git', ['add', 'README.md'], { cwd: main })
+  execFileSync('git', ['commit', '-qm', 'init'], { cwd: main })
+  const linked = main + '-linked'
+  execFileSync('git', ['worktree', 'add', '-q', linked], { cwd: main })
+  ROOTS.push(linked)
+  const ctx = makeCtx([main, linked])
+  const response = await callConfig(ctx, {
+    root: linked,
+    key: 'dispatch.auto',
+    value: true,
+    expectedRevision: contractRevision(main),
+  }).done
+  assert.equal(response.statusCode, 200, response.payload)
+  const body = JSON.parse(response.payload)
+  assert.equal(path.resolve(body.data.writtenRoot), path.resolve(main), 'writtenRoot 必须指主工作树')
+  assert.equal(loadContract(main).contract.dispatch.auto, true, '写入落在主树')
+})
+
 test('config route：stale revision → 409 conflict；非法键/值 → 400；无 store/越界 root → 400', async () => {
   const root = fresh('errors')
   const ctx = makeCtx([root])
+  const missing = await callConfig(ctx, { root, key: 'dispatch.auto', value: true }).done
+  assert.equal(missing.statusCode, 400, missing.payload)
+  assert.match(JSON.parse(missing.payload).error.message, /expectedRevision is required.*GET \/api\/project-flow\/state/)
+
   const stale = await callConfig(ctx, { root, key: 'dispatch.auto', value: false, expectedRevision: '0000000000000000' }).done
   assert.equal(stale.statusCode, 409, stale.payload)
 
-  const badKey = await callConfig(ctx, { root, key: 'other.key', value: true }).done
+  const badKey = await callConfig(ctx, { root, key: 'other.key', value: true, expectedRevision: contractRevision(root) }).done
   assert.equal(badKey.statusCode, 400)
   assert.match(JSON.parse(badKey.payload).error.message, /unsupported config key/)
 
-  const badValue = await callConfig(ctx, { root, key: 'dispatch.auto', value: 'yes' }).done
+  const badValue = await callConfig(ctx, { root, key: 'dispatch.auto', value: 'yes', expectedRevision: contractRevision(root) }).done
   assert.equal(badValue.statusCode, 400)
 
   const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-config-route-empty-'))
   ROOTS.push(empty)
   const emptyCtx = makeCtx([empty])
-  const noStore = await callConfig(emptyCtx, { root: empty, key: 'dispatch.auto', value: true }).done
+  const noStore = await callConfig(emptyCtx, { root: empty, key: 'dispatch.auto', value: true, expectedRevision: '0000000000000000' }).done
   assert.equal(noStore.statusCode, 400)
   assert.match(JSON.parse(noStore.payload).error.message, /no flow store/)
 
   const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-config-route-out-'))
   ROOTS.push(outside)
-  const out = await callConfig(makeCtx([root]), { root: outside, key: 'dispatch.auto', value: true }).done
+  const out = await callConfig(makeCtx([root]), { root: outside, key: 'dispatch.auto', value: true, expectedRevision: contractRevision(root) }).done
   assert.equal(out.statusCode, 400)
   assert.match(JSON.parse(out.payload).error.message, /neither a registered workspace|unknown-root/i)
 })

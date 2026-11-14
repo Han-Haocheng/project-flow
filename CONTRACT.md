@@ -745,6 +745,9 @@ manifest 声明的所有路径（`store.root`、`experiments.dir`、`tasks.dir`�
 唯一写入面（agent 只提议）。`set` 走 `flow.json` 的**写锁 + CAS**（`--expected-revision` 取 sha256 前 16 位，
 不匹配报 `conflict`）、只接受 `true|false`（未知键/非法值 `usage`），`--unset` 清除；写入前后回显 diff，
 并**追加**一行审计到 `.agents/flow/config-audit.jsonl`：`{at, actor, key, from, to, reason?}`。
+`actor` **只是审计标签**，不参与权限/身份判定；HTTP 路由接受调用方传入，CLI 缺省用 `DSH_SESSION_ID` 或 `cli`。
+`writeContractConfig` 的返回值带 `writtenRoot`（`resolveProjectRoot` 之后的真实写入根）：linked worktree
+调用会写主工作树，并在 store 层再次断言目标路径 containment，越界直接 `invalid`。
 `explain` 输出生效值 + 来源（`project|legacy-config|settings|default`），优先级复用
 `lib/dispatch.mjs` 的 `resolveAutoDispatch`/`autoDispatchSource`，不另写一套。
 
@@ -2800,7 +2803,7 @@ linked worktree 里的会话读写同一份心跳；解析降级时记 `heartbea
 | GET | `/api/project-flow/state?root=<dir>` | 只读投影：实验树、任务、门禁、心跳、决策 |
 | POST | `/api/project-flow/init` | 初始化台账（`{root}`），走 core |
 | POST | `/api/project-flow/gate` | 门禁开关（`{root, id, enabled}`），走 core |
-| POST | `/api/project-flow/config` | 配置写入（`{root,key,value,expectedRevision?,actor?,reason?}`）；与 `flow config set` 共用 `writeContractConfig`（写锁 + CAS + 审计），响应 `{ok,data:{key,value,revision}}`；stale→409，非法键/值/无 store→400 |
+| POST | `/api/project-flow/config` | 配置写入（`{root,key,value,expectedRevision,actor?,reason?}`）；`expectedRevision` **必填**（缺→400 `missing-expected-revision`，先 GET state 取 revision）；与 `flow config set` 共用 `writeContractConfig`（写锁 + CAS + 审计）；响应 `{ok,data:{key,value,revision,writtenRoot}}`，linked worktree 的 `writtenRoot` 指主工作树；stale→409，非法键/值/无 store→400 |
 
 `root` 缺省取宿主 cwd；它必须是已注册工作区、其子目录，或自带 `.agents/flow` store 的目录。
 读取的**台账根是项目主工作区**（`git worktree list` 的第一条）：请求 `root` 指向一个 linked git
