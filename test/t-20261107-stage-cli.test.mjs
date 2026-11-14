@@ -1099,6 +1099,106 @@ test('dispatch-close：pending failed 不改变原记录形状（不凭空注入
   assert.equal(after.dispatch.outcome, 'failed')
 })
 
+// ------------------------------- T-20261114105732：flow config（dispatch.auto）
+
+function configAuditLines(root) {
+  const file = path.join(root, '.agents', 'flow', 'config-audit.jsonl')
+  try {
+    return fs.readFileSync(file, 'utf8').trim().split('\n').filter(Boolean).map((line) => JSON.parse(line))
+  } catch {
+    return []
+  }
+}
+
+test('config get/explain：未设置时 value=null，default 来源', () => {
+  const root = freshProject('config-unset')
+  const got = runCli(root, ['config', 'get', 'dispatch.auto', '--json'])
+  assert.equal(got.code, 0, got.stdout + got.stderr)
+  assert.equal(got.json.data.key, 'dispatch.auto')
+  assert.equal(got.json.data.value, null)
+  assert.match(got.json.data.revision, /^[0-9a-f]{16}$/)
+
+  const explained = runCli(root, ['config', 'explain', 'dispatch.auto', '--json'])
+  assert.equal(explained.code, 0)
+  assert.equal(explained.json.data.value, false)
+  assert.equal(explained.json.data.source, 'default')
+})
+
+test('config set：diff 回显 + revision 变化 + 审计行（actor/reason）', () => {
+  const root = freshProject('config-set')
+  const before = runCli(root, ['config', 'get', 'dispatch.auto', '--json']).json.data
+  const set = runCli(root, ['config', 'set', 'dispatch.auto', 'true', '--actor', 'u1', '--reason', '用户开开关', '--json'])
+  assert.equal(set.code, 0, set.stdout + set.stderr)
+  assert.equal(set.json.data.before, null)
+  assert.equal(set.json.data.after, true)
+  assert.notEqual(set.json.data.revision, before.revision)
+
+  const after = runCli(root, ['config', 'get', 'dispatch.auto', '--json']).json.data
+  assert.equal(after.value, true)
+  const explain = runCli(root, ['config', 'explain', 'dispatch.auto', '--json']).json.data
+  assert.equal(explain.source, 'project')
+  assert.equal(explain.value, true)
+
+  const lines = configAuditLines(root)
+  assert.equal(lines.length, 1)
+  assert.equal(lines[0].actor, 'u1')
+  assert.equal(lines[0].key, 'dispatch.auto')
+  assert.equal(lines[0].from, null)
+  assert.equal(lines[0].to, true)
+  assert.equal(lines[0].reason, '用户开开关')
+  assert.match(lines[0].at, /^\d{4}-/)
+})
+
+test('config set：非法键/非法值 usage；--unset 清除并审计', () => {
+  const root = freshProject('config-invalid')
+  assert.equal(runCli(root, ['config', 'get', 'dispatch.enabled', '--json']).code, 1, '未知 key 是 usage')
+  assert.match(runCli(root, ['config', 'get', 'dispatch.enabled', '--json']).json.error.message, /只支持/)
+  assert.equal(runCli(root, ['config', 'set', 'dispatch.auto', 'yes', '--json']).code, 1, '非法值必须拒绝')
+  assert.equal(runCli(root, ['config', 'set', 'dispatch.enabled', 'true', '--json']).code, 1)
+
+  assert.equal(runCli(root, ['config', 'set', 'dispatch.auto', 'false', '--json']).code, 0)
+  const cleared = runCli(root, ['config', 'set', 'dispatch.auto', '--unset', '--json'])
+  assert.equal(cleared.code, 0, cleared.stdout + cleared.stderr)
+  assert.equal(cleared.json.data.after, null)
+  const explain = runCli(root, ['config', 'explain', 'dispatch.auto', '--json']).json.data
+  assert.equal(explain.source, 'default')
+  const lines = configAuditLines(root)
+  assert.equal(lines.at(-1).from, false)
+  assert.equal(lines.at(-1).to, null)
+})
+
+test('config set：CAS 冲突 conflict，不覆盖并发写入', () => {
+  const root = freshProject('config-cas')
+  const rev = runCli(root, ['config', 'get', 'dispatch.auto', '--json']).json.data.revision
+  assert.equal(runCli(root, ['config', 'set', 'dispatch.auto', 'true', '--expected-revision', rev, '--json']).code, 0)
+  const stale = runCli(root, ['config', 'set', 'dispatch.auto', 'false', '--expected-revision', rev, '--json'])
+  assert.equal(stale.code, 2, 'stale revision 必须 conflict')
+  assert.equal(stale.json.error.code, 'conflict')
+  assert.equal(runCli(root, ['config', 'get', 'dispatch.auto', '--json']).json.data.value, true, '冲突时不得写入')
+})
+
+test('config explain：legacy-config 与 settings 来源，优先级不另写', () => {
+  const root = freshProject('config-sources')
+  const contractFile = path.join(root, '.agents', 'flow', 'flow.json')
+  const raw = JSON.parse(fs.readFileSync(contractFile, 'utf8'))
+  raw.autoDispatch = true
+  fs.writeFileSync(contractFile, JSON.stringify(raw, null, 1))
+  const legacy = runCli(root, ['config', 'explain', 'dispatch.auto', '--json'])
+  assert.equal(legacy.code, 0, legacy.stdout + legacy.stderr)
+  assert.equal(legacy.json.data.value, true)
+  assert.equal(legacy.json.data.source, 'legacy-config')
+
+  const settings = runCli(root, ['config', 'explain', 'dispatch.auto', '--settings-json', '{"autoDispatch":true}', '--json'])
+  assert.equal(settings.json.data.source, 'legacy-config', 'legacy-config 优先于 settings')
+  assert.equal(settings.json.data.value, true)
+
+  const fresh = freshProject('config-settings-only')
+  const bySettings = runCli(fresh, ['config', 'explain', 'dispatch.auto', '--settings-json', '{"autoDispatch":true}', '--json'])
+  assert.equal(bySettings.json.data.source, 'settings')
+  assert.equal(bySettings.json.data.value, true)
+})
+
+
 
 
 

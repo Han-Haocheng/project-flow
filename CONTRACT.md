@@ -740,6 +740,13 @@ manifest 声明的所有路径（`store.root`、`experiments.dir`、`tasks.dir`�
 （优先级 `dispatch.auto` > `config.autoDispatch` > `settings.autoDispatch`），但读到时写一次
 `deprecation warning`（按进程去重）。都没写时按当前 hard 默认 **关**；默认值本卡不翻转。
 
+**配置写入面（T-20261114105732）**：`flow config get|set|explain dispatch.auto` 是用户/前端改这个开关的
+唯一写入面（agent 只提议）。`set` 走 `flow.json` 的**写锁 + CAS**（`--expected-revision` 取 sha256 前 16 位，
+不匹配报 `conflict`）、只接受 `true|false`（未知键/非法值 `usage`），`--unset` 清除；写入前后回显 diff，
+并**追加**一行审计到 `.agents/flow/config-audit.jsonl`：`{at, actor, key, from, to, reason?}`。
+`explain` 输出生效值 + 来源（`project|legacy-config|settings|default`），优先级复用
+`lib/dispatch.mjs` 的 `resolveAutoDispatch`/`autoDispatchSource`，不另写一套。
+
 **派工入口矩阵（T-20261113212311）**：analyzer = `queued-analysis | analyzing`；implementer =
 `queued-implementation | implementing`；reviewer = `queued-review | reviewing`；其它组合仍拒绝。
 同阶段重派（如 analyzing → analyzing）不写阶段边，只追加 dispatch/claim 回执，因此可安全用于

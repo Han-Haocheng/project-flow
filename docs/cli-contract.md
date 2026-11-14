@@ -107,6 +107,9 @@ stderr 只在极少数非契约场景出现（见 §8）。
 | flow task dispatch-ack | 记录 task（工单 ackedAt + 同批 open claim；可选 session/requester） |
 | flow task dispatch-close | 记录 task（closedAt·outcome·reason?；任意 outcome 同批释放匹配 claim，--force 需 --reason 并写 claim note） |
 | flow task dispatch-list | 数组<记录 dispatchOrder>（含 taskId·claim·round/attempt；可选 --stale/--orphan/--session） |
+| flow config get | 对象（key·value（未设置 null）·revision） |
+| flow config set | 对象（key·before·after·revision·audit{at,actor,key,from,to,reason?}） |
+| flow config explain | 对象（key·value·source=project|legacy-config|settings|default） |
 | flow task link | 记录 task |
 | flow task unlink | 记录 task |
 | flow task archive | 对象（必填 archived·candidates·days·cutoff·dryRun·locked；可选 closed —— archiveAfterDays=0 时 closed:true 且 cutoff 为 null） |
@@ -300,4 +303,4 @@ claim 追加一条 open 回执 `{kind:'claim', role, agent, session?, from, to, 
 
 | 契约版本 | 日期 | 变更 |
 |---|---|---|
-| 1 | 2026-11-12 | 首次冻结：信封 + schemaVersion + 全部命令（当前 74 条）的 data 形状 + 记录形状 + 退出码表 + 契约测试（T-20261112161101）；同日并入 `state`（前端快照）与 `gate rules`（规则防篡改） |
+| 1 | 2026-11-12 | 首次冻结：信封 + schemaVersion + 全部命令（当前 77 条）的 data 形状 + 记录形状 + 退出码表 + 契约测试（T-20261112161101）；同日并入 `state`（前端快照）与 `gate rules`（规则防篡改） |

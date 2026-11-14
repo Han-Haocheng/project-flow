@@ -31,6 +31,7 @@ import { cmdDesc } from '../lib/cli/desc.mjs'
 import { cmdCheck } from '../lib/cli/check.mjs'
 import { cmdAspect } from '../lib/cli/aspect.mjs'
 import { cmdBackup, cmdDoctor, cmdInit, cmdStatus, USAGE } from '../lib/cli/misc.mjs'
+import { cmdConfig } from '../lib/cli/config.mjs'
 
 // A closed downstream pipe (`flow status | head`) must end quietly, not throw.
 process.stdout.on('error', (error) => {
@@ -65,7 +66,7 @@ const BOOL_FLAGS = new Set([
   'allow-unknown-expect',
   // 2026-11-12 裁定 3：门禁分结构/行为；门禁运行默认跑完全部步骤，--fail-fast 才首败即停。
   // `gate rules --init/--record` 是规则文件防篡改的写命令（裁定 1），都是纯开关。
-  'fail-fast', 'init', 'record', 'purge', 'stale', 'force', 'orphan',
+  'fail-fast', 'init', 'record', 'purge', 'stale', 'force', 'orphan', 'unset',
   // T-20261113163323：done 无 reviewer 回执时的显式覆盖（必须配 --reason）。
   'no-dispatch',
 ])
@@ -89,6 +90,8 @@ const VALUE_FLAGS = new Set([
   'mount-level', 'mount-target',
   // 2026-11-12 裁定 6：aspect 锁的租约参数（--ttl 秒 / --wait 毫秒）与占用对象。
   'ttl', 'wait', 'aspect',
+  // T-20261114105732：配置读写（CAS revision / 审计 / 生效来源）。
+  'key', 'value', 'expected-revision', 'settings-json', 'actor',
 ])
 const REPEAT_FLAGS = new Set([
   'step', 'allow', 'claim', 'option', 'blocks', 'affects',
@@ -181,6 +184,11 @@ export const SPEC = Object.freeze({
     'install-hook': { flags: ['force', 'uninstall', 'phase'] },
     // 2026-11-12 裁定 1：规则文件校验和的初始化与「改规则必须留痕」。
     rules: { flags: ['init', 'record', 'reason', 'by'] },
+  }),
+  config: Object.freeze({
+    get: { flags: ['key'] },
+    set: { flags: ['key', 'value', 'unset', 'expected-revision', 'reason', 'actor'] },
+    explain: { flags: ['key', 'settings-json'] },
   }),
   heartbeat: Object.freeze({
     start: { flags: ['goal', 'task', 'agent', 'session', 'note'], repeat: ['claim'] },
@@ -427,8 +435,10 @@ async function dispatch(ctx, parsed) {
       return cmdCheck(ctx, sub, BUILTIN_CHECKS)
     case 'aspect':
       return cmdAspect(ctx, sub)
+    case 'config':
+      return cmdConfig(ctx, sub)
     default:
-      throw new CliError('usage', `未知命令 "${command}"（可用 init|status|exp|task|gate|heartbeat|decision|desc|check；-h 查看帮助）`)
+      throw new CliError('usage', `未知命令 "${command}"（可用 init|status|exp|task|gate|heartbeat|decision|desc|check|config；-h 查看帮助）`)
   }
 }
 
@@ -557,6 +567,24 @@ async function main() {
 
   // show/update/rm/run/logs 允许把 id 作为位置参数：flow exp show E-xxx
   const [command, action, ...extra] = parsed.positional
+  /* flow config get|explain <key> / set <key> <value>：key/value 是位置参数（也可用 --key/--value）。 */
+  if (command === 'config') {
+    const [keyArg, valueArg, ...rest] = extra
+    if (rest.length > 0) throw new CliError('usage', '多余的参数：' + rest.join(' '))
+    if (keyArg !== undefined) {
+      if (parsed.flags.key !== undefined && parsed.flags.key !== keyArg) {
+        throw new CliError('usage', 'key 冲突：位置参数 ' + keyArg + ' 与 --key ' + parsed.flags.key)
+      }
+      parsed.flags.key = keyArg
+    }
+    if (action === 'set' && valueArg !== undefined) {
+      if (parsed.flags.value !== undefined && parsed.flags.value !== valueArg) {
+        throw new CliError('usage', 'value 冲突：位置参数 ' + valueArg + ' 与 --value ' + parsed.flags.value)
+      }
+      parsed.flags.value = valueArg
+    }
+    extra.length = 0
+  }
   /* flow task art <put|list|show> <id>：第三段是动词，不是多余的参数。 */
   if (command === 'task' && action === 'art') {
     const verb = extra.shift()
