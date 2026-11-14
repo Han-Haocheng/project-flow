@@ -239,6 +239,23 @@ test('快照函数：一次调用内同一路径的生命周期 realpath ≤1 �
   assert.deepEqual(repeatedOf(second.counts), [])
 })
 
+/**
+ * 稳定投影（T-20261114165828）：readStoreState 里 ageSeconds / mtime / liveness /
+ * leaseExpiresAt / stale 是**读时按挂钟**计算的；两次调用之间跨一秒就会不同。比较
+ * 「memo 不改变结果」前先剥掉这些易变字段，否则同一 HEAD 下也会时绿时红。
+ */
+const VOLATILE_KEYS = new Set(['ageSeconds', 'mtime', 'mtimeMs', 'liveness', 'leaseExpiresAt', 'stale'])
+function stable(value) {
+  if (Array.isArray(value)) return value.map((entry) => stable(entry))
+  if (value === null || typeof value !== 'object') return value
+  const out = {}
+  for (const [key, entry] of Object.entries(value)) {
+    if (VOLATILE_KEYS.has(key)) continue
+    out[key] = stable(entry)
+  }
+  return out
+}
+
 test('快照函数并发隔离：两个同时在途的调用各解析一次，互不共享 memo', async () => {
   const snapshotOf = () => buildSnapshot({ root: ROOT, realRoot: ROOT, entry: { path: ROOT, name: 'memo-fixture' }, hostWarnings: [] })
   const { counts: seen } = await measured(() => Promise.all([snapshotOf(), snapshotOf()]))
@@ -262,7 +279,26 @@ test('core 对外同步 API 向后兼容：不传 memo 时仍逐次 realpath，�
   )
   assert.deepEqual(repeatedOf(withMemo.counts), [])
   // 结果不因 memo 改变（containment 判定、store 路径、错误码都不变）。
-  assert.deepEqual(withMemo.value, withoutMemo.value)
+  // 只比较稳定投影：ageSeconds/mtime/liveness/leaseExpiresAt 等按挂钟派生，跨秒必假红。
+  assert.deepEqual(
+    stable(withMemo.value),
+    stable(withoutMemo.value),
+    '结果不因 memo 改变（比较稳定投影，挂钟派生字段已排除）',
+  )
+})
+
+test('稳定投影只剥易变字段，不动业务字段（防止把真差异投影掉）', () => {
+  const raw = {
+    x: 1,
+    ageSeconds: 9,
+    mtime: 123,
+    mtimeMs: 456,
+    liveness: 'dead',
+    leaseExpiresAt: '2026-01-01T00:00:00+08:00',
+    stale: true,
+    nested: [{ id: 'keep', ageSeconds: 2, ok: true }],
+  }
+  assert.deepEqual(stable(raw), { x: 1, nested: [{ id: 'keep', ok: true }] })
 })
 
 // 清理：关掉 worker 池（其子进程随 IPC 断开退出）、恢复 fs 内置、删除一次性 fixture。
