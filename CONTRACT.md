@@ -747,6 +747,8 @@ manifest 声明的所有路径（`store.root`、`experiments.dir`、`tasks.dir`�
 仍被尊重（优先级 `contract.dispatch.auto` > `config.dispatch.auto` > `config.autoDispatch` > `settings.autoDispatch`），但读到时写一次
 `deprecation warning`（按进程去重）。都没写时按当前 hard 默认 **关**；默认值本卡不翻转。
 
+**单元编辑：edit_unit（T-20261114212257-02）**：入参 `{path,unitId,expectedRevision,edits[]}`。校验链：unitId 必须属于 path → path 必须在调用者当前卡 `scope.allow` 内 → 文件 sha256 必须匹配 → 每条 `oldText` 命中的行区间必须完整落在单元 `range` 内；任一失败整笔拒绝（越界错误带行号与所属单元，未命中/歧义/重叠同样拒绝）。成功返回 `{ok,path,unitId,revision,previousRevision,applied}`。单元缺失提示 `flow unit add`。`units.enforce` 开启后 write/edit 应改走本工具；生成类工具（desc build/doc-counts/gate add）豁免。
+
 **窄工具：run_tests / git_read（T-20261114144117-02）**：`run_tests` 只接受 `test/` 内相对路径，先词法 containment 再 `realpath`，绝对路径/越界/symlink 逃逸/非 test 文件一律拒绝；无 path 跑 `node --test test/`；spawn 数组参数、固定 120s 超时、输出 tail ≤4000 字符，返回 `{ok,exitCode,tail}`。`git_read` 只允许 `status|diff|log` 且参数走白名单（其他参数/动作直接拒绝），绝不执行写操作。
 
 **配置写入面（T-20261114105732）**：`flow config get|set|explain dispatch.auto` 是用户/前端改这个开关的

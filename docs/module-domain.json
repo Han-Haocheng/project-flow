@@ -265,7 +265,8 @@
         "test/t-20261114120635-auto-contract.test.mjs",
         "test/t-20261114144117-02-narrow-tools.test.mjs",
         "test/t-20261114162553-decision-panel.test.mjs",
-        "test/t-20261114163047-instruction.test.mjs"
+        "test/t-20261114163047-instruction.test.mjs",
+        "test/t-20261114212257-02-edit-unit.test.mjs"
       ],
       "semantics": "存储基础：契约骨架、记录原语、锁、原子写、路径 containment、进程树。"
     },
@@ -287,6 +288,7 @@
         "lib/tools/tasks.mjs",
         "lib/tools/subtasks.mjs",
         "lib/tools/testing.mjs",
+        "lib/tools/edit_unit.mjs",
         "lib/dispatch.mjs"
       ],
       "shared": [
