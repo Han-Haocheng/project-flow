@@ -85,6 +85,12 @@ test('生命周期：真实 subagent/end → close(ok)；异常结束 → close(
   // T-20261114000100：settle 复用派工回执里的 auto 决议，真实 end 必须派实现者。
   assert.equal(child.stage, 'implementing', '真实 end → settle 必须派实现者')
   assert.equal(typeof child.dispatch?.id, 'string', '实现者工单必须落台账')
+  // T-20261114160213：settle 子卡分支必须留下持久化诊断（真机可据此定位差异）。
+  assert.ok(after.checkpoints.some((x) => x.kind === 'settle' && x.phase === 'entered'), '缺 settle entered 诊断')
+  assert.ok(
+    after.checkpoints.some((x) => x.kind === 'settle' && x.phase === 'dispatch' && x.child === child.id),
+    '缺 settle dispatch 诊断：' + JSON.stringify(after.checkpoints.filter((x) => x.kind === 'settle')),
+  )
 
   // 异常结束：reviewer 子会话在没有推进阶段时结束 → close(failed) + claim 释放 + attempt+1。
   const reviewTask = await taskTool.execute({ action: 'add', title: '审查卡', type: 'feat', root, stage: 'queued-review' }, host.exec)

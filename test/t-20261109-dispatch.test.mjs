@@ -1938,6 +1938,21 @@ test('settle 复用派工时 auto 决议，不受后续 config 变化影响', as
   assert.equal(getTask(off.root, off.contract, off.child.id).stage, 'queued-implementation')
 })
 
+test('settle 诊断：无子卡时写 skip/no-child，不改变派工结果', async () => {
+  const { root, contract } = freshProject('settle-diagnostic')
+  const parent = addTask(root, contract, { type: 'feat', title: '无子卡', stage: 'analyzing' })
+  const out = await settleDispatchAfterClose({
+    ctx: { get: () => undefined },
+    root, contract, task: getTask(root, contract, parent.id),
+    result: { outcome: 'ok', task: getTask(root, contract, parent.id) },
+    config: { dispatch: { auto: true } },
+  })
+  assert.deepEqual(out, [], '无子卡时不得派工')
+  const diag = getTask(root, contract, parent.id).checkpoints.filter((x) => x.kind === 'settle')
+  assert.ok(diag.some((x) => x.phase === 'entered' && x.targetTask === parent.id), '缺 entered 诊断：' + JSON.stringify(diag))
+  assert.ok(diag.some((x) => x.phase === 'skip' && x.reason === 'no-child'), '缺 skip/no-child：' + JSON.stringify(diag))
+})
+
 test('review approve：stage=done 时正常 ok 收口，不写 reject 标记', async () => {
   const { root, contract } = freshProject('review-approve')
   const task = addTask(root, contract, { type: 'feat', title: '审查通过', stage: 'queued-review' })
