@@ -722,6 +722,7 @@
         "test/t-20261104-12-b2-cli.test.mjs",
         "test/t-20261107-cli-status-block.test.mjs",
         "test/t-20261107-stage-cli.test.mjs",
+        "test/t-20261115112256-cli-parse-invariants.test.mjs",
         "test/t-20261111-mcp.test.mjs",
         "test/cli-json-contract.test.mjs",
         "test/t-20261114212916-e2e-real.test.mjs",
