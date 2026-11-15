@@ -13,15 +13,13 @@ agent 工具（`flow_exp` / `flow_task` / `flow_gate`，共用同一个核心 `l
 | 会话头小图标 / 指南卡 | 打开同一面板 |
 | `node bin/flow.mjs …` | 人改台账、跑门禁 |
 | agent 工具 `flow_*` | 模型改台账、跑门禁 |
-| 内嵌技能 `project-flow-init` / `project-flow-usage` / `ai-collaborative-dev-workflow` | 教模型何时初始化、怎么维护台账，以及中心-贡献者协作（谁提交、谁判定、谁合并）、Agent Teams 四类角色（中心/分析者/实现者/审查者）与状态机、项目任务映射、发布纪律 |
+| 内嵌技能 `project-flow-init` / `project-flow-usage` | 教模型何时初始化、怎么维护台账，以及按当前 CLI（simple/full、worktree、gates、decisions、units、trace）执行与查表 |
 
 面板按**项目主工作区**读台账：会话在 linked git worktree 里时也看同一份台账，头部同时显示
 「台账分支」与「当前分支」，心跳行标注该会话所在分支（`branch`/`worktree` 字段）。
 
-契约与记录格式见 [CONTRACT.md](CONTRACT.md)；Agent 技能正文见 `skills/`。前两个技能是单文件
-（`skills/<name>.md`）；`ai-collaborative-dev-workflow` 以目录形式随包分发
-（`skills/ai-collaborative-dev-workflow/`，含 `references/`、`assets/`、`scripts/`，
-注册时带 `resourceBase` 目录），它的机械检查同时可由
+契约与记录格式见 [CONTRACT.md](CONTRACT.md)；Agent 技能正文见 `skills/`，两个技能都是单文件
+（`skills/<name>.md`）。检查脚本已独立到 `scripts/checks/`，由
 `flow check staged|release-baseline|state|doc|decisions|experiments|tasks|description` 触发（共八项，
 `flow check list` 是权威清单；`experiments` 在项目关闭实验区时直接 exit 0 跳过，`tasks`
 只读报告旧任务记录未归一，`description` 检查描述台账漂移）。

@@ -135,7 +135,7 @@ test('check list --json 暴露八项检查：四项脚本检查 + 内置 decisio
   const scriptChecks = checks.slice(0, 4)
   for (const item of scriptChecks) {
     assert.ok(['bash', 'python3'].includes(item.interpreter), `解释器异常：${item.interpreter}`)
-    assert.match(item.script, /^skills\/ai-collaborative-dev-workflow\/scripts\//)
+    assert.match(item.script, /^lib\/gates\/checks\//)
     assert.ok(item.description.length > 0)
     assert.ok(item.args.length > 0)
   }

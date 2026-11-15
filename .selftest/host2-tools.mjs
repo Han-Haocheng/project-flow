@@ -925,55 +925,6 @@ for (const name of skillFiles) {
   eq(`skills: ${name} source`, skill.source, 'bundled')
 }
 
-// The workflow skill uses the directory layout: the registration must carry a
-// directory resourceBase, otherwise the model cannot resolve the references/,
-// assets/ and scripts/ paths that SKILL.md mentions relatively.
-const workflowSkill = registeredSkills.get('ai-collaborative-dev-workflow')
-if (check('dir skill: registered', workflowSkill !== undefined) === true) {
-  eq('dir skill: source', workflowSkill.source, 'bundled')
-  check('dir skill: content non-empty', typeof workflowSkill.content === 'string' && workflowSkill.content.trim().length > 0)
-  check(
-    'dir skill: frontmatter stripped from the body',
-    typeof workflowSkill.content === 'string' &&
-      workflowSkill.content.startsWith('# ') &&
-      workflowSkill.content.includes('与 project-flow 插件的分工'),
-  )
-  check(
-    'dir skill: description',
-    typeof workflowSkill.description === 'string' && workflowSkill.description.length > 0,
-    JSON.stringify(workflowSkill.description),
-  )
-  check(
-    'dir skill: description comes from SKILL.md frontmatter',
-    typeof workflowSkill.description === 'string' &&
-      workflowSkill.description.startsWith('通用 AI 协作开发工作流') &&
-      workflowSkill.description.includes('中心-贡献者'),
-    JSON.stringify(workflowSkill.description),
-  )
-  check(
-    'dir skill: whenToUse',
-    typeof workflowSkill.whenToUse === 'string' && workflowSkill.whenToUse.length > 0,
-    JSON.stringify(workflowSkill.whenToUse),
-  )
-  const resourceBase = workflowSkill.resourceBase
-  check(
-    'dir skill: resourceBase is a directory base',
-    resourceBase !== null && typeof resourceBase === 'object' && resourceBase.kind === 'directory',
-    JSON.stringify(resourceBase),
-  )
-  const basePath =
-    resourceBase !== null && typeof resourceBase === 'object' && typeof resourceBase.path === 'string' ? resourceBase.path : ''
-  check(
-    'dir skill: resourceBase path ends with skills/ai-collaborative-dev-workflow',
-    basePath.endsWith(join('skills', 'ai-collaborative-dev-workflow')),
-    basePath,
-  )
-  check(
-    'dir skill: SKILL.md exists at resourceBase',
-    basePath.length > 0 && existsSync(join(basePath, 'SKILL.md')),
-    basePath,
-  )
-}
 if (skillFiles.length < SKILL_NAMES.length) {
   console.log(
     `SKIP skills files missing for: ${SKILL_NAMES.filter((name) => !skillFiles.includes(name)).join(', ')} — warning expected in payload`,
@@ -1920,7 +1871,7 @@ check(
   JSON.stringify(injectedNames) === JSON.stringify(injectedExpected),
   `actual=${JSON.stringify(injectedNames)} expected=${JSON.stringify(injectedExpected)}`,
 )
-eq('inject path: three skills registered', injectedSkills.size, 3)
+eq('inject path: two skills registered', injectedSkills.size, 2)
 check('inject path: fiber returned by ctx.inject', injectedFiber !== undefined)
 for (const dispose of injectedRouteDisposers.splice(0)) dispose()
 eq('inject path: disposal unregisters tools', injectedTools.size, 0)
