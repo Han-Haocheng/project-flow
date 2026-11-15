@@ -805,6 +805,8 @@ agent **只能提议**：写法是往目标卡 `notes` 追加一行 `[auto-dispa
 `phase:'invoked'`，子卡分支再写 `entered`/`dispatch`/`skip`。真机若完全没有 `settle` 记录，说明
 `subagent/end` 分支条件未成立或 handler 未注册；有 `called` 无 `invoked` 则看 noteWarning/异常。
 
+**工具调用 trace（T-20261115111549）**：插件监听宿主 `session/event` 的 `tool/call`/`tool/result`（与宿主事件留痕同一套埋点），追加 `.agents/flow/tool-trace.jsonl`：`{at,tool,agent,session,args:{keys,lengths},status,durationMs,errorCode?}`；不记参数内容/密钥。默认开启，`FLOW_TOOL_TRACE=0` 关闭；文件超过 5MB 轮转为 `.1`。`flow trace summary [--since 24h]` 按工具/agent 输出次数、失败数与失败率；`--json` 返回 `{total,tools,agents}`。
+
 **派工回执规范（T-20261115110732）**：派工 prompt 默认包含「回执规范」段：必填 `task/role/status/verdict/needs`；`sha256` 只写「N 个文件已改，hash 见卡」；单封 ≤40 行；原始输出仅 `blocked` 时贴且 ≤15 行；不贴完整 diff/日志/测试清单。目的是压缩对话 token，同时保留可验收的最小字段集。
 
 **分析与实现合并（T-20261115104803-02）**：`contract.dispatch.mergeAnalysisImplementation` > `config.dispatch.mergeAnalysisImplementation`，默认 false。开启后同一张卡的 analyzer 与 implementer 由**同一个 builder 代理**依次承担：analyzer 派工 spawn `builder`，implementer 入口命中同卡 builder 且无 open claim 时用 `deliverPrompt` 复用（不新 spawn）；阶段机与回执不变（仍记 analyzer/implementer，role 字段不改成 builder）。reviewer 始终独立 spawn，且绝不复用同一张卡的 builder。关闭时行为与 per-task 完全一致。

@@ -333,7 +333,8 @@
         "test/t-20261114163047-instruction.test.mjs",
         "test/t-20261114212257-02-edit-unit.test.mjs",
         "test/t-20261114214939-02-scoped.test.mjs",
-        "test/t-20261115104803-02-merge.test.mjs"
+        "test/t-20261115104803-02-merge.test.mjs",
+        "test/t-20261115111549-tool-trace.test.mjs"
       ],
       "semantics": "存储基础：契约骨架、记录原语、锁、原子写、路径 containment、进程树。"
     },

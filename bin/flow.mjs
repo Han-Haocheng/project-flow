@@ -32,6 +32,7 @@ import { cmdCheck } from '../lib/cli/check.mjs'
 import { cmdAspect } from '../lib/cli/aspect.mjs'
 import { cmdBackup, cmdDoctor, cmdInit, cmdStatus, USAGE } from '../lib/cli/misc.mjs'
 import { cmdConfig } from '../lib/cli/config.mjs'
+import { cmdTrace } from '../lib/cli/trace.mjs'
 import { cmdUnit } from '../lib/cli/units.mjs'
 import { cmdWorktree } from '../lib/cli/worktree.mjs'
 
@@ -95,7 +96,7 @@ const VALUE_FLAGS = new Set([
   // 2026-11-12 裁定 6：aspect 锁的租约参数（--ttl 秒 / --wait 毫秒）与占用对象。
   'ttl', 'wait', 'aspect',
   // T-20261114105732：配置读写（CAS revision / 审计 / 生效来源）。
-  'key', 'value', 'expected-revision', 'settings-json', 'actor', 'no-artifact', 'scope', 'module', 'anchor', 'semantics', 'from', 'to',
+  'key', 'value', 'expected-revision', 'settings-json', 'actor', 'no-artifact', 'scope', 'module', 'anchor', 'semantics', 'from', 'to', 'since',
   // T-20261113153750：每线一 worktree（线名走位置参数，这里只登记附属取值）
   'card', 'base', 'message',
 ])
@@ -201,6 +202,9 @@ export const SPEC = Object.freeze({
     get: { flags: ['key'] },
     set: { flags: ['key', 'value', 'unset', 'expected-revision', 'reason', 'actor'] },
     explain: { flags: ['key', 'settings-json'] },
+  }),
+  trace: Object.freeze({
+    summary: { flags: ['since'] },
   }),
   unit: Object.freeze({
     add: { flags: ['file', 'anchor', 'module', 'aspect', 'semantics', 'from', 'to'] },
@@ -457,6 +461,8 @@ async function dispatch(ctx, parsed) {
       return cmdAspect(ctx, sub)
     case 'config':
       return cmdConfig(ctx, sub)
+    case 'trace':
+      return cmdTrace(ctx, sub)
     case 'unit':
       return cmdUnit(ctx, sub)
     case 'worktree':

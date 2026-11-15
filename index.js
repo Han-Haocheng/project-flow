@@ -155,6 +155,7 @@ import {
   ROOT_SESSION_DECISION_ONLY,
   ROOT_SESSION_HEARTBEAT_ONLY,
 } from './lib/host/session.mjs'
+import { registerToolTrace } from './lib/host/tool-trace.mjs'
 import { handleConfig, handleDecisionAnswer, handleGate, handleInit, handleInstruction, handleInstructionAck } from './lib/host/routes.mjs'
 import { applyTeamBoard, rememberTeamCaller, teamStatusFor } from './lib/host/team.mjs'
 import {
@@ -789,6 +790,7 @@ export function apply(ctx, config) {
   // events, workspace archive set): independent of `capture` as well.
   try {
     registerHeartbeatSessionHooks(ctx)
+  registerToolTrace(ctx)
   } catch (error) {
     warnMount(`heartbeat session hooks: registration failed: ${brief(error)}`, ctx)
   }

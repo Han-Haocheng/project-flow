@@ -1,0 +1,62 @@
+// T-20261115111549：工具调用 trace 与 summary。
+import { after, test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { spawnSync } from 'node:child_process'
+
+import { initProject } from '../lib/core.mjs'
+import { appendToolTrace, readToolTrace, summarizeToolTrace, TRACE_REL } from '../lib/host/tool-trace.mjs'
+
+const ROOTS = []
+after(() => { for (const root of ROOTS) { try { fs.rmSync(root, { recursive: true, force: true }) } catch { /* best effort */ } } })
+
+function fresh(label) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-trace-' + label + '-'))
+  ROOTS.push(root)
+  initProject(root, { name: 'trace-' + label, noGates: true })
+  return root
+}
+
+test('trace：只记参数 key/长度，summary 按工具/agent 统计失败率', () => {
+  const root = fresh('summary')
+  const at = new Date().toISOString()
+  appendToolTrace(root, { at, tool: 'read', agent: 'a', session: 'a', args: { keys: ['path'], lengths: { path: 8 } }, status: 'ok', durationMs: 3 })
+  appendToolTrace(root, { at, tool: 'read', agent: 'a', session: 'a', args: { keys: ['path'], lengths: { path: 8 } }, status: 'error', durationMs: 1, errorCode: 'ENOENT' })
+  appendToolTrace(root, { at, tool: 'bash', agent: 'b', session: 'b', args: { keys: ['command'], lengths: { command: 12 } }, status: 'ok', durationMs: 5 })
+  const rows = readToolTrace(root)
+  assert.equal(rows.length, 3)
+  assert.deepEqual(Object.keys(rows[0]).sort(), ['agent', 'args', 'at', 'durationMs', 'session', 'status', 'tool'])
+  assert.equal(JSON.stringify(rows).includes('"content"'), false, '不得记录参数内容')
+  const summary = summarizeToolTrace(root, { sinceMs: 24 * 3600 * 1000 })
+  assert.equal(summary.total, 3)
+  const readRow = summary.tools.find((row) => row.key === 'read')
+  assert.equal(readRow.count, 2)
+  assert.equal(readRow.failed, 1)
+  assert.equal(readRow.failureRate, 0.5)
+})
+
+test('trace：FLOW_TOOL_TRACE=0 关闭；超过 5MB 轮转', () => {
+  const root = fresh('rotate')
+  const file = path.join(root, TRACE_REL)
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.writeFileSync(file, 'x'.repeat(5 * 1024 * 1024 + 1))
+  const at = new Date().toISOString()
+  appendToolTrace(root, { at, tool: 't', agent: 'a', session: 'a', args: { keys: [], lengths: {} }, status: 'ok' })
+  assert.equal(fs.existsSync(file + '.1'), true, '超过 5MB 必须轮转')
+  process.env.FLOW_TOOL_TRACE = '0'
+  try { assert.equal(appendToolTrace(root, { at, tool: 't', agent: 'a', session: 'a', args: { keys: [], lengths: {} }, status: 'ok' }), false) } finally { delete process.env.FLOW_TOOL_TRACE }
+})
+
+test('flow trace summary 可读', () => {
+  const root = fresh('cli')
+  appendToolTrace(root, { at: new Date().toISOString(), tool: 'read', agent: 'a', session: 'a', args: { keys: [], lengths: {} }, status: 'ok' })
+  const bin = path.resolve('bin/flow.mjs')
+  const res = spawnSync(process.execPath, [bin, 'trace', 'summary', '--since', '24h', '--json'], { cwd: root, encoding: 'utf8' })
+  assert.equal(res.status, 0, res.stderr)
+  const body = JSON.parse(res.stdout)
+  assert.equal(body.ok, true)
+  assert.equal(body.data.total, 1)
+  assert.equal(body.data.tools[0].key, 'read')
+})

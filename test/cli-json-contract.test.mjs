@@ -347,6 +347,7 @@ test('契约形状：每条命令真实 --json 输出都符合登记形状', () 
   expect('config.get', ['config', 'get', 'dispatch.auto'])
   expect('config.set', ['config', 'set', 'dispatch.auto', 'true'])
   expect('config.explain', ['config', 'explain', 'dispatch.auto'])
+  expect('trace.summary', ['trace', 'summary'])
   /* T-20261113155234：派工工单四命令（queue → ack → close → list）。 */
   expect('task.dispatch-queue', ['task', 'dispatch-queue', taskId, '--agent', 'contract-dispatch', '--role', 'implementer'])
   expect('task.dispatch-ack', ['task', 'dispatch-ack', taskId, '--agent', 'contract-dispatch'])
