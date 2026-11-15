@@ -358,6 +358,8 @@
         "lib/tools/subtasks.mjs",
         "lib/tools/testing.mjs",
         "lib/tools/edit_unit.mjs",
+        "lib/tools/simple.mjs",
+        "test/t-20261116-simple-tools.test.mjs",
         "lib/dispatch.mjs"
       ],
       "shared": [

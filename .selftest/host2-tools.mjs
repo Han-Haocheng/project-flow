@@ -404,7 +404,7 @@ check('instruction ack route present (POST)', instructionAckRoute !== undefined 
 
 // ------------------------------------------------------------- tool surface
 
-const EXPECTED_TOOLS = ['flow_status', 'flow_exp', 'flow_task', 'flow_gate', 'flow_heartbeat', 'flow_decision', 'flow_subtask', 'flow_veto', 'run_tests', 'git_read', 'edit_unit']
+const EXPECTED_TOOLS = ['flow_status', 'flow_exp', 'flow_task', 'flow_gate', 'flow_heartbeat', 'flow_decision', 'flow_subtask', 'flow_veto', 'flow_new', 'flow_done', 'flow_list', 'run_tests', 'git_read', 'edit_unit']
 const actualTools = [...registeredTools.keys()].sort()
 const expectedTools = [...EXPECTED_TOOLS].sort()
 const missingTools = expectedTools.filter((name) => actualTools.includes(name) === false)

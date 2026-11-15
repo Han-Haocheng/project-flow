@@ -114,7 +114,7 @@ stderr 只在极少数非契约场景出现（见 §8）。
 | flow mode | 对象（mode）或 simple 跳过回执（skipped·mode·message） |
 | flow new | 开放对象（simple 卡：id·title·created·goal·acceptance·evidence·sha·merged_at·branch·worktree·file） |
 | flow done | 开放对象（simple 卡 + before·sha·state=done） |
-| flow list | 数组<开放对象>（simple 卡 + state=active|pending-merge|done） |
+| flow list | 数组（simple 卡 + state=active|pending-merge|done） |
 | flow unit add | 对象（unit·aspects{covered,inherited,verdict,note}·semantics） |
 | flow worktree new | 对象（name·branch·path·status·base·created_at；可选 card/cards/reused） |
 | flow worktree list | 数组（worktree 对象 + present·ahead·dirty·cards·unmerged；--stale 只列 `active` 且卡已 done 的活线并带 cardDone，merged/removed 不列） |
@@ -209,6 +209,8 @@ claim 追加一条 open 回执 `{kind:'claim', role, agent, session?, from, to, 
 `flow desc ...` 的载荷里有 core 自有的记录/骨架（`plan`、`record`、`records`、`files`），
 它们被登记为**开放对象**：契约保证外层字段，内层按 CONTRACT §3.7 的记录格式演进。
 描述模块当前 `description.enabled=true`；`desc ...` 的 `plan`/`record`/`records`/`files` 是 core 自有载荷，不阻塞其它工作。卡推进到 `queued-implementation` / `queued-review` / `done` 必须按 `CONTRACT.md` §3.7 的 `DESCRIPTION_STAGE_POLICY` 单表走 `flow desc plan` / `flow desc apply`，`done` 另需 `flow gate run tests` 的绿记录，否则阶段门以 `invalid` 拒绝。
+
+simple 三命令另有同构插件工具 `flow_new` / `flow_done` / `flow_list`，返回 data 与 CLI `--json` 完全一致（同一个 `lib/simple/cards.mjs`），供无 bash 的会话使用。
 
 ## 5 记录形状
 

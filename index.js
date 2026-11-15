@@ -83,6 +83,7 @@ import { readTeamBoard, reconcileLinks, teamStatusOf } from './lib/team-sync.mjs
 import { buildDefinition as buildSubtaskDefinition } from './lib/tools/subtasks.mjs'
 import { buildGitReadTool, buildRunTestsTool } from './lib/tools/testing.mjs'
 import { buildEditUnitTool } from './lib/tools/edit_unit.mjs'
+import { buildFlowDoneTool, buildFlowListTool, buildFlowNewTool } from './lib/tools/simple.mjs'
 import { answerDecisionAndApply, applyVetoAnswer, vetoSubtask, vetoTask } from './lib/veto.mjs'
 import { commandNameOf, parseCommand } from './lib/commands.mjs'
 import {
@@ -790,7 +791,7 @@ export function apply(ctx, config) {
     registerTools(ctx, settings)
   registerToolDefinitions(ctx, {
     label: 'project-flow: testing tools',
-    build: () => [buildRunTestsTool(), buildGitReadTool(), buildEditUnitTool()],
+    build: () => [buildRunTestsTool(), buildGitReadTool(), buildEditUnitTool(), buildFlowNewTool(), buildFlowDoneTool(), buildFlowListTool()],
   })
   } catch (error) {
     warnMount(`tools: registration failed: ${brief(error)}`, ctx)
