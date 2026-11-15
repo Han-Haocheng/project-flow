@@ -406,6 +406,18 @@ test('契约形状：每条命令真实 --json 输出都符合登记形状', () 
   expect('decision.withdraw', ['decision', 'withdraw', withdrawn.json.data.decision.id, '--reason', 'R'])
   expect('decision.gc', ['decision', 'gc', '--dry-run'])
 
+  // 面板指令 inbox（T-20261115110334）：先种一条未归档指令，再走 list/ack。
+  const inbox = path.join(root, '.agents', 'flow', 'inbox')
+  fs.mkdirSync(inbox, { recursive: true })
+  fs.writeFileSync(
+    path.join(inbox, 'I-contract.json'),
+    JSON.stringify({ id: 'I-contract', at: '2026-11-15T20:00:00.000+08:00', text: '契约测试指令' }),
+  )
+  expect('instruction.list', ['instruction', 'list'])
+  expect('instruction.list', ['instruction', 'list', '--unread'])
+  expect('instruction.ack', ['instruction', 'ack', '--id', 'I-contract'])
+  expect('instruction.ack', ['instruction', 'ack', '--all'])
+
   expect('desc.status', ['desc', 'status'])
   expect('desc.build', ['desc', 'build'])
   expect('desc.show', ['desc', 'show'])
@@ -450,8 +462,9 @@ test('契约形状：每条命令真实 --json 输出都符合登记形状', () 
   expect('worktree.merge', ['worktree', 'merge', 'w1', '--skip-gates'])
   expect('worktree.list', ['worktree', 'list', '--stale'])
   expect('worktree.config', ['worktree', 'config', '--naming', 'task'])
-  expect('worktree.gc', ['worktree', 'gc', '--dry-run'])
   expect('worktree.remove', ['worktree', 'remove', 'w1', '--delete-branch', '--force'])
+  // T-20261115195135-02：回收预览（此时 w1 已 removed，dry-run 应零清理且不改台账）。
+  expect('worktree.gc', ['worktree', 'gc', '--dry-run'])
 
   assert.deepEqual(problems, [], '契约形状不符：\n' + problems.join('\n'))
 

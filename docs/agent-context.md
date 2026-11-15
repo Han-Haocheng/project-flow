@@ -37,8 +37,9 @@
 ## 1.1 面板指令 inbox（Lead 每轮协议）
 
 - 面板指令只投递、不执行：优先会话注入（delivery=session），否则写 `.agents/flow/inbox/`（delivery=inbox）。
-- **Lead 每轮开始若 `payload.inbox.unreadCount > 0`，先逐条读 inbox 并按对话协议处理，然后 POST `/api/project-flow/instruction/ack`（id 或 all:true）归档**；归档后 unreadCount 递减。
-- ack 会把文件移到 `inbox/archive/`，审计写入 `instruction-audit.jsonl`（delivery=ack）。
+- **Lead 每轮先执行 `flow instruction list --unread`（或看 `payload.inbox.suggestedCommand`），按对话协议逐条处理后执行 `flow instruction ack --id <I-id>`；多条待归档可用 `--all`**；归档后 `unreadCount` 递减。
+- ack 会把文件移到 `inbox/archive/`，审计写入 `instruction-audit.jsonl`（delivery=ack，CLI 的 actor=cli、HTTP 的 actor=panel）；两条入口共用 `lib/instructions.mjs` 的同一归档实现。
+- 面板仍有 `POST /api/project-flow/instruction/ack`（id 或 all:true）作为宿主侧逃生口；CLI 是会话/脚本的消费面，不要求会话直连 HTTP。
 
 ## 2 门禁与基线
 
@@ -174,7 +175,7 @@ needs: <一句话：要对方做什么；没有写 n/a>
 | 1 | 测试禁止写死历史日期：窗口/趋势/归档断言用固定 `BASE_NOW` + 相对偏移，`now` 显式传给被测函数，不依赖真实挂钟。 | `T-20261114000336` / `c48a477` | §4.3 |
 | 2 | 测试禁止读真实台账：用 `os.tmpdir()` 一次性项目 + 固定 fixture，禁止读本仓库 `.agents/`，环境耦合改 fixture 而不是加 skip。 | `T-20261114121700` / `179ebd6` | §4.3 |
 | 3 | 提交禁止混提交：一笔提交只做一件事、可独立回滚；推送前工作树必须干净，脏树不得当作 HEAD 推送。 | `T-20261114142114-02`（`549e8f5` 判 request-rebase、§0 脏树） | §4.2 |
-| 4 | 面板指令只投递不执行：每轮先消费 inbox（`unreadCount>0` 按对话协议逐条处理），再 POST `/api/project-flow/instruction/ack`（`id`/`all:true`）归档，未读数递减。 | `T-20261114204511` / `T-20261114163047` | §1.1 |
+| 4 | 面板指令只投递不执行：每轮先 `flow instruction list --unread` 消费 inbox（按对话协议逐条处理），再 `flow instruction ack --id <I-id>`（或 `--all`）归档；HTTP ack 与 CLI 共用同一实现，未读数递减。 | `T-20261114204511` / `T-20261114163047` / `T-20261115110334` | §1.1 |
 | 5 | 时间戳一律本地偏移 ISO（`nowIso()`/`isoAt()`），禁止裸 `new Date().toISOString()` 的 `Z` 后缀；既有 `Z` 记录读侧兼容、不迁移。 | `T-20261114204654` | §3 时间戳口径；CONTRACT §3.6.1 |
 | 6 | 面向调用方的错误文案必须带可执行补救路径：`code`/`nextAction` 原样可见，拒收给 `flow task verify <id>`，派工失败带 `childId`，不得只写「失败」。 | `T-20261112151914` / `T-20261114135626` / `T-20261114161037` | CONTRACT §5.6 规则 4 / §10.1 |
 
