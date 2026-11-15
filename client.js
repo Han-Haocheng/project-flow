@@ -127,7 +127,7 @@ window.__ModuleLoader__.load({
        never parsed. Done/archived rows count as review-complete but are never in
        the default live list — the completed tier is folded. */
     const TASK_STAGE_GROUPS = [
-      { id: 'todo', label: 'tasks.stageGroup.todo', waiting: [], progress: ['created'] },
+      { id: 'todo', label: 'tasks.stageGroup.todo', waiting: ['created'], progress: [] },
       { id: 'analysis', label: 'tasks.stageGroup.analysis', waiting: ['queued-analysis'], progress: ['analyzing'] },
       { id: 'implementation', label: 'tasks.stageGroup.implementation', waiting: ['queued-implementation'], progress: ['implementing'] },
       { id: 'review', label: 'tasks.stageGroup.review', waiting: ['queued-review'], progress: ['reviewing'] },
@@ -404,6 +404,8 @@ window.__ModuleLoader__.load({
       'signals.heartbeat': '心跳',
       'signals.heartbeat.empty': '没有心跳文件。',
       'signals.heartbeat.stale': '可能已停',
+      'signals.heartbeat.expand': '展开 {n} 条',
+      'signals.heartbeat.collapse': '收起 {n} 条',
       'hb.status.working': '工作中',
       'hb.status.idle': '空闲',
       'hb.status.waiting': '等待子会话',
@@ -442,6 +444,8 @@ window.__ModuleLoader__.load({
       'decisions.askedAt': '提问于',
       'decisions.recommended': '建议',
       'decisions.optionsAria': '回答选项',
+      'decisions.gate': '全局门禁',
+      'decisions.gateHint': '该全局决策尚未绑定门禁，选择后才能关闭',
       'decisions.noOptions': '没有可选项',
       'decisions.confirmChoice': '确认选择「{label}」？',
       'decisions.confirm': '确认回答',
@@ -693,6 +697,8 @@ window.__ModuleLoader__.load({
       'signals.heartbeat': 'Heartbeats',
       'signals.heartbeat.empty': 'No heartbeat files.',
       'signals.heartbeat.stale': 'possibly stopped',
+      'signals.heartbeat.expand': 'Expand {n}',
+      'signals.heartbeat.collapse': 'Collapse {n}',
       'hb.status.working': 'working',
       'hb.status.idle': 'idle',
       'hb.status.waiting': 'waiting on subagents',
@@ -731,6 +737,8 @@ window.__ModuleLoader__.load({
       'decisions.askedAt': 'Asked',
       'decisions.recommended': 'Recommended',
       'decisions.optionsAria': 'Answer options',
+      'decisions.gate': 'Global gate',
+      'decisions.gateHint': 'This global decision has no gate yet; choose one before closing',
       'decisions.noOptions': 'No options',
       'decisions.confirmChoice': 'Confirm choosing “{label}”?',
       'decisions.confirm': 'Confirm answer',
@@ -3093,6 +3101,11 @@ window.__ModuleLoader__.load({
       const chosen = asText(props.chosen) || null;
       const busy = props.busy === true;
       const error = asText(props.error);
+      const gateOptions = asArray(item.gateOptions)
+        .map((gate) => asText(gate).trim())
+        .filter(Boolean);
+      const gateValue = asText(props.gate) || asText(item.gate);
+      const gateMissing = gateOptions.length > 0 && gateValue === '';
       const chosenOption = chosen === null ? null : options.find((option) => asText(option.id) === chosen) || null;
       const askedMs = Date.parse(asText(item.askedAt));
       const askedText = Number.isFinite(askedMs) ? relativeMoment(askedMs, now, t) : asText(item.askedAt);
@@ -3173,6 +3186,28 @@ window.__ModuleLoader__.load({
                     );
                   })
             ),
+        gateMissing
+          ? React.createElement(
+              'label',
+              { className: 'project-flow-decisionGate' },
+              t('decisions.gate') + '：',
+              React.createElement('span', { className: 'project-flow-muted' }, t('decisions.gateHint')),
+              React.createElement(
+                'select',
+                {
+                  value: gateValue,
+                  'aria-label': t('decisions.gate'),
+                  onChange: (event) => {
+                    if (typeof props.onGate === 'function') props.onGate(asText(event.target.value));
+                  },
+                },
+                React.createElement('option', { value: '' }, '—'),
+                gateOptions.map((gateId) =>
+                  React.createElement('option', { key: gateId, value: gateId }, gateId)
+                )
+              )
+            )
+          : null,
         chosenOption === null || answered
           ? null
           : React.createElement(
@@ -3233,6 +3268,7 @@ window.__ModuleLoader__.load({
       const [drafts, setDrafts] = useState({});
       const [busy, setBusy] = useState({});
       const [errors, setErrors] = useState({});
+      const [gateDrafts, setGateDrafts] = useState({});
       const openCount = asNumber(counts.open, 0);
       const blocking = asNumber(counts.blocking, 0);
 
@@ -3245,6 +3281,7 @@ window.__ModuleLoader__.load({
           setDrafts((previous) => Object.assign({}, asObject(previous), { [id]: '' }));
           setBusy((previous) => Object.assign({}, asObject(previous), { [id]: false }));
           setErrors((previous) => Object.assign({}, asObject(previous), { [id]: '' }));
+          setGateDrafts((previous) => Object.assign({}, asObject(previous), { [id]: '' }));
           if (typeof props.onChanged === 'function') props.onChanged();
         };
         const choose = (id, choice) => {
@@ -3253,6 +3290,11 @@ window.__ModuleLoader__.load({
         };
         const cancel = (id) => {
           setDrafts((previous) => Object.assign({}, asObject(previous), { [id]: '' }));
+          setGateDrafts((previous) => Object.assign({}, asObject(previous), { [id]: '' }));
+        };
+        const chooseGate = (id, gate) => {
+          setGateDrafts((previous) => Object.assign({}, asObject(previous), { [id]: gate }));
+          setErrors((previous) => Object.assign({}, asObject(previous), { [id]: '' }));
         };
         const confirm = async (id) => {
           const choice = asText(asObject(drafts)[id]);
@@ -3260,7 +3302,9 @@ window.__ModuleLoader__.load({
           setBusy((previous) => Object.assign({}, asObject(previous), { [id]: true }));
           setErrors((previous) => Object.assign({}, asObject(previous), { [id]: '' }));
           try {
-            await postDecisionAnswer(props.workspaceRoot, id, choice);
+            const row = openRows.find((entry) => asText(entry.id) === id) || null;
+            const gate = asText(asObject(gateDrafts)[id]) || (row === null ? '' : asText(row.gate));
+            await postDecisionAnswer(props.workspaceRoot, id, choice, gate);
             markAnswered(id);
           } catch (failure) {
             setErrors((previous) =>
@@ -3301,6 +3345,8 @@ window.__ModuleLoader__.load({
                 chosen: asObject(drafts)[asText(item.id)],
                 busy: asObject(busy)[asText(item.id)] === true,
                 error: asObject(errors)[asText(item.id)],
+                gate: asObject(gateDrafts)[asText(item.id)],
+                onGate: (gate) => chooseGate(asText(item.id), gate),
                 onSelect: (choice) => choose(asText(item.id), choice),
                 onConfirm: () => confirm(asText(item.id)),
                 onCancel: () => cancel(asText(item.id)),
@@ -4207,13 +4253,13 @@ window.__ModuleLoader__.load({
     }
 
     /** POST one decision answer; the host owns validation and the ledger write. */
-    async function postDecisionAnswer(root, id, choice) {
+    async function postDecisionAnswer(root, id, choice, gate) {
       const response = await window.fetch(DECISION_ANSWER_ENDPOINT, {
         method: 'POST',
         headers: { 'content-type': 'application/json', accept: 'application/json' },
         cache: 'no-store',
         credentials: 'same-origin',
-        body: JSON.stringify({ root, id, choice }),
+        body: JSON.stringify({ root, id, choice, ...(asText(gate) === '' ? {} : { gate: asText(gate) }) }),
       });
       let payload = null;
       try {
@@ -4722,6 +4768,7 @@ window.__ModuleLoader__.load({
       const sessionId = props.sessionId;
 
       const [closed, setClosed] = useState({});
+      const [openGroups, setOpenGroups] = useState({});
 
       const toggleSection = (key) => {
         setClosed((previous) => {
@@ -4763,131 +4810,209 @@ window.__ModuleLoader__.load({
             : React.createElement(
                 'ul',
                 { className: 'project-flow-list' },
-                heartbeats.map((beat, index) => {
-                  const age = Number.isFinite(beat.ageSeconds) ? beat.ageSeconds : null;
-                  const stale =
-                    beat.stale === true ||
-                    (beat.stale !== false && Number.isFinite(age) && age > STALE_AFTER_SECONDS);
-                  const timeText = ageText(
-                    age,
-                    Number.isFinite(beat.mtime) ? beat.mtime : beat.updatedMs,
-                    now,
-                    t
-                  );
-                  const sessionKey = beatSessionKey(beat);
-                  const current = sameSession(sessionKey, sessionId);
-                  const dead = beat.dead === true || beat.liveness === 'dead';
-                  const key = 'beat-' + index + '-' + (beat.file || sessionKey);
-                  const currentChip = current
-                    ? React.createElement(Chip, { tone: 'brand' }, t('hb.current'))
-                    : null;
-                  /* A dead session is stronger evidence than staleness: one mark, no yellow. */
-                  const staleChip = stale && !dead
-                    ? React.createElement(
-                        'span',
-                        { className: 'project-flow-chip project-flow-chip--warn' },
-                        t('signals.heartbeat.stale')
-                      )
-                    : null;
-                  const status = dead ? null : heartbeatStatusOf(beat.status, t);
-                  const displayName =
-                    beat.title || beat.agent || shortSession(beat.session) || basename(beat.file) || t('misc.dash');
-                  const note = beat.lastAction || beat.statusLine;
-                  return React.createElement(
-                    'li',
-                    {
-                      className: 'project-flow-beat' + (current ? ' project-flow-beat--current' : ''),
-                      key,
-                    },
-                    React.createElement(
-                      'div',
-                      { className: 'project-flow-beatHead' },
+                (() => {
+                  /* Merge identical heartbeat notes into one collapsed summary row:
+                     a session that ended and was auto-closed 6+ times must not
+                     print the same sentence 6+ times. Only rows sharing a
+                     non-empty note merge; empty-note rows stay individual. */
+                  const renderBeat = (beat, index, keyPrefix, nested) => {
+                    const age = Number.isFinite(beat.ageSeconds) ? beat.ageSeconds : null;
+                    const stale =
+                      beat.stale === true ||
+                      (beat.stale !== false && Number.isFinite(age) && age > STALE_AFTER_SECONDS);
+                    const timeText = ageText(
+                      age,
+                      Number.isFinite(beat.mtime) ? beat.mtime : beat.updatedMs,
+                      now,
+                      t
+                    );
+                    const sessionKey = beatSessionKey(beat);
+                    const current = sameSession(sessionKey, sessionId);
+                    const dead = beat.dead === true || beat.liveness === 'dead';
+                    const key = keyPrefix + '-' + index + '-' + (beat.file || sessionKey);
+                    const currentChip = current
+                      ? React.createElement(Chip, { tone: 'brand' }, t('hb.current'))
+                      : null;
+                    const staleChip = stale && !dead
+                      ? React.createElement(
+                          'span',
+                          { className: 'project-flow-chip project-flow-chip--warn' },
+                          t('signals.heartbeat.stale')
+                        )
+                      : null;
+                    const status = dead ? null : heartbeatStatusOf(beat.status, t);
+                    const displayName =
+                      beat.title || beat.agent || shortSession(beat.session) || basename(beat.file) || t('misc.dash');
+                    const note = asText(beat.lastAction || beat.statusLine || beat.last_action || beat.status_line);
+                    return React.createElement(
+                      'li',
+                      {
+                        className:
+                          'project-flow-beat' +
+                          (current ? ' project-flow-beat--current' : '') +
+                          (nested ? ' project-flow-beat--nested' : ''),
+                        key,
+                      },
                       React.createElement(
-                        'span',
-                        { className: 'project-flow-beatName', title: beat.session || beat.file || undefined },
-                        displayName
-                      ),
-                      beat.agent && beat.session
-                        ? React.createElement(
-                            'span',
-                            { className: 'project-flow-beatSession', title: beat.session },
-                            shortSession(beat.session)
-                          )
-                        : null,
-                      dead
-                        ? React.createElement(Chip, { tone: 'hb-dead' }, t('hb.status.dead'))
-                        : status
+                        'div',
+                        { className: 'project-flow-beatHead' },
+                        React.createElement(
+                          'span',
+                          { className: 'project-flow-beatName', title: beat.session || beat.file || undefined },
+                          displayName
+                        ),
+                        beat.agent && beat.session
                           ? React.createElement(
-                              Chip,
-                              { tone: status.cls === 'unknown' ? null : 'hb-' + status.cls },
-                              status.text
+                              'span',
+                              { className: 'project-flow-beatSession', title: beat.session },
+                              shortSession(beat.session)
                             )
                           : null,
-                      beat.task
-                        ? React.createElement(
-                            'span',
-                            {
-                              className: 'project-flow-beatTask',
-                              title: joinParts([t('hb.task'), beat.task, beat.taskStageZh]),
-                            },
-                            beat.taskStageZh ? beat.task + ' \u00b7 ' + beat.taskStageZh : beat.task
-                          )
-                        : null,
-                      beat.branch
-                        ? React.createElement(
-                            'span',
-                            {
-                              className: 'project-flow-beatBranch',
-                              title: joinParts([
-                                t('hb.branch'),
-                                beat.branch,
-                                beat.worktree ? beat.worktree : '',
-                              ]),
-                            },
-                            beat.branch
-                          )
-                        : null,
-                      currentChip,
-                      timeText ? React.createElement('span', { className: 'project-flow-beatTime' }, timeText) : null,
-                      staleChip
-                    ),
-                    beat.goal
-                      ? React.createElement(
-                          'p',
-                          { className: 'project-flow-beatGoal', title: beat.goal },
-                          React.createElement('span', { className: 'project-flow-beatGoalLabel' }, t('hb.goal')),
-                          beat.goal
-                        )
-                      : null,
-                    beat.claims.length > 0
-                      ? React.createElement(
-                          'div',
-                          { className: 'project-flow-beatClaims' },
-                          React.createElement(
-                            'span',
-                            { className: 'project-flow-beatClaimsLabel', title: t('hb.claimsHint') },
-                            t('hb.claims')
-                          ),
-                          beat.claims.map((claim, claimIndex) =>
-                            React.createElement(
+                        dead
+                          ? React.createElement(Chip, { tone: 'hb-dead' }, t('hb.status.dead'))
+                          : status
+                            ? React.createElement(
+                                Chip,
+                                { tone: status.cls === 'unknown' ? null : 'hb-' + status.cls },
+                                status.text
+                              )
+                            : null,
+                        beat.task
+                          ? React.createElement(
                               'span',
                               {
-                                className: 'project-flow-beatClaim',
-                                key: 'claim-' + claimIndex,
-                                title: joinParts([claim, t('hb.claimsHint')]),
+                                className: 'project-flow-beatTask',
+                                title: joinParts([t('hb.task'), beat.task, beat.taskStageZh]),
                               },
-                              claim
+                              beat.taskStageZh ? beat.task + ' \u00b7 ' + beat.taskStageZh : beat.task
+                            )
+                          : null,
+                        beat.branch
+                          ? React.createElement(
+                              'span',
+                              {
+                                className: 'project-flow-beatBranch',
+                                title: joinParts([
+                                  t('hb.branch'),
+                                  beat.branch,
+                                  beat.worktree ? beat.worktree : '',
+                                ]),
+                              },
+                              beat.branch
+                            )
+                          : null,
+                        currentChip,
+                        timeText ? React.createElement('span', { className: 'project-flow-beatTime' }, timeText) : null,
+                        staleChip
+                      ),
+                      beat.goal
+                        ? React.createElement(
+                            'p',
+                            { className: 'project-flow-beatGoal', title: beat.goal },
+                            React.createElement('span', { className: 'project-flow-beatGoalLabel' }, t('hb.goal')),
+                            beat.goal
+                          )
+                        : null,
+                      asArray(beat.claims).length > 0
+                        ? React.createElement(
+                            'div',
+                            { className: 'project-flow-beatClaims' },
+                            React.createElement(
+                              'span',
+                              { className: 'project-flow-beatClaimsLabel', title: t('hb.claimsHint') },
+                              t('hb.claims')
+                            ),
+                            asArray(beat.claims).map((claim, claimIndex) =>
+                              React.createElement(
+                                'span',
+                                {
+                                  className: 'project-flow-beatClaim',
+                                  key: 'claim-' + claimIndex,
+                                  title: joinParts([claim, t('hb.claimsHint')]),
+                                },
+                                claim
+                              )
                             )
                           )
+                        : null,
+                      note
+                        ? React.createElement('p', { className: 'project-flow-beatStatus', title: note }, note)
+                        : null
+                    );
+                  };
+
+                  const groups = [];
+                  const byNote = new Map();
+                  heartbeats.forEach((beat, index) => {
+                    const note = asText(beat.lastAction || beat.statusLine || beat.last_action || beat.status_line).trim();
+                    if (note === '') {
+                      groups.push({ key: 'beat-' + index, items: [{ beat, index }] });
+                      return;
+                    }
+                    const existing = byNote.get(note);
+                    if (existing) {
+                      existing.items.push({ beat, index });
+                      return;
+                    }
+                    const group = { key: 'note:' + note, note, items: [{ beat, index }] };
+                    byNote.set(note, group);
+                    groups.push(group);
+                  });
+
+                  return groups.map((group, groupIndex) => {
+                    if (group.items.length === 1) {
+                      return renderBeat(group.items[0].beat, group.items[0].index, 'beat', false);
+                    }
+                    const expanded = openGroups[group.key] === true;
+                    const controlsId = 'project-flow-beat-group-' + groupIndex;
+                    const first = group.items[0].beat;
+                    const firstName =
+                      first.title || first.agent || shortSession(first.session) || basename(first.file) || t('misc.dash');
+                    return React.createElement(
+                      'li',
+                      { className: 'project-flow-beat project-flow-beatGroup', key: group.key },
+                      React.createElement(
+                        'div',
+                        { className: 'project-flow-beatHead' },
+                        React.createElement(
+                          'span',
+                          { className: 'project-flow-beatName', title: group.note },
+                          firstName
+                        ),
+                        React.createElement('span', { className: 'project-flow-beatCount' }, '\u00d7' + group.items.length),
+                        React.createElement(
+                          'button',
+                          {
+                            type: 'button',
+                            className: 'project-flow-beatToggle',
+                            'aria-expanded': expanded ? true : false,
+                            'aria-controls': controlsId,
+                            onClick: () =>
+                              setOpenGroups((previous) => {
+                                const next = Object.assign({}, previous);
+                                if (next[group.key]) delete next[group.key];
+                                else next[group.key] = true;
+                                return next;
+                              }),
+                          },
+                          expanded
+                            ? t('signals.heartbeat.collapse', { n: group.items.length })
+                            : t('signals.heartbeat.expand', { n: group.items.length })
                         )
-                      : null,
-                    note
-                      ? React.createElement('p', { className: 'project-flow-beatStatus', title: note }, note)
-                      : null
-                  );
-                })
+                      ),
+                      React.createElement('p', { className: 'project-flow-beatStatus', title: group.note }, group.note),
+                      expanded
+                        ? React.createElement(
+                            'ul',
+                            { className: 'project-flow-list project-flow-beatGroupList', id: controlsId },
+                            group.items.map((entry) => renderBeat(entry.beat, entry.index, 'beat-child', true))
+                          )
+                        : null
+                    );
+                  });
+                })()
               )
-        )
+            )
       );
     }
     // #endregion
@@ -6353,6 +6478,11 @@ window.__ModuleLoader__.load({
 .project-flow-beatName{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11.5px;font-weight:500;}
 .project-flow-beatTime{flex:none;color:var(--dsw-alias-label-secondary);font-size:10px;font-variant-numeric:tabular-nums;}
 .project-flow-beatStatus{margin:0;padding-left:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-secondary);font-size:10.5px;}
+.project-flow-beatCount{flex:none;font-size:9.5px;line-height:15px;padding:0 4px;border-radius:7px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums;}
+.project-flow-beatToggle{flex:none;border:1px solid var(--dsw-alias-border-l2);border-radius:5px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);padding:0 4px;font-size:9px;line-height:15px;cursor:pointer;}
+.project-flow-beatToggle:hover{background:var(--dsw-alias-bg-layer-2);}
+.project-flow-beatGroupList{margin:2px 0 0 6px;padding-left:6px;border-left:1px solid var(--dsw-alias-border-l2);}
+.project-flow-beat--nested{opacity:.85;}
 .project-flow-beat--current{background:var(--dsw-alias-bg-layer-2);box-shadow:inset 2px 0 0 var(--dsw-alias-brand-primary);}
 .project-flow-beatSession{flex:none;font-family:${MONO};font-size:10px;color:var(--dsw-alias-label-secondary);}
 .project-flow-beatTask{flex:none;font-family:${MONO};font-size:10px;color:var(--dsw-alias-label-secondary);}

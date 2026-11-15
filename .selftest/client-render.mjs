@@ -1229,7 +1229,7 @@ check('TasksCard tree: the preview budget counts rendered rows, child rows inclu
   assert.equal(rows.length, 7, 'every live row renders; the header count must match the list');
   assert.ok(rows.some((row) => textOf(row).includes('p1 子')), 'child rows are part of the group rows');
   const counts = collect(todoGroup, 'project-flow-flowCount').map((element) => textOf(element));
-  assert.ok(counts[1].includes('7'), 'the in-progress count must equal the rendered live rows: ' + counts.join(','));
+  assert.ok(counts[0].includes('7'), 'the waiting count must equal the rendered live rows: ' + counts.join(','));
   assert.equal(collect(flat, 'project-flow-groupToggle').length, 0, 'flow groups have no whole-group fold');
 });
 
@@ -2962,6 +2962,50 @@ check('Panel: the decision card mounts above the two-column grid', () => {
   const grid = text.indexOf("' project-flow-grid--single'", viewStart);
   assert.ok(card > viewStart, 'PanelView does not mount DecisionsCard');
   assert.ok(grid > card, 'the decision card must render before the grid');
+});
+
+check('TasksCard: created stages count as 等待, and the header matches the rows', () => {
+  const tasks = probe.normalize({
+    tasks: {
+      total: 3,
+      counts: { active: 3 },
+      active: [
+        { id: 'T-C1', title: 'created one', stage: 'created' },
+        { id: 'T-C2', title: 'created two', stage: 'created' },
+        { id: 'T-C3', title: 'created three', stage: 'created' },
+      ],
+    },
+  }).tasks;
+  const card = mountTasks(tasks);
+  const todo = collect(card, 'project-flow-group').find((group) => group.props.key === 'todo');
+  const counts = collect(todo, 'project-flow-flowCount').map((element) => textOf(element));
+  assert.deepEqual(counts, ['等待 3', '进行 0', '完成 0'], 'created must be waiting, never in progress: ' + counts.join(','));
+  assert.equal(collect(todo, 'project-flow-taskRow').length, 3, 'the todo list must render all three rows');
+});
+
+check('SignalsCard: identical notes merge into one ×N summary and fold', () => {
+  const note = '会话结束（插件自动关闭）';
+  const heartbeats = new Array(6).fill(0).map((_, index) => ({
+    file: 'beat-' + index + '.md',
+    title: 'agent ' + index,
+    last_action: note,
+    ageSeconds: 10,
+  }));
+  const props = { heartbeats, heartbeatCounts: { total: 6, active: 0, dead: 0 }, t, now: NOW };
+  const card = renderWithState(probe.SignalsCard, props, { reset: true });
+  assert.equal(collect(card, 'project-flow-beatGroup').length, 1, 'six identical notes must collapse into one group row');
+  assert.equal(collect(card, 'project-flow-beat--nested').length, 0, 'the group starts folded');
+  assert.ok(textOf(card).includes('×6'), 'the summary must show the occurrence count');
+  assert.equal(textOf(card).split(note).length - 1, 1, 'the repeated note must print exactly once while folded');
+
+  const toggle = collect(card, 'project-flow-beatToggle')[0];
+  assert.ok(toggle, 'the merged row needs a fold control');
+  assert.equal(toggle.props['aria-expanded'], false);
+  toggle.props.onClick({});
+  const opened = renderWithState(probe.SignalsCard, props);
+  const expanded = collect(opened, 'project-flow-beatGroup')[0];
+  assert.equal(collect(expanded, 'project-flow-beat--nested').length, 6, 'expanding reveals each occurrence');
+  assert.equal(collect(opened, 'project-flow-beatToggle')[0].props['aria-expanded'], true);
 });
 
 check('SignalsCard: rich heartbeats render status, goal, claims and the current highlight', () => {
