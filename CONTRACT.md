@@ -1628,6 +1628,8 @@ worktree 即主工作区；失败时用 `git rev-parse --git-common-dir` 推导�
 - **CLI**：`flow worktree new <name> [--card T-id] [--base rev]` · `list` · `merge <name> [--skip-gates] [--message]` · `remove <name> [--force] [--delete-branch]`。建树要求主树干净；合流/删除只允许在主工作区执行。
 - **合流（唯一闸门）**：Lead 在主工作区 `worktree merge`；合前依次跑 `flow check description` 与 `flow gate run --phase commit --json`（门禁失败以 `data.ok=false` 表达，必须读 JSON，不能只看退出码），随后 `git merge --no-ff`。冲突时自动 `merge --abort` 并列出冲突文件，主线 HEAD 不动。
 - **回滚**：失败线用 `flow worktree remove <name> --force --delete-branch` 独立丢弃，主线不受影响；已合流线也可 remove 清目录，分支保留（除非显式 `--delete-branch`）。
+- **命名开关**：manifest `.agents/flow/worktrees.json` 的 `config.naming`（`flow worktree config --naming task|scope`）。默认 `task`＝一卡一树（任务 id 小写）；`scope`＝按 `(role, scope)` 共线（`line/<role>-<scope-slug>`，与 dispatch.scoped/merge builder 复用键对齐；缺 scope 回退一卡一树）。
+- **回收**：`flow worktree gc [--dry-run]` 清理「卡已 done/archived/cancelled 且分支 ahead=0」的活跃线，以及 status=merged 的线；跳过 dirty 与 ahead>0；幂等。`flow worktree list --stale` 只列「卡已 done 但线仍 active」的线（dirty 不影响可见性，回收才会跳过）。
 - **派工**：`dispatchTask` 会 best-effort 为任务创建/复用它自己的线（`ensureLineWorktree`，线名 = 任务 id 小写），子代理 cwd 指向工作树；非 git 或主树脏时只记 warning、不阻断派工。
 - `scripts/worktree-new.mjs` / `scripts/worktree-merge.mjs` 是旧入口（`../wt-<name>` 布局），保留兼容；新流程以 `flow worktree` 为准。
 ## 4 写入语义
