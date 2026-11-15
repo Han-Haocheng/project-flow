@@ -827,6 +827,8 @@ agent **只能提议**：写法是往目标卡 `notes` 追加一行 `[auto-dispa
 
 **工具调用 trace（T-20261115111549）**：插件监听宿主 `session/event` 的 `tool/call`/`tool/result`（与宿主事件留痕同一套埋点），追加 `.agents/flow/tool-trace.jsonl`：`{at,tool,agent,session,args:{keys,lengths},status,durationMs,errorCode?}`；不记参数内容/密钥。默认开启，`FLOW_TOOL_TRACE=0` 关闭；文件超过 5MB 轮转为 `.1`。`flow trace summary [--since 24h]` 按工具/agent 输出次数、失败数与失败率；`--json` 返回 `{total,tools,agents}`。
 
+**preset：pf-worker / pf-lead（T-20261114214939 / T-20261115212101）**：两者都由 `index.js` 在 `agentPresets` 服务可用时程序化注册，共用排除规则——无 `dsh-tool-bash`、`dsh-tool-bash-persistent`、`dsh-tool-executor-ptc`（无 `run_code`）、无 `dsh-ops`；`dsh-tool-fs` 以 `{read:true,readImage:true,write:false,edit:false,applyPatch:false}` 挂载。`pf-worker` 用于实现者，`pf-lead` 用于主会话：只建卡/调度/看状态，保留全部 `flow_*`、`send_message`/`subagent`/`list_agents`/`interrupt_agent`/`todo_write` 与只读查看。主会话切换由用户 profile 的 `agentPreset` 决定，插件不自我切换。
+
 **派工回执规范（T-20261115110732）**：派工 prompt 默认包含「回执规范」段：必填 `task/role/status/verdict/needs`；`sha256` 只写「N 个文件已改，hash 见卡」；单封 ≤40 行；原始输出仅 `blocked` 时贴且 ≤15 行；不贴完整 diff/日志/测试清单。目的是压缩对话 token，同时保留可验收的最小字段集。
 
 **分析与实现合并（T-20261115104803-02）**：`contract.dispatch.mergeAnalysisImplementation` > `config.dispatch.mergeAnalysisImplementation`，默认 false。开启后同一张卡的 analyzer 与 implementer 由**同一个 builder 代理**依次承担：analyzer 派工 spawn `builder`，implementer 入口命中同卡 builder 且无 open claim 时用 `deliverPrompt` 复用（不新 spawn）；但**复用前必须校验工具面**：builder 的 `preset` 与当前角色要求的 preset 不一致时放弃复用，按 preset 重新 spawn（宁可多一个代理，不让受限角色复用全量代理）。阶段机与回执不变（仍记 analyzer/implementer，role 字段不改成 builder）。reviewer 始终独立 spawn，且绝不复用同一张卡的 builder。关闭时行为与 per-task 完全一致。
@@ -1109,6 +1111,20 @@ precommit 的第 5 步 `decision-trailer`（`flow gate decision-trailer`）约�
   也不假装通过——真正的判定在 commit-msg）；未装 hook 时，暂存区为空的 C 回退路径**要求** env 传入消息，
   否则按「缺 trailer」失败并提示如何提供。
 - 非策略文件的提交不读消息、直接通过（`skipped:true`，`code=no-policy-files`）；非 git 工作树跳过。
+### 3.3.4 precommit 性能档（T-20261115211300）
+
+`flow gate run` 运行阶段门禁时支持三档收缩，总时延由最慢步骤决定：
+
+- `--scope changed`（默认）：只改 `*.md`/`docs/` → 跳过 `tests`/`selftest`（步骤 `skipped:true, reason:'docs-only'`）；
+  改 `lib/x.mjs` → `tests` 步只跑 `test/*x*.test.mjs`（无匹配回退全量）。`--scope full` 与旧行为等价（仍注入超时）。
+- `--fast`：只跑 whitespace/decisions/tasks-format/commit-scope/description/module-domain 等秒级步骤；其余标 `reason:'fast'`。
+- `--step <id>`：只跑指定步骤（失败后单步重跑，不逼全量）。
+
+时间纪律：`node --test` 统一注入 `--test-timeout=60000`（单用例 60s）；`tests`/`selftest` 整步 wall-clock 上限 180s；
+超时按失败处理，步骤 tail 保留卡住的用例名。秒级步骤并发执行、`tests`/`selftest` 串行。
+每条运行记录带 `skippedSteps`、`slowestSteps`（Top3）、`scope`、`docsOnly`；人类输出打印「慢步骤 Top3」与失败步骤的
+`重跑单步：flow gate run <gate> --step <id>`。
+
 ### 3.4 运行记录 `logs/<gateId>/<timestamp>.json`
 
 ```jsonc

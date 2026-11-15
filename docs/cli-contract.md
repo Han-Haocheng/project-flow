@@ -136,7 +136,7 @@ stderr 只在极少数非契约场景出现（见 §8）。
 | flow gate enable | 记录 gate |
 | flow gate disable | 记录 gate |
 | flow gate rm | 对象（必填 id·removed） |
-| flow gate run | 联合（记录 gateRun / 对象（必填 phase·runs·skipped·segments）） |
+| flow gate run | 联合（记录 gateRun / 对象（必填 phase·runs·skipped·segments；可选 scope·docsOnly·skippedSteps·slowestSteps））；支持 --fast / --scope changed|full / --step <id> |
 | flow gate rules | 联合（开放对象（必填 files·baselineAt） / 开放对象（必填 ok·baselineAt） / 开放对象（必填 changed）） |
 | flow gate logs | 数组<记录 gateRun> |
 | flow gate install-hook | 对象（必填 hook·gitRoot·phase·installed·removed·changed·hooksPath —— hooksPath=core.hooksPath，null 表示 .git/hooks） |

@@ -117,13 +117,15 @@ test('超时：挂起用例按 --test-timeout 失败并报出用例名；human �
   addPrecommit(root, contract, [
     { id: 'tests', run: 'node --test --test-timeout=300 test/slow.test.mjs', expect: 'exit 0', timeoutSeconds: 5 },
   ])
-  const json = runGate(root, 'precommit', [])
+  const env = { ...process.env }
+  delete env.NODE_TEST_CONTEXT
+  const json = runGate(root, 'precommit', [], env)
   assert.equal(json.code, 0)
   const step = json.json.data.steps.find((item) => item.id === 'tests')
   assert.equal(step.ok, false, '挂起必须按失败处理')
   assert.ok(/stuck-case|timed out/i.test(String(step.tail)), '必须报出卡住的用例名：' + step.tail)
 
-  const human = spawnSync(process.execPath, [BIN, '--root', root, 'gate', 'run', 'precommit'], { cwd: root, encoding: 'utf8' })
+  const human = spawnSync(process.execPath, [BIN, '--root', root, 'gate', 'run', 'precommit'], { cwd: root, encoding: 'utf8', env })
   assert.equal(human.status, 0)
   assert.match(human.stdout, /慢步骤 Top3/)
   assert.match(human.stdout, /重跑单步：flow gate run precommit --step tests/)
