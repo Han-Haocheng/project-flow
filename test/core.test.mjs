@@ -2897,7 +2897,8 @@ test('initProject 种子门禁：5 条默认清单、幂等、已有门禁不种
   assert.ok(byId.precommit.steps[3].run.includes(expectedBin), byId.precommit.steps[3].run)
   assert.match(byId.precommit.steps[3].run, /check description$/)
   assert.equal(byId.precommit.steps[3].expect, 'exit 0')
-  assert.equal(byId.tests.steps[0].run, 'node --test test/')
+  assert.equal(byId.tests.steps[0].run, 'node --test --test-timeout=60000 test/')
+  assert.equal(byId.tests.steps[0].timeoutSeconds, 180)
 
   // 幂等：再 init 一条都不加
   const second = initProject(root, { name: 'seed' })

@@ -77,7 +77,7 @@ const BOOL_FLAGS = new Set([
   // T-20261113153750：worktree 合流/清理开关
   'skip-gates', 'delete-branch',
   // T-20261113163323：done 无 reviewer 回执时的显式覆盖（必须配 --reason）。
-  'no-dispatch', 'keep', 'force-unlock',
+  'no-dispatch', 'force-unlock',
   // T-20261115110334：`flow instruction list --unread`（inbox 里未归档即未读）。
   'unread',
 ])
