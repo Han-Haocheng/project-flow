@@ -1,0 +1,48 @@
+// T-20261115212101：pf-lead 组合与 pf-worker 同机制：无 bash/ptc/ops/写。
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+
+import { apply } from '../index.js'
+
+function fakeHost() {
+  const registered = []
+  const presetRegistry = {
+    async compositionInventory() {
+      return [{ rows: [
+        { moduleName: 'dsh-tool-fs' },
+        { moduleName: 'dsh-tool-bash' },
+        { moduleName: 'dsh-tool-bash-persistent' },
+        { moduleName: 'dsh-tool-executor-ptc' },
+        { moduleName: 'dsh-ops' },
+        { moduleName: 'dsh-tool-flow' },
+        { moduleName: 'dsh-tool-subagent' },
+      ] }]
+    },
+    async register(spec) { registered.push(spec); return () => {} },
+  }
+  const tools = { register() { return () => {} }, guard() { return () => {} }, get() { return undefined } }
+  const ctx = {
+    get(name) {
+      if (name === 'tools') return tools
+      if (name === 'agentPresets') return presetRegistry
+      if (name === 'workingDirectory') return { get: () => '/tmp/pf-lead-test' }
+      return undefined
+    },
+    effect(fn) { const d = fn(); return () => { if (typeof d === 'function') d() } },
+    on() { return () => {} },
+    logger: { warn() {} },
+  }
+  return { ctx, registered }
+}
+
+test('pf-lead：注册组合内无 bash / ptc / ops / fs 写', async () => {
+  const { ctx, registered } = fakeHost()
+  apply(ctx, {})
+  for (let i = 0; i < 50 && registered.length < 2; i++) await new Promise((resolve) => setTimeout(resolve, 5))
+  const lead = registered.find((spec) => spec.id === 'pf-lead')
+  assert.ok(lead, '必须注册 pf-lead：' + registered.map((s) => s.id).join(','))
+  const names = lead.plugins.map((p) => p.name)
+  assert.equal(names.some((name) => /dsh-tool-bash|dsh-tool-executor-ptc|dsh-ops/.test(name)), false, '不得含 bash/ptc/ops')
+  const fs = lead.plugins.find((p) => /dsh-tool-fs$/.test(p.name))
+  assert.deepEqual(fs?.config, { read: true, readImage: true, write: false, edit: false, applyPatch: false })
+})

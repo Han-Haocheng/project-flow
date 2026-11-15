@@ -744,15 +744,35 @@ export function apply(ctx, config) {
             warnMount('pf-worker preset skipped: agentPresets roster has no readable rows', ctx)
             return
           }
+          const plugins = names.map((name) => (/dsh-tool-fs$/.test(name)
+            ? { name, config: { read: true, readImage: true, write: false, edit: false, applyPatch: false } }
+            : { name }))
+          /* T-20261115212101：pf-lead = 只建卡/调度/看状态。与 pf-worker 共用同一套过滤：
+             无 bash、无持久 bash、无 executor-ptc（run_code）、无 dsh-ops，fs 只读。 */
           dispose = await presetRegistry.register({
             id: 'pf-worker',
             name: 'Project Flow Worker',
             description: 'project-flow implementer preset: read + edit_unit + tests + git_read; no bash/run_code/ops-write/fs-write',
             order: 90,
-            plugins: names.map((name) => (/dsh-tool-fs$/.test(name)
-              ? { name, config: { read: true, readImage: true, write: false, edit: false, applyPatch: false } }
-              : { name })),
+            plugins,
           })
+          let leadDispose
+          try {
+            leadDispose = await presetRegistry.register({
+              id: 'pf-lead',
+              name: 'Project Flow Lead',
+              description: 'project-flow lead preset: flow_* + agent messaging + read-only inspection; no bash/run_code/ops-write/fs-write',
+              order: 91,
+              plugins,
+            })
+          } catch (error) {
+            warnMount(`pf-lead preset registration failed: ${brief(error)}`, ctx)
+          }
+          const workerDispose = dispose
+          dispose = () => {
+            if (typeof workerDispose === 'function') Promise.resolve(workerDispose()).catch(() => {})
+            if (typeof leadDispose === 'function') Promise.resolve(leadDispose()).catch(() => {})
+          }
         } catch (error) {
           warnMount(`pf-worker preset registration failed: ${brief(error)}`, ctx)
         }
