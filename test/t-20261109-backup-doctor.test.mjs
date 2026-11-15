@@ -253,3 +253,18 @@ test('flow doctor：心跳目录 hint 使用实际 heartbeats.dir（自定义目
   assert.match(heartbeats.hint, /custom-beats/)
   assert.doesNotMatch(heartbeats.hint, /\.agents\/heartbeat/)
 })
+
+test('doctorReport：.agents 未忽略时提示台账会被 add -A 入库，并给 gitignore 建议', () => {
+  const root = freshProject('gitignore')
+  fs.rmSync(path.join(root, '.gitignore'), { force: true })
+  spawnSync('git', ['init', '-q'], { cwd: root })
+  fs.writeFileSync(path.join(root, 'README.md'), 'x\n')
+  spawnSync('git', ['-C', root, 'add', 'README.md'])
+  spawnSync('git', ['-C', root, '-c', 'user.email=a@b', '-c', 'user.name=a', 'commit', '-qm', 'i'])
+  const report = doctorReport(root)
+  const finding = report.findings.find((item) => item.id === 'git-ignored')
+  assert.ok(finding, JSON.stringify(report.findings))
+  assert.match(finding.message, /git add -A.*台账/)
+  assert.match(finding.hint, /gitignore/)
+  assert.match(finding.hint, /.agents\//)
+})
