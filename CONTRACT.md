@@ -68,10 +68,11 @@ POST `/api/project-flow/init`，仍走同一 `lib/core.mjs`）：实验（含 pa
 | `lib/heartbeats/records.mjs` | **心跳域**（Phase 1）：心跳根归一、存活证据、读写 API、GC 与面板投影。不 import core；任务建卡能力由 `configureHeartbeats` 注入 | core、CLI |
 | `lib/backup.mjs` | 台账本地快照与体检：`createBackup`/`listBackups`（跳过 `worktrees`/`tmp`、按 `keep` 剪枝）、`doctorReport`（契约/目录/git 忽略/快照新鲜度）、`backupHealthWarning`。**不 import core**，供 CLI 与宿主使用 | CLI、`lib/host/session.mjs` |
 | `lib/stage.mjs` | 九阶段状态机（`stage` 表/边/`stage→status` 派生）**唯一真源**；只有数据，不捕获不派工（派工在 `lib/dispatch.mjs`） | core |
-| `lib/worktree.mjs` | 每线一 worktree：`flow worktree new/list/merge/remove`、manifest `.agents/flow/worktrees.json`、派工时的线分配（A1，T-20261113153750） |
+| `lib/worktree.mjs` | 每线一 worktree：`flow worktree new/list/merge/remove/gc`、`list --stale` 待回收视图、manifest `.agents/flow/worktrees.json`、派工时的线分配（A1，T-20261113153750；回收与 scope 线 T-20261115195135-02） |
 | `lib/dispatch.mjs` | P3b 派工核心：`queued-* → 角色` 映射（analyzer/implementer/reviewer）、角色提示词、派工回执（写 `checkpoints`）、`subagents` 服务取用。**不 import core**（core 由工具层注入），纯函数可单测 | `lib/tools/tasks.mjs` |
 | `lib/capture.mjs` | P1 捕获流水线（**2026-11-11 起默认关闭，`config.capture: true` 才开**）：pre-step 过滤/去重后**立即落盘**（`captureTurnStart`），turn-stopping 的 `captureTurnStop` 只作兜底（pending 空即 no-op）；产出 §9 状态块与栈顶选取。**不 import core**（core 由 `index.js` 注入） | `index.js` |
 | `lib/checks.mjs` | `flow check` 的脚本类检查执行器。**不 import core**（可独立工作） | `bin/flow.mjs`（动态 import） |
+| `lib/instructions.mjs` | 面板指令 inbox 的**唯一归档实现**（T-20261115110334）：`readInbox`（未归档项，at 倒序）、`unreadCount`、`ackInstructions`（移入 `inbox/archive/` + 追加 `instruction-audit.jsonl`）。HTTP ack 路由与 CLI `flow instruction list|ack` 共用；纯文件操作，不 import core/host | `lib/host/routes.mjs`、`lib/state-snapshot.mjs`、`lib/cli/instructions.mjs` |
 | `lib/state-snapshot.mjs` | 面板只读快照装配；同时是**降级网关**（`requireCore`/`coreModule`）：除 MCP 外所有 adapter 均经 `lib/backend/api.mjs`，网关只服务 `index.js` 的启动降级探测与 state-degradation 测试（正常读写路径不再走它） | `index.js`（降级探测）、`lib/plugin/*`（warnings） |
 | `lib/tools/subtasks.mjs` | P4 `flow_subtask` 工具：`add`（子任务直接落 `queued-analysis`）/ `update`（仅 notes+stage，走 `assertTransition`）/ `remove`（**软关闭**：`stage=done` + `notes` 追加 `[removed]`，不物理删除）；写入一律走 core 的 `addTask`/`updateTask` | index.js |
 | `lib/commands.mjs` | D-02 命令解析（`建议/继续/暂停/开始/决策/状态`）：**只识别、不执行**；capture 对 `/` 前缀不入账，reminder 只注入一行给模型看 | `index.js`（reminder） |
@@ -748,6 +749,24 @@ manifest 声明的所有路径（`store.root`、`experiments.dir`、`tasks.dir`�
 `config.dispatch.auto` 是插件 mount 配置，`config.autoDispatch` 与宿主 `settings.autoDispatch` 是**已废弃旧键**，
 仍被尊重（优先级 `contract.dispatch.auto` > `config.dispatch.auto` > `config.autoDispatch` > `settings.autoDispatch`），但读到时写一次
 `deprecation warning`（按进程去重）。都没写时按当前 hard 默认 **关**；默认值本卡不翻转。
+
+**重启/中断后的补偿扫描（T-20261115102534-02）**：插件 mount 后**一次**延时扫描（不引入周期扫描），
+默认 `5s`，`ctx.effect` 内 `setTimeout` + `unref`，dispose/重新 apply 时清掉未触发的定时器。
+开关：`contract.dispatch.resume` > `config.dispatch.resume`（默认 true），`false` 或 env
+`PROJECT_FLOW_RESUME_SCAN=0|off|false|no` 关闭；延时 `dispatch.resumeDelaySeconds`（0–600，默认 5）/
+env `PROJECT_FLOW_RESUME_SCAN_DELAY_MS`；冷却 `dispatch.resumeCooldownSeconds`（默认 60，按卡）。
+扫描根：活 root 会话的 `agents.roots()` 经 `resolveProjectRoot` 去重（linked worktree 归一到主树），无 root 时退 `workingDirectory`。
+候选 = 六个派工入口阶段（`queued-analysis|analyzing|queued-implementation|implementing|queued-review|reviewing`）
+中**无活 claim** 的卡，外加非入口阶段上的遗留 open 工单（记 `skip:stage:<stage>`）。
+逐卡判定：`cancelled|archived` → `skip:cancelled|archived`，并把遗留 open 工单以 **`outcome:'expired'`**（不是 `failed`）收尾、
+`claim.outcome='aborted'` 释放；活 claim → `skip:claim-live`；死 claim → 先 expired 收口再重派；
+冷却内 → `skip:cooldown`；派工失败 → `skip:dispatch-failed`（detail 进缓存）。**从不写 stage**；
+`dispatch.auto=false` 时逐候选记 `skip:auto-off`、零写入。
+幂等：`.agents/flow/resume-scan.json`（schema 1 + `attempts` ≤200 条，原子写），**只在真的派工/回收时落盘**；
+缓存只是提示，`tasks` 里的 open 工单仍是最终互斥。
+已知边界：① 判活只看本进程 `agents` 注册表，跨 DSH 进程可能重复 spawn（台账锁只能挡第二张工单）；
+② 遗留 open `dispatch` 回执（无队列入单）记 `skip:claim-unknown`，需人工 `dispatch-close`；
+③ 撤销卡 failed 噪音的根因在 settle/`closeDispatchedChild` 路径，本扫描只保证自己不再产出 failed。
 
 **单元编辑：edit_unit（T-20261114212257-02）**：入参 `{path,unitId,expectedRevision,edits[]}`。校验链：unitId 必须属于 path → path 必须在调用者当前卡 `scope.allow` 内 → 文件 sha256 必须匹配 → 每条 `oldText` 命中的行区间必须完整落在单元 `range` 内；任一失败整笔拒绝（越界错误带行号与所属单元，未命中/歧义/重叠同样拒绝）。成功返回 `{ok,path,unitId,revision,previousRevision,applied}`。单元缺失提示 `flow unit add`。`units.enforce` 开启后 write/edit 应改走本工具；生成类工具（desc build/doc-counts/gate add）豁免。
 
@@ -1627,8 +1646,10 @@ worktree 即主工作区；失败时用 `git rev-parse --git-common-dir` 推导�
 
 - **布局**：工作树在 `<repo>/.worktrees/<name>`，分支 `line/<name>`；`.worktrees/` 与 `.agents/` 都必须 gitignore。
 - **台账仍在主工作区**：`git worktree` 里没有 `.agents` 副本；`resolveProjectRoot` 把 linked worktree 的台账根重定向回主树。树内只做代码编辑、git 提交、本地构建/测试。
-- **manifest**：`.agents/flow/worktrees.json` 记录 `{name, branch, path, card, base, status: active|merged|removed, created_at, merged_at?, merge_commit?, removed_at?}`；CLI 的 `list` 另附实时字段 `present/ahead/dirty`。
-- **CLI**：`flow worktree new <name> [--card T-id] [--base rev]` · `list` · `merge <name> [--skip-gates] [--message]` · `remove <name> [--force] [--delete-branch]`。建树要求主树干净；合流/删除只允许在主工作区执行。
+- **manifest**：`.agents/flow/worktrees.json` 记录 `{name, branch, path, card, cards?, base, status: active|merged|removed, created_at, merged_at?, merge_commit?, removed_at?}`（`cards` 是作用域线跨卡复用的卡列表，旧记录只有 `card` 时按单卡判定）；CLI 的 `list` 另附实时字段 `present/ahead/dirty/unmerged/cardDone`。
+- **CLI**：`flow worktree new <name> [--card T-id] [--base rev]` · `list [--stale]` · `merge <name> [--skip-gates] [--message]` · `remove <name> [--force] [--delete-branch]` · `gc [--dry-run]`。建树要求主树干净；合流/删除只允许在主工作区执行。
+- **回收（T-20261115195135-02）**：`flow worktree gc [--dry-run]` 只收 `active` 且卡已全 `done/archived` 的线；**跳过** removed/absent、`ahead>0`（有未合流提交）、dirty、卡仍在 open、无卡归属；`--dry-run` 只输出待清理清单、零写入；**只删工作树、分支保留**（删分支仍走 `remove --delete-branch`）。`list --stale` 只列「卡已 done 但树还活」的线并标 `cardDone`。
+- **线名（T-20261115195135-02）**：默认一卡一树（`line = 任务 id 小写`）；`dispatch.scoped` 开启且派工带 scope 时线名取 `(role, scope)` 归一后的 `scopeLineName`，`mergeAnalysisImplementation` 开启时 role 记 `builder`；默认行为不变。
 - **合流（唯一闸门）**：Lead 在主工作区 `worktree merge`；合前依次跑 `flow check description` 与 `flow gate run --phase commit --json`（门禁失败以 `data.ok=false` 表达，必须读 JSON，不能只看退出码），随后 `git merge --no-ff`。冲突时自动 `merge --abort` 并列出冲突文件，主线 HEAD 不动。
 - **回滚**：失败线用 `flow worktree remove <name> --force --delete-branch` 独立丢弃，主线不受影响；已合流线也可 remove 清目录，分支保留（除非显式 `--delete-branch`）。
 - **命名开关**：manifest `.agents/flow/worktrees.json` 的 `config.naming`（`flow worktree config --naming task|scope`）。默认 `task`＝一卡一树（任务 id 小写）；`scope`＝按 `(role, scope)` 共线（`line/<role>-<scope-slug>`，与 dispatch.scoped/merge builder 复用键对齐；缺 scope 回退一卡一树）。
@@ -1823,6 +1844,9 @@ flow decision show   <id>
 flow decision answer <id> --choice C [--note N] [--by user|agent]
 flow decision withdraw <id> --reason R [--by user|agent]
 flow decision gc     [--days N] [--dry-run]
+
+flow instruction list [--unread]           # 未归档（未读）指令，at 倒序
+flow instruction ack  --id <I-id> | --all  # 读走即归档；--id 未命中 exit 3；审计 actor=cli
 
 flow desc status [--json]
 flow desc build  [--dry-run]
@@ -2924,7 +2948,7 @@ linked worktree 里的会话读写同一份心跳；解析降级时记 `heartbea
 | GET | `/api/project-flow/state?root=<dir>` | 只读投影：实验树、任务、门禁、心跳、决策 |
 | POST | `/api/project-flow/init` | 初始化台账（`{root}`），走 core |
 | POST | `/api/project-flow/gate` | 门禁开关（`{root, id, enabled}`），走 core |
-| POST | `/api/project-flow/instruction/ack` | 读走即归档（`{root,id?|all:true}`）：inbox 文件移到 `inbox/archive/`，返回 `{acked,unreadCount}`；审计 `delivery=ack` |
+| POST | `/api/project-flow/instruction/ack` | 读走即归档（`{root,id?|all:true}`）：inbox 文件移到 `inbox/archive/`，返回 `{acked,unreadCount}`；命中才写审计 `delivery=ack`（未命中不写，仍 200 + `acked:[]`） |
 | POST | `/api/project-flow/instruction` | 面板指令投递（`{root,text,cardId?,actor?}`）：优先注入宿主 sessions（delivery=session），不支持则写 `.agents/flow/inbox/<id>.json`（delivery=inbox）；同 text+cardId 未读去重；每条追加 `instruction-audit.jsonl(at,text,actor,delivery)`；**只投递不执行** |
 | POST | `/api/project-flow/decision/answer` | 面板回答决策（`{root,id,choice,note?,expectedRevision?}`）；choice 必须命中 options（approval=approve/reject）；answered→409，不存在→404，缺 choice→400，stale expectedRevision→409；走 `answerDecision`（`answer.by=user`） |
 | POST | `/api/project-flow/config` | 配置写入（`{root,key,value,expectedRevision,actor?,reason?}`）；`expectedRevision` **必填**（缺→400 `missing-expected-revision`，先 GET state 取 revision）；与 `flow config set` 共用 `writeContractConfig`（写锁 + CAS + 审计）；响应 `{ok,data:{key,value,revision,writtenRoot}}`，linked worktree 的 `writtenRoot` 指主工作树；stale→409，非法键/值/无 store→400 |
@@ -3385,7 +3409,16 @@ H7/H8/H10/H11 新口径。
 ### 9.4 面板决策节（`GET state` 的 `decisions`）
 
 - 面板指令：`POST /api/project-flow/instruction` 只投递到 Lead 会话（或 inbox），不执行特权动作；
-  payload 增加 `inbox = {pending:[{id,at,text,cardId?}], unreadCount}`，无 store/读取失败降级为空。
+  payload 增加 `inbox = {pending:[{id,at,text,cardId?}], unreadCount, suggestedCommand}`：`pending`
+  按 `at` 倒序（前 3 条即最近未读摘要，最多 20 条），`suggestedCommand` 是可直接执行的
+  `flow instruction ack --id '<首条 id>'`（id 走 POSIX 单引号转义，无未读时 `null`）；无 store/
+  读取失败降级为空。`flow instruction list --unread` 与默认列表同集合（inbox 本身只含未归档项），
+  该 flag 是脚本显式口径。
+  Lead 每轮先 `flow instruction list --unread`，处理完用 `flow instruction ack --id/--all`
+  归档（与 HTTP ack 共用 `lib/instructions.mjs`，审计 actor 分别为 `cli` / `panel`）。
+  **未命中不写审计**：`--id` 指定的指令不存在或已归档时，不移动任何文件、**不追加 ack 审计**；
+  `flow instruction ack` 退 3（`not-found`），`POST instruction/ack` 仍返回 200 + `acked:[]`
+  （HTTP 侧只读语义，不把「没这条」当成服务错误）。
 
 - 面板可写：`POST /api/project-flow/decision/answer`（HTTP 即用户动作，不受子会话写门限制）；
 - `decisions.open`（T-20261114162553）：open 决策按 `asked_at` 倒序、上限 10，行含

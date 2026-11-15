@@ -27,6 +27,7 @@ import { cmdTask } from '../lib/cli/tasks.mjs'
 import { cmdGate } from '../lib/cli/gates.mjs'
 import { cmdHeartbeat } from '../lib/cli/heartbeat.mjs'
 import { cmdDecision } from '../lib/cli/decisions.mjs'
+import { cmdInstruction } from '../lib/cli/instructions.mjs'
 import { cmdDesc } from '../lib/cli/desc.mjs'
 import { cmdCheck } from '../lib/cli/check.mjs'
 import { cmdAspect } from '../lib/cli/aspect.mjs'
@@ -75,6 +76,8 @@ const BOOL_FLAGS = new Set([
   'skip-gates', 'delete-branch',
   // T-20261113163323：done 无 reviewer 回执时的显式覆盖（必须配 --reason）。
   'no-dispatch',
+  // T-20261115110334：`flow instruction list --unread`（inbox 里未归档即未读）。
+  'unread',
 ])
 const VALUE_FLAGS = new Set([
   'root', 'name', 'keep', 'stale-hours',
@@ -195,9 +198,11 @@ export const SPEC = Object.freeze({
   }),
   worktree: Object.freeze({
     new: { flags: ['name', 'card', 'base'] },
+    // T-20261115195135-02：--stale 只列「卡已 done 但树还活」的线。
     list: { flags: ['stale'] },
     merge: { flags: ['name', 'skip-gates', 'message'] },
     remove: { flags: ['name', 'force', 'delete-branch'] },
+    // T-20261115195135-02：回收已合流/卡全 done 的树（--dry-run 只列清单）。
     gc: { flags: ['dry-run'] },
     config: { flags: ['naming'] },
   }),
@@ -236,6 +241,11 @@ export const SPEC = Object.freeze({
     answer: { flags: ['id', 'choice', 'note', 'by', 'gate'] },
     withdraw: { flags: ['id', 'reason', 'by', 'gate'] },
     gc: { flags: ['days', 'dry-run'] },
+  }),
+  // T-20261115110334：面板指令收件箱的消费面（与 HTTP ack 路由共用归档实现）。
+  instruction: Object.freeze({
+    list: { flags: ['unread'] },
+    ack: { flags: ['id', 'all'] },
   }),
   // T-20261108 D4：描述台账命令面（spec §9）。每个 handler 真正读的 flag 都在这张
   // 表里；`id` 声明在 plan/apply 上，是因为位置参数 `<T-id>` 由 main 归一到 flags.id。
@@ -463,6 +473,8 @@ async function dispatch(ctx, parsed) {
       return cmdHeartbeat(ctx, sub)
     case 'decision':
       return cmdDecision(ctx, sub)
+    case 'instruction':
+      return cmdInstruction(ctx, sub)
     case 'desc':
       return cmdDesc(ctx, sub)
     case 'check':
@@ -478,7 +490,7 @@ async function dispatch(ctx, parsed) {
     case 'worktree':
       return cmdWorktree(ctx, sub)
     default:
-      throw new CliError('usage', `未知命令 "${command}"（可用 init|status|exp|task|gate|heartbeat|decision|desc|check|config|unit|worktree；-h 查看帮助）`)
+      throw new CliError('usage', `未知命令 "${command}"（可用 init|status|exp|task|gate|heartbeat|decision|instruction|desc|check|config|unit|worktree；-h 查看帮助）`)
   }
 }
 
@@ -655,7 +667,7 @@ async function main() {
     throw new CliError('usage', `多余的参数：${extra.slice(1).join(' ')}`)
   }
   if (
-    (['exp', 'task', 'gate', 'decision', 'desc', 'unit'].includes(command) &&
+    (['exp', 'task', 'gate', 'decision', 'instruction', 'desc', 'unit'].includes(command) &&
       [
         'show', 'update', 'rm', 'run', 'logs', 'enable', 'disable', 'answer', 'withdraw',
         // task-83 P3b：`flow task link T-xxx --team B-yyy` / `flow task unlink T-xxx`
@@ -672,11 +684,14 @@ async function main() {
         'art',
         // T-20261113155234：`flow task dispatch-queue|ack|close <id>`
         'dispatch-queue', 'dispatch-ack', 'dispatch-close',
+        // T-20261115110334：`flow instruction ack <I-id>`（--id 仍可用）。
+        'ack',
       ].includes(action) &&
       // `gate run --phase X` takes no id；`desc show` 是展示命令，不带 id。
       !(command === 'gate' && action === 'run' && parsed.flags.phase !== undefined) &&
       !(command === 'unit' && action === 'verify') &&
       !(command === 'unit' && action === 'add') &&
+      !(command === 'instruction' && action === 'ack' && parsed.flags.all === true) &&
       !(command === 'desc' && action === 'show')) ||
     // 心跳只有 `rm <session>` 把会话 id 作为位置参数（start/update/end 的
     // `--session` 是 flag，不走这条路径）。

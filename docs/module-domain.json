@@ -251,7 +251,8 @@
         "scripts/worktree-merge.mjs",
         "test/t-20261114-worktree.test.mjs",
         "lib/units/",
-        "test/t-20261114-units.test.mjs"
+        "test/t-20261114-units.test.mjs",
+        "test/t-20261115102534-02-resume-scan.test.mjs"
       ],
       "shared": [
         "lib/core.mjs",
@@ -706,9 +707,12 @@
         "lib/mcp/",
         "bin/flow.mjs",
         "bin/mcp.mjs",
+        "lib/instructions.mjs",
         "lib/worktree.mjs",
         "test/t-20261114212916-e2e-real.test.mjs",
-        "test/t-20261113153750-worktree.test.mjs"
+        "test/t-20261115202000-instruction-cli.test.mjs",
+        "test/t-20261113153750-worktree.test.mjs",
+        "test/t-20261115195135-worktree-lifecycle.test.mjs"
       ],
       "shared": [],
       "sections": {
@@ -728,7 +732,8 @@
         "test/t-20261111-mcp.test.mjs",
         "test/cli-json-contract.test.mjs",
         "test/t-20261114212916-e2e-real.test.mjs",
-        "test/t-20261113153750-worktree.test.mjs"
+        "test/t-20261113153750-worktree.test.mjs",
+        "test/t-20261115195135-worktree-lifecycle.test.mjs"
       ],
       "semantics": "CLI 与 MCP：唯一可执行是 flow（mcp-serve 子命令承载 MCP，bin/mcp.mjs 仅为已弃用的兼容别名），负责参数面、命令分发、输出契约与完整工作流编排。"
     },

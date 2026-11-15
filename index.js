@@ -156,6 +156,7 @@ import {
   ROOT_SESSION_HEARTBEAT_ONLY,
 } from './lib/host/session.mjs'
 import { registerToolTrace } from './lib/host/tool-trace.mjs'
+import { registerResumeScan } from './lib/host/resume.mjs'
 import { handleConfig, handleDecisionAnswer, handleGate, handleInit, handleInstruction, handleInstructionAck } from './lib/host/routes.mjs'
 import { applyTeamBoard, rememberTeamCaller, teamStatusFor } from './lib/host/team.mjs'
 import {
@@ -783,6 +784,15 @@ export function apply(ctx, config) {
     registerAgentCreated(ctx, captureState, settings, sessionHooks)
   } catch (error) {
     warnMount(`capture/enforce: registration failed: ${brief(error)}`, ctx)
+  }
+  // 重启补偿扫描（T-20261115102534-02）：宿主重启后卡在 working 阶段的卡不会再有
+  // `subagent/end` 收口事件，挂载后延时跑一次，把「没人还在干」的卡重新派工。
+  // 默认 5 秒（config.dispatch.resumeDelaySeconds / PROJECT_FLOW_RESUME_SCAN_DELAY_MS 可调）；
+  // 关自动派工的项目只做诊断、不写台账；失败只记 mount warning，绝不挡挂载。
+  try {
+    registerResumeScan(ctx, { config })
+  } catch (error) {
+    warnMount(`resume scan: registration failed: ${brief(error)}`, ctx)
   }
   // Lifecycle close is independent of `capture`: see registerAgentDisposed.
   registerAgentDisposed(ctx)

@@ -70,7 +70,9 @@ function stageSnapshotCopy(label) {
   // Only this one module is copied on purpose: `core.mjs` stays ABSENT, because
   // a missing core is exactly what these probes are meant to simulate.
   // T-20261115105613：state-snapshot 现在静态 import gates/global.mjs（面板门禁下拉数据）。
-  for (const dep of ['util.mjs', 'stage.mjs', 'gates/global.mjs']) {
+  // T-20261115110334：state-snapshot 读 inbox 走 lib/instructions.mjs（与 CLI 同一份
+  // readInbox），它自身又 import util/time.mjs——副本必须带上这两条依赖。
+  for (const dep of ['util.mjs', 'util/time.mjs', 'stage.mjs', 'gates/global.mjs', 'instructions.mjs']) {
     const depCopy = path.join(lib, dep)
     fs.mkdirSync(path.dirname(depCopy), { recursive: true })
     fs.copyFileSync(path.join(REPO, 'lib', dep), depCopy)

@@ -171,10 +171,12 @@ test('gc：dry-run 只列可回收；跳过 dirty/ahead；合并后回收幂等'
 
   const dry = runNode(root, ['worktree', 'gc', '--dry-run'])
   assert.equal(dry.code, 0, dry.stdout + dry.stderr)
-  const removable = dry.json.data.filter((item) => item.removable === true).map((item) => item.name)
-  assert.deepEqual(removable, ['done-line'])
-  assert.equal(dry.json.data.find((item) => item.name === 'ahead-line').reason, 'ahead')
-  assert.equal(dry.json.data.find((item) => item.name === 'dirty-line').reason, 'dirty')
+  // T-20261115195135-02 起 gc 返回对象 {dryRun, candidates, cleaned, skipped}
+  assert.equal(dry.json.data.dryRun, true)
+  assert.deepEqual(dry.json.data.cleaned, [])
+  assert.deepEqual(dry.json.data.candidates.map((item) => item.name), ['done-line'])
+  assert.equal(dry.json.data.skipped.find((item) => item.name === 'ahead-line').reason, 'unmerged')
+  assert.equal(dry.json.data.skipped.find((item) => item.name === 'dirty-line').reason, 'dirty')
 
   const stale = runNode(root, ['worktree', 'list', '--stale'])
   // --stale 只看「卡已 done 但线仍 active」，dirty 不影响可见性（gc 才跳过 dirty）。
@@ -184,7 +186,7 @@ test('gc：dry-run 只列可回收；跳过 dirty/ahead；合并后回收幂等'
   assert.equal(gc.code, 0, gc.stdout + gc.stderr)
   assert.ok(!fs.existsSync(path.join(root, '.worktrees/done-line')))
   const again = runNode(root, ['worktree', 'gc', '--dry-run'])
-  assert.equal(again.json.data.some((item) => item.name === 'done-line'), false, 'gc 幂等：已移除线不再进清单')
+  assert.equal(again.json.data.candidates.some((item) => item.name === 'done-line'), false, 'gc 幂等：已移除线不再进清单')
 })
 
 test('.worktrees/ 是统一忽略目录：desc build 不收集、check description 不报 missing-semantics', () => {
