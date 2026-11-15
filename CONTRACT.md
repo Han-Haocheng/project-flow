@@ -3569,6 +3569,25 @@ Web Client 按 `tool.client.toolview` 槽位（key = 工具线名）派生视图
   `docs/units.json`（确定性内容，无时间戳）。
 - **命令（只读查看 + 生成）**：`flow unit list [--file F] [--module M]`、`flow unit show <id>`、
   `flow unit verify [--check]`（`--check` 只校验不写盘）。写单元（edit_unit）留给后续卡。
+### 新单元注册与切片判定（T-20261114213659）
+
+- **登记位置选定 `docs/module-domain.json` 的 `sections`**（不另立 units 覆盖表）：单元本来就是 sections 的派生视图，
+  两处各写一份会漂移。`flow unit add <file> --anchor <名> --module <id> --from <锚点行> [--to <锚点行>]` 写一条
+  `{from,to}`（`--to` 缺省到文件尾）；`[--aspect <id>]` 显式声明切片，`[--semantics <文字>]` 把一句话语义挂在该段上。
+- **写入前校验（任一失败不落盘）**：文件存在且是普通文件；`module.owns` 必须覆盖该文件（否则提示当前归属模块）；
+  `from`/`to` 锚点唯一命中；不与既有单元**部分重叠**（完全包含=嵌套允许）；注册后整份 domain 能派生通过。
+- **切片影响判定**（注册输出 `aspects:{covered,inherited,verdict,note}`）：
+  - 文件已被 aspect 覆盖 → 默认继承（`verdict:'inherited'`），也可显式 `--aspect` 只声明其中一个（`declared`）；
+    显式 aspect 必须本身覆盖该文件，否则 `invalid`。
+  - 文件未被任何 aspect 覆盖 → 允许注册但 `verdict:'unassigned'`，提示「无法判定切片，需人工指定」（补 aspect 或显式声明）。
+- **framework-owner 角色**：`docs/module-domain.json` 的 `roles.framework-owner`（modules: `framework`）负责单元/切片/层的
+  结构判断与审核；`aspects.framework.ownerRole` 指向它，结构文件（module-domain / units / units CLI）都在该 aspect 下。
+  **派工提示词片段**（派给 framework-owner 的卡应带上）：
+  > 你负责结构判断：新增/调整单元、切片或层的归属时，必须写清「为什么这样归类」（依据是写域、依赖方向还是复核人），
+  > 在任务 notes 或产物里留痕；不许只改 `docs/module-domain.json` 而不解释。结构变更的 reviewer 必须是 framework-owner。
+- **门禁建议（本卡不强行改门禁）**：改动 `docs/module-domain.json`（或 `docs/units.json` 结构）的卡，
+  `reviewing→done` 前应有一个 `role=reviewer` 的 `framework-owner` 回执；落地方式留待专门的门禁卡，
+  当前先作为评审约定写在派工提示词里。
 
 
 ## 每线一 worktree（A1 rollout，T-20261114142114）

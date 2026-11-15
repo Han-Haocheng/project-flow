@@ -80,6 +80,13 @@
       "modules": [
         "docs"
       ]
+    },
+    "framework-owner": {
+      "title": "框架/单元结构负责人",
+      "semantics": "负责单元、切片与层归属的结构判断与审核：新增单元/切片/模块时确认归类正确、理由与留痕齐全，并复核 docs/module-domain.json 的结构变更。",
+      "modules": [
+        "framework"
+      ]
     }
   },
   "aspects": {
@@ -108,6 +115,19 @@
         "client.js"
       ],
       "rationale": "已有 t-20261104-10-heartbeat-liveness 与 t-20261107-heartbeat-keepalive 两条守卫；跨 heartbeats/host/panel 三个模块；判错会把死会话当活、把活会话当死（正确性事故）。"
+    },
+    "framework": {
+      "title": "框架与单元结构",
+      "semantics": "单元/切片/层归属是跨模块的结构判断；结构变更必须有理由与留痕，由 framework-owner 审核。",
+      "ownerRole": "framework-owner",
+      "files": [
+        "docs/module-domain.json",
+        "docs/units.json",
+        "lib/units/derive.mjs",
+        "lib/units/register.mjs",
+        "lib/cli/units.mjs"
+      ],
+      "rationale": "单元模型落地后，新增单元/切片的归类会直接决定写域与评审人；漏审会写错边界（T-20261114213659 用户明确要求）。"
     },
     "contract-text": {
       "title": "契约正文口径",

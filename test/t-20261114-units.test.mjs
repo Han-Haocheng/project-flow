@@ -109,3 +109,60 @@ test('unit verify：部分重叠报错；查看不存在单元是 not-found', ()
   const missing = run(root, ['unit', 'show', 'lib/a.mjs#nope'])
   assert.equal(missing.code, 3, '不存在单元是 not-found')
 })
+
+test('unit add：已覆盖文件默认继承切片，注册后 verify 绿且 show 可见', () => {
+  const root = makeProject('add-covered', {}, SOURCE)
+  const added = run(root, ['unit', 'add', 'lib/a.mjs', '--anchor', 'demo', '--module', 'core', '--from', '// ---- start', '--to', '// ---- end', '--semantics', '演示段'])
+  assert.equal(added.code, 0, added.stdout + added.stderr)
+  assert.equal(added.json.data.unit.id, 'lib/a.mjs#demo')
+  assert.deepEqual(added.json.data.unit.range, { from: 3, to: 3 })
+  assert.equal(added.json.data.aspects.verdict, 'inherited')
+  assert.deepEqual(added.json.data.aspects.covered, ['sample'])
+  assert.deepEqual(added.json.data.aspects.inherited, ['sample'])
+  assert.equal(added.json.data.semantics, '演示段')
+
+  assert.equal(run(root, ['unit', 'verify']).code, 0, '注册后 verify 必须绿')
+  const shown = run(root, ['unit', 'show', 'lib/a.mjs#demo'])
+  assert.equal(shown.code, 0)
+  assert.equal(shown.json.data.module, 'core')
+})
+
+test('unit add：未覆盖文件提示无法判定切片；module 不覆盖/重复锚点/部分重叠均拒绝', () => {
+  const root = makeProject('add-uncovered', { demo: { from: '// ---- start', to: '// ---- end' } }, SOURCE)
+  fs.mkdirSync(path.join(root, 'lib'), { recursive: true })
+  fs.writeFileSync(path.join(root, 'lib', 'b.mjs'), '// ---- b-start\nconst c = 1\nconst d = 2\n// ---- b-end\ntail\n')
+  const domainFile = path.join(root, 'docs', 'module-domain.json')
+  const domain = JSON.parse(fs.readFileSync(domainFile, 'utf8'))
+  domain.modules.other = { title: '其他', owns: ['lib/b.mjs'] }
+  fs.writeFileSync(domainFile, JSON.stringify(domain, null, 1))
+
+  const uncovered = run(root, ['unit', 'add', 'lib/b.mjs', '--anchor', 'b', '--module', 'other', '--from', '// ---- b-start', '--to', '// ---- b-end'])
+  assert.equal(uncovered.code, 0, uncovered.stdout + uncovered.stderr)
+  assert.equal(uncovered.json.data.aspects.verdict, 'unassigned')
+  assert.match(uncovered.json.data.aspects.note, /无法判定切片/)
+
+  const wrongModule = run(root, ['unit', 'add', 'lib/b.mjs', '--anchor', 'x', '--module', 'core', '--from', '// ---- b-start'])
+  assert.equal(wrongModule.code, 2, 'module.owns 不覆盖必须拒绝')
+  assert.match(wrongModule.json.error.message, /owns 不覆盖/)
+
+  const dupAnchor = run(root, ['unit', 'add', 'lib/b.mjs', '--anchor', 'b', '--module', 'other', '--from', '// ---- b-start'])
+  assert.equal(dupAnchor.code, 2, '同名单元必须拒绝')
+
+  const overlap = run(root, ['unit', 'add', 'lib/b.mjs', '--anchor', 'b2', '--module', 'other', '--from', 'const c = 1'])
+  assert.equal(overlap.code, 2, '部分重叠必须拒绝')
+  assert.match(overlap.json.error.message, /派生失败|重叠/)
+})
+
+test('framework-owner：roles 定义 + framework aspect 引用 + 结构文件归属', () => {
+  const domain = JSON.parse(fs.readFileSync(path.join(HERE, '..', 'docs', 'module-domain.json'), 'utf8'))
+  const role = domain.roles['framework-owner']
+  assert.ok(role, 'roles.framework-owner 必须存在')
+  assert.match(role.semantics, /结构判断|审核/)
+  assert.ok(Array.isArray(role.modules) && role.modules.includes('framework'))
+  const aspect = domain.aspects.framework
+  assert.ok(aspect, 'aspects.framework 必须存在')
+  assert.equal(aspect.ownerRole, 'framework-owner')
+  assert.ok(aspect.files.includes('docs/module-domain.json'))
+  assert.ok(aspect.files.includes('lib/units/derive.mjs'))
+})
+

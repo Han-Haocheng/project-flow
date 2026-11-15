@@ -6,8 +6,8 @@
       "file": "bin/flow.mjs",
       "anchor": "parse",
       "range": {
-        "from": 294,
-        "to": 373
+        "from": 295,
+        "to": 374
       },
       "module": "cli",
       "aspects": []
@@ -17,8 +17,8 @@
       "file": "bin/flow.mjs",
       "anchor": "output",
       "range": {
-        "from": 375,
-        "to": 376
+        "from": 376,
+        "to": 377
       },
       "module": "cli",
       "aspects": []
@@ -28,8 +28,8 @@
       "file": "bin/flow.mjs",
       "anchor": "commands",
       "range": {
-        "from": 381,
-        "to": 453
+        "from": 382,
+        "to": 454
       },
       "module": "cli",
       "aspects": []
@@ -39,8 +39,8 @@
       "file": "bin/flow.mjs",
       "anchor": "entry",
       "range": {
-        "from": 458,
-        "to": 676
+        "from": 459,
+        "to": 684
       },
       "module": "cli",
       "aspects": []
@@ -247,7 +247,7 @@
       "anchor": "c3.2",
       "range": {
         "from": 351,
-        "to": 886
+        "to": 894
       },
       "module": "docs",
       "aspects": [
@@ -260,8 +260,8 @@
       "file": "CONTRACT.md",
       "anchor": "c3.3",
       "range": {
-        "from": 888,
-        "to": 1067
+        "from": 896,
+        "to": 1081
       },
       "module": "docs",
       "aspects": [
@@ -274,8 +274,8 @@
       "file": "CONTRACT.md",
       "anchor": "c3.4",
       "range": {
-        "from": 1069,
-        "to": 1112
+        "from": 1083,
+        "to": 1126
       },
       "module": "docs",
       "aspects": [
@@ -288,8 +288,8 @@
       "file": "CONTRACT.md",
       "anchor": "c3.5",
       "range": {
-        "from": 1114,
-        "to": 1303
+        "from": 1128,
+        "to": 1317
       },
       "module": "docs",
       "aspects": [
@@ -302,8 +302,8 @@
       "file": "CONTRACT.md",
       "anchor": "c3.6",
       "range": {
-        "from": 1305,
-        "to": 1385
+        "from": 1319,
+        "to": 1399
       },
       "module": "docs",
       "aspects": [
@@ -316,8 +316,8 @@
       "file": "CONTRACT.md",
       "anchor": "c3.7",
       "range": {
-        "from": 1387,
-        "to": 1594
+        "from": 1401,
+        "to": 1608
       },
       "module": "docs",
       "aspects": [
@@ -330,8 +330,8 @@
       "file": "CONTRACT.md",
       "anchor": "c6",
       "range": {
-        "from": 2318,
-        "to": 2688
+        "from": 2332,
+        "to": 2702
       },
       "module": "docs",
       "aspects": [
@@ -344,8 +344,8 @@
       "file": "CONTRACT.md",
       "anchor": "c6.1.4",
       "range": {
-        "from": 2463,
-        "to": 2516
+        "from": 2477,
+        "to": 2530
       },
       "module": "docs",
       "aspects": [
@@ -358,8 +358,8 @@
       "file": "CONTRACT.md",
       "anchor": "c8",
       "range": {
-        "from": 2859,
-        "to": 2874
+        "from": 2873,
+        "to": 2888
       },
       "module": "docs",
       "aspects": [
@@ -372,8 +372,8 @@
       "file": "CONTRACT.md",
       "anchor": "c9",
       "range": {
-        "from": 2876,
-        "to": 3374
+        "from": 2890,
+        "to": 3388
       },
       "module": "docs",
       "aspects": [
@@ -386,8 +386,8 @@
       "file": "index.js",
       "anchor": "entry",
       "range": {
-        "from": 559,
-        "to": 785
+        "from": 560,
+        "to": 795
       },
       "module": "framework",
       "aspects": []
@@ -501,7 +501,7 @@
       "anchor": "capture",
       "range": {
         "from": 992,
-        "to": 2305
+        "to": 2333
       },
       "module": "framework",
       "aspects": [
@@ -513,8 +513,8 @@
       "file": "lib/host/session.mjs",
       "anchor": "switches",
       "range": {
-        "from": 2307,
-        "to": 2623
+        "from": 2335,
+        "to": 2651
       },
       "module": "framework",
       "aspects": [

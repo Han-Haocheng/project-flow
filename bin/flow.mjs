@@ -92,7 +92,7 @@ const VALUE_FLAGS = new Set([
   // 2026-11-12 裁定 6：aspect 锁的租约参数（--ttl 秒 / --wait 毫秒）与占用对象。
   'ttl', 'wait', 'aspect',
   // T-20261114105732：配置读写（CAS revision / 审计 / 生效来源）。
-  'key', 'value', 'expected-revision', 'settings-json', 'actor', 'no-artifact', 'scope', 'module',
+  'key', 'value', 'expected-revision', 'settings-json', 'actor', 'no-artifact', 'scope', 'module', 'anchor', 'semantics', 'from', 'to',
 ])
 const REPEAT_FLAGS = new Set([
   'step', 'allow', 'claim', 'option', 'blocks', 'affects',
@@ -192,6 +192,7 @@ export const SPEC = Object.freeze({
     explain: { flags: ['key', 'settings-json'] },
   }),
   unit: Object.freeze({
+    add: { flags: ['file', 'anchor', 'module', 'aspect', 'semantics', 'from', 'to'] },
     list: { flags: ['file', 'module'] },
     show: { flags: ['id'] },
     verify: { flags: ['check'] },
@@ -577,6 +578,12 @@ async function main() {
   // show/update/rm/run/logs 允许把 id 作为位置参数：flow exp show E-xxx
   const [command, action, ...extra] = parsed.positional
   /* flow config get|explain <key> / set <key> <value>：key/value 是位置参数（也可用 --key/--value）。 */
+  /* flow unit add <file>：第三段是文件路径，不是 id。 */
+  if (command === 'unit' && action === 'add') {
+    const fileArg = extra.shift()
+    if (fileArg !== undefined && parsed.flags.file === undefined) parsed.flags.file = fileArg
+    extra.length = 0
+  }
   if (command === 'config') {
     const [keyArg, valueArg, ...rest] = extra
     if (rest.length > 0) throw new CliError('usage', '多余的参数：' + rest.join(' '))
@@ -627,6 +634,7 @@ async function main() {
       // `gate run --phase X` takes no id；`desc show` 是展示命令，不带 id。
       !(command === 'gate' && action === 'run' && parsed.flags.phase !== undefined) &&
       !(command === 'unit' && action === 'verify') &&
+      !(command === 'unit' && action === 'add') &&
       !(command === 'desc' && action === 'show')) ||
     // 心跳只有 `rm <session>` 把会话 id 作为位置参数（start/update/end 的
     // `--session` 是 flag，不走这条路径）。
