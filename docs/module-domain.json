@@ -510,7 +510,8 @@
         "lib/tools/gates.mjs",
         "test/t-20261114-gate-scope.test.mjs",
         "test/t-20261114211710-decision-trailer.test.mjs",
-        "test/t-20261115214400-rule-guard-hint.test.mjs"
+        "test/t-20261115214400-rule-guard-hint.test.mjs",
+        "test/t-20261115220100-amend-guard.test.mjs"
       ],
       "shared": [
         "lib/core.mjs",
