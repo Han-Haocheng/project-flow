@@ -355,6 +355,7 @@ test('契约形状：每条命令真实 --json 输出都符合登记形状', () 
   /* T-20261114212257：单元模型三命令（只读 + 生成 docs/units.json）。 */
   expect('unit.list', ['unit', 'list'])
   expect('unit.verify', ['unit', 'verify'])
+  expect('unit.add', ['unit', 'add', 'lib/a.mjs', '--anchor', 'demo2', '--module', 'core', '--from', 'export const a = 1'])
   expect('unit.show', ['unit', 'show', 'lib/a.mjs#demo'])
   /* T-20261113170144：交接产物 put/list/show 共用 SPEC 的 task.art 键，用 put 覆盖。 */
   expect('task.art', ['task', 'art', 'put', taskId, '--role', 'implementer', '--summary', '交接摘要', '--file', 'lib/a.mjs'])

@@ -165,6 +165,7 @@ test('preset：默认不传（等工具落地后再切默认）；config 显式�
   const ana = (await import('../lib/core.mjs')).addTask(root, contract, { type: 'feat', title: '分析', stage: 'queued-analysis' })
   await dispatchTask({ ctx, agent: main, task: impl, root, provider: 'spawn' })
   assert.equal(Object.prototype.hasOwnProperty.call(calls[0], 'preset'), false, '默认不配置时不得传 preset')
+  assert.equal(typeof calls[0].signal?.throwIfAborted, 'function', '未传 signal 时也必须给宿主一个 AbortSignal（T-20261115103404）')
   await dispatchTask({ ctx, agent: main, task: ana, root, provider: 'spawn' })
   assert.equal(Object.prototype.hasOwnProperty.call(calls[1], 'preset'), false, 'analyzer 不带 preset')
   await dispatchTask({ ctx, agent: main, task: impl, root, provider: 'spawn', config: { dispatch: { presets: { implementer: 'custom-worker' } } } })
