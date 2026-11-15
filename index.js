@@ -607,7 +607,13 @@ function mountJsonRoute(ctx, path, label, handler) {
   provide(ctx, 'webServer', label, (scoped) => {
     const webServer = service(scoped, 'webServer')
     if (webServer === undefined || typeof webServer.register !== 'function') return () => {}
-    const dispose = webServer.register(route)
+    let dispose
+    try {
+      dispose = webServer.register(route)
+    } catch (error) {
+      warnMount('route "' + label + '" 注册失败：' + brief(error), scoped)
+      return () => {}
+    }
     return () => {
       try {
         if (typeof dispose === 'function') dispose()
@@ -616,6 +622,15 @@ function mountJsonRoute(ctx, path, label, handler) {
       }
     }
   })
+}
+
+function safeResolve(label, fn, fallback) {
+  try {
+    return fn()
+  } catch (error) {
+    warnMount(label + ': resolution failed: ' + brief(error))
+    return fallback
+  }
 }
 
 export function apply(ctx, config) {
@@ -640,8 +655,8 @@ export function apply(ctx, config) {
     enforce: enforceEnabled(config),
     // `single` today (one role); P3 flips the default to `team` once the plugin
     // actually dispatches analyzer/implementer/reviewer work.
-    actorMode: resolveActorMode(config, ctx),
-    boardMode: resolveBoardMode(config, ctx),
+    actorMode: safeResolve('actor mode', () => resolveActorMode(config, ctx), 'single'),
+    boardMode: safeResolve('board mode', () => resolveBoardMode(config, ctx), 'local'),
     // 捕获即派工（2026-11-11；T-20261113160505 起默认关）：只有 mount config 显式
     // `dispatch.auto: true` 才开，宿主没有 subagents 服务时自动跳过。注意
     // `.agents/flow/flow.json` 的 dispatch 段对插件无效（那里没有消费点）。
@@ -795,7 +810,11 @@ export function apply(ctx, config) {
     warnMount(`resume scan: registration failed: ${brief(error)}`, ctx)
   }
   // Lifecycle close is independent of `capture`: see registerAgentDisposed.
-  registerAgentDisposed(ctx)
+  try {
+    registerAgentDisposed(ctx)
+  } catch (error) {
+    warnMount(`agent disposed: registration failed: ${brief(error)}`, ctx)
+  }
   try {
     registerToolTrace(ctx)
   } catch (error) {

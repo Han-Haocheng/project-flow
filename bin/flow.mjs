@@ -34,6 +34,7 @@ import { cmdAspect } from '../lib/cli/aspect.mjs'
 import { cmdBackup, cmdDoctor, cmdInit, cmdStatus, USAGE } from '../lib/cli/misc.mjs'
 import { cmdConfig } from '../lib/cli/config.mjs'
 import { cmdTrace } from '../lib/cli/trace.mjs'
+import { cmdDone, cmdList, cmdNew } from '../lib/cli/simple.mjs'
 import { parseArgs } from 'node:util'
 import { cmdUnit } from '../lib/cli/units.mjs'
 import { cmdWorktree } from '../lib/cli/worktree.mjs'
@@ -71,7 +72,7 @@ const BOOL_FLAGS = new Set([
   'allow-unknown-expect',
   // 2026-11-12 裁定 3：门禁分结构/行为；门禁运行默认跑完全部步骤，--fail-fast 才首败即停。
   // `gate rules --init/--record` 是规则文件防篡改的写命令（裁定 1），都是纯开关。
-  'fail-fast', 'init', 'record', 'purge', 'stale', 'force', 'orphan', 'unset',
+  'fail-fast', 'init', 'record', 'purge', 'stale', 'force', 'orphan', 'unset', 'fast',
   // T-20261113153750：worktree 合流/清理开关
   'skip-gates', 'delete-branch',
   // T-20261113163323：done 无 reviewer 回执时的显式覆盖（必须配 --reason）。
@@ -189,7 +190,7 @@ export const SPEC = Object.freeze({
     enable: { flags: ['id'] },
     disable: { flags: ['id'] },
     rm: { flags: ['id', 'yes'] },
-    run: { flags: ['id', 'phase', 'timeout', 'force', 'fail-fast'] },
+    run: { flags: ['id', 'phase', 'timeout', 'force', 'fail-fast', 'fast', 'scope', 'step'], repeat: ['step'] },
     logs: { flags: ['id', 'limit'] },
     // T-20261113163505：把 commit 阶段门禁绑到 git pre-commit（默认不自动安装）。
     'install-hook': { flags: ['force', 'uninstall', 'phase'] },
@@ -214,6 +215,10 @@ export const SPEC = Object.freeze({
   trace: Object.freeze({
     summary: { flags: ['since'] },
   }),
+  // mode=simple：三个命令（T-simple），不引入 stage/claim。
+  new: { flags: ['goal', 'acceptance'] },
+  done: { flags: ['test-cmd', 'keep'] },
+  list: { flags: [] },
   unit: Object.freeze({
     add: { flags: ['file', 'anchor', 'module', 'aspect', 'semantics', 'from', 'to'] },
     list: { flags: ['file', 'module'] },
@@ -485,6 +490,12 @@ async function dispatch(ctx, parsed) {
       return cmdConfig(ctx, sub)
     case 'trace':
       return cmdTrace(ctx, sub)
+    case 'new':
+      return cmdNew(ctx, sub)
+    case 'done':
+      return cmdDone(ctx, sub)
+    case 'list':
+      return cmdList(ctx, sub)
     case 'unit':
       return cmdUnit(ctx, sub)
     case 'worktree':
@@ -601,6 +612,7 @@ async function main() {
   const root = parsed.flags.root === undefined ? process.cwd() : path.resolve(String(parsed.flags.root))
   const ctx = {
     root,
+    positionals: parsed.positional,
     flags: parsed.flags,
     steps: parsed.steps,
     allows: parsed.allows,

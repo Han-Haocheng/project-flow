@@ -218,7 +218,7 @@ claim 追加一条 open 回执 `{kind:'claim', role, agent, session?, from, to, 
 
 **gateStep** — 必填：id、run、expect、timeoutSeconds；可选：kind
 
-**gateRun** — 必填：gate、title、started_at、finished_at、durationMs、ok、steps；可选：kind、mount、failFast、segments
+**gateRun** — 必填：gate、title、started_at、finished_at、durationMs、ok、steps；可选：kind、mount、failFast、segments、skippedSteps、slowestSteps、scope、docsOnly（步骤被跳过时 step 带 skipped/reason；超时失败带 timeoutHint）
 
 **heartbeat** — 必填：schema、session、agent、goal、task、claims、status、turn、last_action、started_at、updated_at、ended_at、host、stats；可选：title、boot_id、pid、pid_start、branch、worktree、provenance（判活证据、分支来源与供给来源，有值时才出现）
 
