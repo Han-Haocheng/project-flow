@@ -786,11 +786,15 @@ export function apply(ctx, config) {
   }
   // Lifecycle close is independent of `capture`: see registerAgentDisposed.
   registerAgentDisposed(ctx)
+  try {
+    registerToolTrace(ctx)
+  } catch (error) {
+    warnMount(`tool trace 注册失败：${error && error.message}`)
+  }
   // Session identity/status observers (agent status, subagent runs, title
   // events, workspace archive set): independent of `capture` as well.
   try {
     registerHeartbeatSessionHooks(ctx)
-  registerToolTrace(ctx)
   } catch (error) {
     warnMount(`heartbeat session hooks: registration failed: ${brief(error)}`, ctx)
   }
