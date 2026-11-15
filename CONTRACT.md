@@ -797,6 +797,8 @@ agent **只能提议**：写法是往目标卡 `notes` 追加一行 `[auto-dispa
 同阶段重派（如 analyzing → analyzing）不写阶段边，只追加 dispatch/claim 回执，因此可安全用于
 `settleDispatchAfterClose` 的补派；round/attempt 仍按工单规则推进。
 
+**turn 结束信号（T-20261115100647）**：可续聊子代理 turn 结束不一定发 `agent/disposed`/`subagent/end`；`agent/status` 的 `idle`（无驱动在跑）是可靠信号。子代理 idle 且**已有 open claim** 时，插件幂等调用 close+settle（工单已关则 close 返回 null，不重复派工）；刚 spawn 未 claim 的 idle 不收口。
+
 **settle 落盘诊断（T-20261114210100）**：`subagent/end` 在调用 settle 前/成功后/异常时分别写
 `kind:'settle'` 的 checkpoint（`phase:'called' | 'settled' | 'error'`）；settle 内部在入口写
 `phase:'invoked'`，子卡分支再写 `entered`/`dispatch`/`skip`。真机若完全没有 `settle` 记录，说明
