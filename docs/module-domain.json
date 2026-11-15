@@ -509,7 +509,8 @@
         "lib/checks.mjs",
         "lib/tools/gates.mjs",
         "test/t-20261114-gate-scope.test.mjs",
-        "test/t-20261114211710-decision-trailer.test.mjs"
+        "test/t-20261114211710-decision-trailer.test.mjs",
+        "test/t-20261115214400-rule-guard-hint.test.mjs"
       ],
       "shared": [
         "lib/core.mjs",
@@ -754,7 +755,6 @@
       "sections": {},
       "tests": [
         "test/t-20261106-doc-drift.test.mjs",
-        "test/t-20261107-collab-skill-scope.test.mjs",
         "test/t-20261107-skill-frontmatter.test.mjs"
       ],
       "semantics": "文档与技能：契约正文、README、内嵌技能与写域文档。"

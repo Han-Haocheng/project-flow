@@ -104,7 +104,7 @@ const VALUE_FLAGS = new Set([
   // T-20261114105732：配置读写（CAS revision / 审计 / 生效来源）。
   'key', 'value', 'expected-revision', 'settings-json', 'actor', 'no-artifact', 'scope', 'module', 'anchor', 'semantics', 'from', 'to', 'since',
   // T-20261113153750：每线一 worktree（线名走位置参数，这里只登记附属取值）
-  'card', 'base', 'message', 'goal', 'acceptance', 'test-cmd', 'naming',
+  'card', 'base', 'message', 'goal', 'acceptance', 'test-cmd', 'naming', 'paths',
 ])
 const REPEAT_FLAGS = new Set([
   'step', 'allow', 'claim', 'option', 'blocks', 'affects',
@@ -196,7 +196,7 @@ export const SPEC = Object.freeze({
     // T-20261113163505：把 commit 阶段门禁绑到 git pre-commit（默认不自动安装）。
     'install-hook': { flags: ['force', 'uninstall', 'phase'] },
     // 2026-11-12 裁定 1：规则文件校验和的初始化与「改规则必须留痕」。
-    rules: { flags: ['init', 'record', 'reason', 'by'] },
+    rules: { flags: ['init', 'record', 'reason', 'by', 'paths'], repeat: ['paths'] },
   }),
   worktree: Object.freeze({
     new: { flags: ['name', 'card', 'base'] },
