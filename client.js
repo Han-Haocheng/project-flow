@@ -2719,31 +2719,13 @@ window.__ModuleLoader__.load({
       } else {
         for (const row of legacyRows) allRows.push({ row, stage: stageOfRow(row) });
       }
-      const stageIndex = (stage) => TASK_STAGE_ORDER.indexOf(stage);
-      const historyReached = (row, stages) => {
-        const targets = new Set(stages);
-        return asArray(asObject(row).stageHistory).some((entry) => targets.has(asText(asObject(entry).stage)));
-      };
-      const passedAnalysis = (row) => {
-        const stage = stageOfRow(row);
-        return TASK_ANALYSIS_DONE_STAGES.includes(stage) || stageIndex(stage) > stageIndex('analyzing') || historyReached(row, TASK_ANALYSIS_DONE_STAGES);
-      };
-      const passedImplementation = (row) => {
-        const stage = stageOfRow(row);
-        return (
-          TASK_IMPLEMENTATION_DONE_STAGES.includes(stage) ||
-          stageIndex(stage) > stageIndex('implementing') ||
-          historyReached(row, TASK_IMPLEMENTATION_DONE_STAGES)
-        );
-      };
-      const passedReview = (row) => {
-        const stage = stageOfRow(row);
-        return TASK_REVIEW_DONE_STAGES.includes(stage) || historyReached(row, TASK_REVIEW_DONE_STAGES);
-      };
       const stageGroupLabel = (id) => {
         const def = TASK_STAGE_GROUPS.find((group) => group.id === id);
         return def === undefined ? t('tasks.stageGroup.review') : t(def.label);
       };
+      /* Strict partition by CURRENT stage: every row lands in exactly one group
+         and one tier. A card in implementation/review is not repeated as an
+         "analysis completed" row — the group counts must equal the rows rendered. */
       const flowGroups = TASK_STAGE_GROUPS.map((def) => {
         const waiting = [];
         const progress = [];
@@ -2757,9 +2739,9 @@ window.__ModuleLoader__.load({
           if (stage === 'cancelled') continue;
           if (def.waiting.includes(stage)) waiting.push(entry.row);
           if (def.progress.includes(stage)) progress.push(entry.row);
-          if (def.id === 'analysis' && passedAnalysis(entry.row)) completed.push(entry.row);
-          if (def.id === 'implementation' && passedImplementation(entry.row)) completed.push(entry.row);
-          if (def.id === 'review' && passedReview(entry.row)) completed.push(entry.row);
+          /* Only the terminal review stages are a completed tier; earlier phases
+             have no separate completed stage of their own. */
+          if (def.id === 'review' && TASK_REVIEW_DONE_STAGES.includes(stage)) completed.push(entry.row);
         }
         const sortCompleted = completed.slice().sort((left, right) => {
           const leftMs = Date.parse(asText(asObject(left).updated_at));
@@ -2848,7 +2830,7 @@ window.__ModuleLoader__.load({
 
       /** Rows of one group; business ids are the React keys, never row indexes. */
       const renderRows = (kind, rows) => {
-        const limit = TASK_PREVIEW_ROWS;
+        const limit = Number.MAX_SAFE_INTEGER;
         const roots = buildForest(rows, kind);
         const countVisible = (nodes, depth) =>
           nodes.reduce(
@@ -2977,13 +2959,6 @@ window.__ModuleLoader__.load({
             React.createElement('span', { className: 'project-flow-flowCount' }, t('tasks.flow.completed', { n: group.completed.length }))
           ),
           treeRows.list,
-          treeRows.hidden > 0
-            ? React.createElement(
-                'p',
-                { className: 'project-flow-muted project-flow-more' },
-                t('tasks.more', { n: treeRows.hidden })
-              )
-            : null,
           group.completed.length === 0
             ? null
             : React.createElement(

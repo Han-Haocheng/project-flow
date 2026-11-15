@@ -1226,13 +1226,10 @@ check('TasksCard tree: the preview budget counts rendered rows, child rows inclu
   const flat = mountTasks(previewTasks);
   const todoGroup = collect(flat, 'project-flow-group').find((group) => group.props.key === 'todo');
   const rows = collect(todoGroup, 'project-flow-taskRow');
-  assert.equal(rows.length, 6, 'the preview shows exactly six rendered rows (parent + children)');
-  assert.ok(rows.some((row) => textOf(row).includes('p1 子')), 'child rows count toward the budget');
-  const activeGroup = collect(flat, 'project-flow-group').find((group) => group.props.key === 'todo');
-  const more = collect(activeGroup, 'project-flow-more');
-  assert.equal(more.length, 1, 'the overflow line is missing');
-  assert.equal(textOf(more[0]), '还有 1 条未显示');
-  // The live preview stays capped; the completed tier is a separate fold.
+  assert.equal(rows.length, 7, 'every live row renders; the header count must match the list');
+  assert.ok(rows.some((row) => textOf(row).includes('p1 子')), 'child rows are part of the group rows');
+  const counts = collect(todoGroup, 'project-flow-flowCount').map((element) => textOf(element));
+  assert.ok(counts[1].includes('7'), 'the in-progress count must equal the rendered live rows: ' + counts.join(','));
   assert.equal(collect(flat, 'project-flow-groupToggle').length, 0, 'flow groups have no whole-group fold');
 });
 
@@ -2695,21 +2692,37 @@ check('TasksCard: four flow groups, three tier counts, done hidden from the live
   assert.equal(openedList.props.hidden, undefined, 'the completed tier opens on demand');
 });
 
-check('TasksCard: completion uses stage history; notes are never parsed', () => {
+check('TasksCard snapshot: the four groups partition the live ledger exactly once', () => {
   const tasks = flowFixture();
   const card = mountTasks(tasks);
-  // T-HIST is back in implementing but its history passed review → implementation-complete.
-  const impl = groupOfKey(card, 'implementation');
-  assert.ok(textOf(impl).includes('完成 4'), 'T-HIST must count as implementation-complete: ' + textOf(impl));
-  collect(impl, 'project-flow-flowCompletedToggle')[0].props.onClick({});
-  const opened = renderWithState(probe.TasksCard, { tasks, t, now: NOW });
-  const implCompleted = collect(groupOfKey(opened, 'implementation'), 'project-flow-completedList')[0];
-  assert.ok(textOf(implCompleted).includes('T-HIST'), 'the completed tier must list the history-completed row');
-  // A notes string that claims completion must not leak into any completed tier.
-  const allCompleted = collect(opened, 'project-flow-completedList').map((list) => textOf(list)).join('\n');
-  assert.ok(!allCompleted.includes('T-NOTE'), 'notes must never decide completion');
-  const analysis = groupOfKey(card, 'analysis');
-  assert.ok(textOf(analysis).includes('T-NOTE'), 'the notes row is still a live analysis row');
+  const liveSignatures = (key) => {
+    const group = groupOfKey(card, key);
+    const list = collect(group, 'project-flow-taskList').find((element) => String(element.props.className).includes('completedList') === false);
+    return collect(list, 'project-flow-taskSignature').map((element) => textOf(element));
+  };
+  const groups = ['todo', 'analysis', 'implementation', 'review'];
+  const sets = Object.fromEntries(groups.map((key) => [key, liveSignatures(key)]));
+  const all = groups.flatMap((key) => sets[key]);
+  assert.equal(new Set(all).size, all.length, 'a task row must not appear in two groups: ' + JSON.stringify(sets));
+  const expected = ['T-AP', 'T-AW', 'T-HIST', 'T-IP', 'T-IW', 'T-NOTE', 'T-RP', 'T-RQ', 'T-TODO'].sort();
+  assert.deepEqual(all.slice().sort(), expected, 'the live union must be exactly the non-done/archived rows');
+  assert.ok(!all.includes('T-DONE'), 'done tasks belong only to the folded completed tier');
+
+  for (const key of groups) {
+    const group = groupOfKey(card, key);
+    const counts = collect(group, 'project-flow-flowCount').map((element) => textOf(element));
+    const numbers = counts.map((label) => Number((label.match(/(\d+)/) || [])[1] || 0));
+    assert.equal(numbers[0] + numbers[1], sets[key].length, key + ' live count must equal its rendered rows: ' + counts.join(','));
+  }
+
+  // Cancelled is outside the four groups until the display switch asks for it.
+  assert.equal(groupOfKey(card, 'cancelled'), undefined);
+  const shown = renderWithState(probe.TasksCard, { tasks, t, now: NOW, showCancelled: true }, { reset: true });
+  assert.deepEqual(
+    collect(groupOfKey(shown, 'cancelled'), 'project-flow-taskSignature').map((element) => textOf(element)),
+    ['T-CANCEL'],
+    'cancelled rows join only through their own switch'
+  );
 });
 
 check('TasksCard: completed tiers cap at five recent rows and announce the rest', () => {
