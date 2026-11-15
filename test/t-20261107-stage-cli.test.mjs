@@ -1225,6 +1225,25 @@ test('config set：diff 回显 + revision 变化 + 审计行（actor/reason）',
   assert.match(lines[0].at, /^\d{4}-/)
 })
 
+test('config set：dispatch.mergeAnalysisImplementation/scoped 布尔键可写、审计、revision 变化', () => {
+  const root = freshProject('config-boolean-keys')
+  const before = runCli(root, ['config', 'get', 'dispatch.mergeAnalysisImplementation', '--json']).json.data
+  const set = runCli(root, ['config', 'set', 'dispatch.mergeAnalysisImplementation', 'true', '--actor', 'u2', '--reason', '合并分析实现', '--json'])
+  assert.equal(set.code, 0, set.stdout + set.stderr)
+  assert.equal(set.json.data.after, true)
+  assert.notEqual(set.json.data.revision, before.revision)
+  const after = runCli(root, ['config', 'get', 'dispatch.mergeAnalysisImplementation', '--json']).json.data
+  assert.equal(after.value, true)
+  const explain = runCli(root, ['config', 'explain', 'dispatch.mergeAnalysisImplementation', '--json']).json.data
+  assert.equal(explain.source, 'project')
+  assert.equal(explain.value, true)
+  const lines = configAuditLines(root)
+  assert.equal(lines.at(-1).key, 'dispatch.mergeAnalysisImplementation')
+  assert.equal(lines.at(-1).to, true)
+  assert.equal(runCli(root, ['config', 'set', 'dispatch.scoped', 'true', '--json']).code, 0)
+  assert.equal(runCli(root, ['config', 'get', 'dispatch.scoped', '--json']).json.data.value, true)
+})
+
 test('config set：非法键/非法值 usage；--unset 清除并审计', () => {
   const root = freshProject('config-invalid')
   assert.equal(runCli(root, ['config', 'get', 'dispatch.enabled', '--json']).code, 1, '未知 key 是 usage')

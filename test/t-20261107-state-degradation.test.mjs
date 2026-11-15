@@ -69,8 +69,10 @@ function stageSnapshotCopy(label) {
   // ERR_MODULE_NOT_FOUND instead of exercising the degradation path it targets.
   // Only this one module is copied on purpose: `core.mjs` stays ABSENT, because
   // a missing core is exactly what these probes are meant to simulate.
-  for (const dep of ['util.mjs', 'stage.mjs']) {
+  // T-20261115105613：state-snapshot 现在静态 import gates/global.mjs（面板门禁下拉数据）。
+  for (const dep of ['util.mjs', 'stage.mjs', 'gates/global.mjs']) {
     const depCopy = path.join(lib, dep)
+    fs.mkdirSync(path.dirname(depCopy), { recursive: true })
     fs.copyFileSync(path.join(REPO, 'lib', dep), depCopy)
     assert.equal(sha256(depCopy), sha256(path.join(REPO, 'lib', dep)), `copied ${dep} differs from lib/${dep}`)
   }

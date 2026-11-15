@@ -27,6 +27,7 @@ import {
   purgeArchivedDecisions,
   storePaths,
   summarizeDecisions,
+  updateDecisionGate,
   updateTask,
   withdrawDecision,
 } from '../lib/core.mjs'
@@ -492,6 +493,29 @@ test('[needs-user] 卡：reviewing→done 必须有 answered 决策，withdraw/o
   }).decision
   answerDecision(root, contract, noted.id, { choice: '可以', note: '见任务 ' + byNote.id + '，用户已确认' })
   assert.equal(updateTask(root, contract, byNote.id, { stage: 'done' }, { noDispatch: true, dispatchReason: '测试' }).stage, 'done')
+})
+
+test('全局决策补绑：flow decision update 写 gateHistory；非法/非全局拒绝', () => {
+  const { root, contract } = freshProject('bind-gate')
+  const decision = addDecision(root, contract, {
+    kind: 'approval',
+    question: '无 gate 的全局决策',
+    rationale: '补绑定测试',
+    scope: 'global',
+  }).decision
+  assert.equal(decision.gate, null)
+  assert.throws(() => updateDecisionGate(root, contract, decision.id, { gate: 'global-nope' }), /全局门禁不存在/)
+  const bound = updateDecisionGate(root, contract, decision.id, { gate: 'global-runtime' })
+  assert.equal(bound.gate, 'global-runtime')
+  assert.equal(Array.isArray(bound.gateHistory), true)
+  assert.equal(bound.gateHistory.at(-1).gate, 'global-runtime')
+  assert.match(String(bound.gateHistory.at(-1).at), /^\d{4}-/)
+  const answered = answerDecision(root, contract, decision.id, { choice: 'approve' })
+  assert.equal(answered.status, 'answered')
+  assert.equal(answered.gate, 'global-runtime')
+
+  const taskScoped = addDecision(root, contract, { kind: 'input', question: '任务决策', rationale: '非全局' }).decision
+  assert.throws(() => updateDecisionGate(root, contract, taskScoped.id, { gate: 'global-runtime' }), /不是全局决策/)
 })
 
 

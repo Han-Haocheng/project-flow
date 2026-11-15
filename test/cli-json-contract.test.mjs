@@ -396,6 +396,10 @@ test('契约形状：每条命令真实 --json 输出都符合登记形状', () 
   const decisionId = asked.json.data.decision.id
   expect('decision.list', ['decision', 'list'])
   expect('decision.show', ['decision', 'show', decisionId])
+  const globalDecision = expect('decision.ask', [
+    'decision', 'ask', '--question', '全局门禁绑定？', '--kind', 'approval', '--rationale', '契约测试', '--scope', 'global',
+  ])
+  expect('decision.update', ['decision', 'update', globalDecision.json.data.decision.id, '--gate', 'global-runtime'])
   expect('decision.answer', ['decision', 'answer', decisionId, '--choice', 'a'])
   const withdrawn = expect('decision.ask', ['decision', 'ask', '--question', 'Q2', '--kind', 'input', '--rationale', 'R'])
   expect('decision.withdraw', ['decision', 'withdraw', withdrawn.json.data.decision.id, '--reason', 'R'])
@@ -433,6 +437,17 @@ test('契约形状：每条命令真实 --json 输出都符合登记形状', () 
   for (const error of validateInvocation('exp.productize', productized.json)) problems.push('exp.productize → ' + error)
   expect('exp.rm', ['exp', 'rm', expId, '--yes'])
   expect('task.rm', ['task', 'rm', taskId, '--yes'])
+
+  /* T-20261113153750：每线一 worktree（建树要求主树 clean，先把契约测试自己的改动收口）。 */
+  git(['add', '-A'])
+  git(['-c', 'user.email=contract@test', '-c', 'user.name=contract', 'commit', '-qm', 'contract-wt'])
+  expect('worktree.new', ['worktree', 'new', 'w1', '--card', 'T-1'])
+  expect('worktree.list', ['worktree', 'list'])
+  fs.writeFileSync(path.join(root, '.worktrees', 'w1', 'w1.txt'), 'w\n')
+  git(['-C', path.join(root, '.worktrees', 'w1'), 'add', 'w1.txt'])
+  git(['-C', path.join(root, '.worktrees', 'w1'), '-c', 'user.email=contract@test', '-c', 'user.name=contract', 'commit', '-qm', 'w1'])
+  expect('worktree.merge', ['worktree', 'merge', 'w1', '--skip-gates'])
+  expect('worktree.remove', ['worktree', 'remove', 'w1', '--delete-branch'])
 
   assert.deepEqual(problems, [], '契约形状不符：\n' + problems.join('\n'))
 
