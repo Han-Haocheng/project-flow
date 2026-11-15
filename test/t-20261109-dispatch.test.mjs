@@ -1965,6 +1965,20 @@ test('dispatchCheckpoint：preset 字段落盘（T-20261115195451）', () => {
   assert.equal(point.sdkHasWriteShellDeclared, false)
 })
 
+test('dispatchCheckpoint：tools/surfaceSource/reused 落盘，坏值不写（T-20261115195451）', () => {
+  const point = dispatchCheckpoint({
+    childId: 'c1', role: 'implementer', preset: 'pf-worker',
+    tools: ['dsh-agent-core', '  ', 'dsh-tool-fs'], surfaceSource: 'registry', reused: true,
+  })
+  assert.deepEqual(point.tools, ['dsh-agent-core', 'dsh-tool-fs'], '空工具名必须被剔除')
+  assert.equal(point.surfaceSource, 'registry')
+  assert.equal(point.reused, true)
+  const bare = dispatchCheckpoint({ childId: 'c2', role: 'analyzer' })
+  assert.equal(Object.prototype.hasOwnProperty.call(bare, 'tools'), false)
+  assert.equal(Object.prototype.hasOwnProperty.call(bare, 'surfaceSource'), false)
+  assert.equal(Object.prototype.hasOwnProperty.call(bare, 'reused'), false)
+})
+
 test('review approve：stage=done 时正常 ok 收口，不写 reject 标记', async () => {
   const { root, contract } = freshProject('review-approve')
   const task = addTask(root, contract, { type: 'feat', title: '审查通过', stage: 'queued-review' })

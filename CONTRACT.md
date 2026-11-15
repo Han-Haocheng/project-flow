@@ -811,6 +811,9 @@ agent **只能提议**：写法是往目标卡 `notes` 追加一行 `[auto-dispa
 **派工回执规范（T-20261115110732）**：派工 prompt 默认包含「回执规范」段：必填 `task/role/status/verdict/needs`；`sha256` 只写「N 个文件已改，hash 见卡」；单封 ≤40 行；原始输出仅 `blocked` 时贴且 ≤15 行；不贴完整 diff/日志/测试清单。目的是压缩对话 token，同时保留可验收的最小字段集。
 
 **分析与实现合并（T-20261115104803-02）**：`contract.dispatch.mergeAnalysisImplementation` > `config.dispatch.mergeAnalysisImplementation`，默认 false。开启后同一张卡的 analyzer 与 implementer 由**同一个 builder 代理**依次承担：analyzer 派工 spawn `builder`，implementer 入口命中同卡 builder 且无 open claim 时用 `deliverPrompt` 复用（不新 spawn）；但**复用前必须校验工具面**：builder 的 `preset` 与当前角色要求的 preset 不一致时放弃复用，按 preset 重新 spawn（宁可多一个代理，不让受限角色复用全量代理）。阶段机与回执不变（仍记 analyzer/implementer，role 字段不改成 builder）。reviewer 始终独立 spawn，且绝不复用同一张卡的 builder。关闭时行为与 per-task 完全一致。
+**与 preset 的交互（T-20261115195451）**：复用前比对 builder 派工时记录的 preset 与本次目标 preset，
+不同则**放弃复用**、按目标 preset 新 spawn（否则 merge 开启时 preset 被完全绕过，实现者会拿到 analyzer 的父组合）；
+相同才 `deliverPrompt` 复用，回执照记 `preset/tools/reused`。
 
 **作用域派工（T-20261114214939-02）**：`contract.dispatch.scoped` > `config.dispatch.scoped`，默认 false（保持 per-task）。开启后 scope 来源：`mount.kind=aspect → aspect:<id>`，`mount.kind=module → layer:<layer>`（layer 来自 `docs/module-domain.json` 的 `layers`，未命中回落 module:<id>）。agent 命名 `role@scope`；工单与 dispatch checkpoint 增加独立 `scope` 字段（taskId 不变）。派工先查同 (role,scope) 且无 open claim 的进程内代理：命中用 `sendMessage` 复用并重述当前卡/写域/验收；同 scope 仍有 open claim → 返回 `{queued:true}`，不 spawn、不写工单，任务留在入口阶段。提示词要求先 claim 再动手。
 
@@ -3463,13 +3466,26 @@ H7/H8/H10/H11 新口径。
   拿 `childId`，再 `updateTask` 写回执并走 plugin 边到 working 阶段
   （`analyzing`/`implementing`/`reviewing`，三条边都不在描述门阶段表里）。
   `request = { cwd: 项目根, prompt: [{type:'text', text: 角色提示词}], parent: exec.agent }`。
+- **preset 传参（T-20261115195451）**：角色 preset 走宿主契约字段 **`agentPreset`**
+  （`SubagentStartRequest.agentPreset`），**不是** `preset`——旧实现传 `preset`，宿主静默忽略，
+  于是消费端看到的仍是父组合（真机：settle 派出的实现者仍有 bash/write/run_code）。
+  派工前用 `supportsAgentPreset(service)` 探测 `capabilities.agentPreset`：显式 `false`
+  （或继承父上下文的后端）→ `usage` 错误「拒绝在没有工具隔离的情况下起子代理」；
+  宿主没声明 capabilities（测试替身）→ 不预先拦截，交给宿主判定；宿主以
+  `agentPreset`/`PRESET_UNAVAILABLE` 拒绝时转成点名 preset 的可读 `usage` 错误。
 - **回执**：任务 `checkpoints` 追加
-  `{kind:'dispatch', role, childId, provider, from, to, at, preset?, runCodeDeclared?, sdkHasWriteShellDeclared?}`
-  （`checkpoints` 是 core 系统键，
-  面板/CLI 直接可读，不另设登记处）。`preset` 是 spawn 实际使用的 preset；
-  `runCodeDeclared`/`sdkHasWriteShellDeclared` 是**声明值**（由 preset 组合推导，不代表运行时实测；
-  真机实测需另取子代理工具面证据）。阶段门在实现/审查收口时会把对应角色的 open 派工回执
+  `{kind:'dispatch', role, childId, provider, from, to, at}`（`checkpoints` 是 core 系统键，
+  面板/CLI 直接可读，不另设登记处）。阶段门在实现/审查收口时会把对应角色的 open 派工回执
   自动补成 `closedAt + outcome:'ok'`（§3.2 claim/release），使正常流水线不需要人工 release。
+  **preset 工具面取证（T-20261115195451）**：配置了 preset 时回执另带
+  `preset`、`tools`（该 preset **已注册定义的组合模块清单摘要**）、
+  `surfaceSource`（`registry` / `unknown` / `broken`）；
+  `runCodeDeclared` / `sdkHasWriteShellDeclared` 由 `tools` 推导（分别看是否含
+  `dsh-tool-executor-ptc`、`dsh-tool-bash`/`dsh-tool-executor-ptc`），是**声明值**，
+  不是运行时实测；复用既有代理时再带 `reused:true`。**读不到 preset registry（或定义 broken）时
+  不写这两个布尔值**——旧实现按 `preset === 'pf-worker'` 硬编码，任意其它 preset 都会谎报 true，
+  注册失败还会谎报 false/false。派生自组合清单的 `sdkHasWriteShellDeclared` 只覆盖 bash/PTC 两包，
+  `dsh-tool-fs` 的 write/edit 配置不在 inventory 里（实现者的 fs 写入口关闭见「pf-worker 组合」一节）。
 - **配置**：`config.dispatch.enabled`（默认 `true`；`false` 时 `dispatch` 动作报错并提示人工处理）、
   `config.dispatch.provider`（默认 `spawn`，`subagent-spawn-in-process` 注册的名字）。
 - **失败语义**：宿主没有 `subagents` 服务 → `usage` 错误并要求人工处理；`startActivation` 抛错 →
@@ -3572,7 +3588,8 @@ H7/H8/H10/H11 新口径。
 }
 ```
 
-`model` 走 `dispatchCheckpoint` 的同一套「空则不写」规则（与既有的 `model` 入参一致），
+`model` 走 `dispatchCheckpoint` 的同一套「空则不写」规则（与既有的 `model` 入参一致）；
+另有 T-20261115195451 的 `preset/tools/surfaceSource/runCodeDeclared/sdkHasWriteShellDeclared/reused`，见 §10.1 回执条目，
 所以**没配置派工模型的老台账回执形状完全不变**，不需要迁移。`dispatch` 结果对象同样带
 `model`（空串表示按父模型）与可选的 `degraded`。
 

@@ -42,12 +42,12 @@ test('merge=true 但 implementer preset 与 builder 不一致：放弃复用，�
   const withPreset = { ...f.merged, dispatch: { ...f.merged.dispatch, presets: { ...(f.merged.dispatch?.presets ?? {}), implementer: 'pf-worker' } } }
   await dispatchTask({ ctx: f.ctx, agent: f.main, task, root: f.root, provider: 'spawn', contract: withPreset })
   assert.equal(f.calls.length, 1)
-  assert.equal(f.calls[0].preset, undefined, 'analyzer 未配 preset')
+  assert.equal(f.calls[0].agentPreset, undefined, 'analyzer 未配 preset')
   advance(f.root, f.contract, task.id, ['analyzing', 'queued-implementation'])
   const implTask = getTask(f.root, f.contract, task.id)
   const impl = await dispatchTask({ ctx: f.ctx, agent: f.main, task: implTask, root: f.root, provider: 'spawn', contract: withPreset })
   assert.equal(f.calls.length, 2, 'preset 不一致必须新 spawn，不能复用全量 builder')
-  assert.equal(f.calls[1].preset, 'pf-worker', '新 spawn 必须带 implementer preset')
+  assert.equal(f.calls[1].agentPreset, 'pf-worker', '新 spawn 必须带 implementer preset')
   assert.notEqual(impl.merged, true, '不再标记为复用')
 })
 

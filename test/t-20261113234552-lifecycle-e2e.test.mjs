@@ -21,9 +21,35 @@ function makeHarness(root) {
   const calls = []
   const service = {
     calls,
+    /* T-20261115195451：真机 spawn 声明 agentPreset；fake 也声明，证明派工走的是宿主契约字段。 */
+    capabilities: { agentOptions: true, agentPreset: true, outputSchema: true, depthLimit: true },
     async startActivation(spec) {
       calls.push(spec)
       return { childId: 'child-' + calls.length }
+    },
+  }
+  /* preset registry 的假替身：roster 是宿主组合（故意带 bash/ptc，验证 pf-worker 注册时
+     被过滤）；register 存定义，compositionInventory 把已注册定义一并回读。 */
+  const rosterRows = [
+    { moduleName: 'dsh-agent-core' },
+    { moduleName: 'dsh-tool-bash' },
+    { moduleName: 'dsh-tool-executor-ptc' },
+    { moduleName: 'dsh-tool-fs' },
+  ]
+  const presetDefs = new Map()
+  const agentPresets = {
+    async compositionInventory() {
+      return [
+        { id: 'default', isDefault: true, rows: rosterRows },
+        ...[...presetDefs.entries()].map(([id, def]) => ({
+          id,
+          rows: def.plugins.map((plugin) => ({ moduleName: plugin.name, enabled: true })),
+        })),
+      ]
+    },
+    async register(definition) {
+      presetDefs.set(definition.id, definition)
+      return async () => { presetDefs.delete(definition.id) }
     },
   }
   const tools = { register(def) { registered.set(def.name, def); return () => registered.delete(def.name) }, guard() { return () => {} }, get(name) { return registered.has(name) ? { name } : undefined } }
@@ -34,6 +60,7 @@ function makeHarness(root) {
       if (name === 'tools') return tools
       if (name === 'subagents') return service
       if (name === 'agents') return agents
+      if (name === 'agentPresets') return agentPresets
       if (name === 'sessions') return { get: () => undefined, list: () => [] }
       if (name === 'workingDirectory') return { get: () => root }
       if (name === 'webServer') return { register: () => () => {}, getOrigin: () => 'http://127.0.0.1:0' }
@@ -88,11 +115,22 @@ test('生命周期：真实 subagent/end → close(ok)；异常结束 → close(
   // T-20261114000100：settle 复用派工回执里的 auto 决议，真实 end 必须派实现者。
   assert.equal(child.stage, 'implementing', '真实 end → settle 必须派实现者')
   assert.equal(typeof child.dispatch?.id, 'string', '实现者工单必须落台账')
-  assert.ok(host.service.calls.some((spec) => spec.preset === 'pf-worker'), 'settle 派出的 implementer 必须带 pf-worker preset')
+  assert.ok(
+    host.service.calls.some((spec) => spec.agentPreset === 'pf-worker'),
+    'settle 派出的 implementer 必须带 agentPreset=pf-worker（宿主契约字段，T-20261115195451）',
+  )
+  assert.equal(
+    host.service.calls.some((spec) => Object.prototype.hasOwnProperty.call(spec, 'preset')),
+    false,
+    '不能再用宿主不认识的 preset 字段',
+  )
   const implReceipt = [...(child.checkpoints ?? [])].reverse().find((point) => point.kind === 'dispatch' && point.role === 'implementer')
   assert.equal(implReceipt?.preset, 'pf-worker', 'dispatch checkpoint 必须记录 preset')
-  assert.equal(implReceipt?.runCodeDeclared, false, 'pf-worker 声明无 run_code')
-  assert.equal(implReceipt?.sdkHasWriteShellDeclared, false, '声明 SDK 内无 bash/write')
+  assert.equal(implReceipt?.surfaceSource, 'registry', '工具面必须来自已注册 preset 定义')
+  assert.equal(implReceipt?.runCodeDeclared, false, 'pf-worker 声明无 run_code（由已注册组合推导）')
+  assert.equal(implReceipt?.sdkHasWriteShellDeclared, false, 'pf-worker 声明无 bash（由已注册组合推导）')
+  assert.ok(Array.isArray(implReceipt?.tools) && implReceipt.tools.includes('dsh-tool-fs'), '回执要记录工具清单摘要')
+  assert.equal(implReceipt.tools.some((name) => /dsh-tool-bash|dsh-tool-executor-ptc|dsh-ops/.test(name)), false, '实现者工具清单不得含 bash/PTC/ops')
   // T-20261114160213：settle 子卡分支必须留下持久化诊断（真机可据此定位差异）。
   assert.ok(after.checkpoints.some((x) => x.kind === 'settle' && x.phase === 'called'), '缺 settle called 诊断（hook 未调用）')
   assert.ok(after.checkpoints.some((x) => x.kind === 'settle' && x.phase === 'invoked'), '缺 settle invoked 诊断（settle 早退）')
