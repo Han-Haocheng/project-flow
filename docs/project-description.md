@@ -80,9 +80,9 @@ graph LR
     n58["scripts/module-domain.mjs"]
   end
   subgraph skills
-    n59["skills/ai-collaborative-dev-workflow/scripts/doc_check.py"]
-    n60["skills/ai-collaborative-dev-workflow/scripts/gate.py"]
-    n61["skills/ai-collaborative-dev-workflow/scripts/precision_common.py"]
+    n59["lib/gates/checks/doc_check.py"]
+    n60["lib/gates/checks/gate.py"]
+    n61["lib/gates/checks/precision_common.py"]
   end
   n0 --> n9
   n0 --> n10
@@ -996,7 +996,7 @@ graph LR
 | matrix | matrix：打印 11 个模块的独占/共享/测试计数与职责。 | matrix |
 | main | 入口：参数分发与退出码（0 通过 / 1 越界 / 2 用法）。 | main |
 
-### 3.60 skills/ai-collaborative-dev-workflow/scripts/doc_check.py
+### 3.60 lib/gates/checks/doc_check.py
 
 按可选文档标准校验生成文档：任务/设计/事故/发布四类各自要求的章节必须存在且非空，并检查行数上限、模糊词、design 的备选方案、release 的升级或迁移步骤；未决问题缺 owner 只告警。被 gate.py 的 commit check 与 flow check doc 复用，配置读 .agents/doc-standard.json。
 
@@ -1004,7 +1004,7 @@ graph LR
 |---|---|---|
 | top-level | validate 用 doc-standard 的 required_sections/max_lines/vague_words（缺省内置四类模板）判定：缺章节或章节全空是错、超行是错、出现模糊词是错；design 的「方案」须含备选或替代，release 的「破坏性变更」有内容时须含升级或迁移，incident 的根因写成粗心或疏忽只告警。 | DEFAULT_REQUIRED、DEFAULT_MAX、DEFAULT_VAGUE、load_std、parse、find_section、validate、main |
 
-### 3.61 skills/ai-collaborative-dev-workflow/scripts/gate.py
+### 3.61 lib/gates/checks/gate.py
 
 精度层门禁命令：gate commit 先做 check（任务必须 active、暂存文件在 scope.allow 内且不命中 deny、按匹配类型校验文档、执行 sync 声明的版本或命令检查）再调 git commit；push 检查只允许 dev 分支、origin/dev 是祖先、HEAD 不打标签且工作区干净；另有 doctor 环境自检与按 scope 取 build 命令。
 
@@ -1012,7 +1012,7 @@ graph LR
 |---|---|---|
 | top-level | check 要求 GATE_TASK_ID 或 .agents/tasks/.current 指向 active 任务、暂存区非空且每个文件都在 scope.allow 内不命中 deny，并按 sync 声明跑版本一致性或同步命令；push_check 拒非 dev 分支、非快进、HEAD 带标签或工作区不干净；commit 子命令先 check 再 git commit。 | git、staged_files、version_check、doc_type_for、check、push_check、doctor、build、main |
 
-### 3.62 skills/ai-collaborative-dev-workflow/scripts/precision_common.py
+### 3.62 lib/gates/checks/precision_common.py
 
 精度层共享工具：仓库根与当前时间（TASK_ROOT/TASK_NOW 可覆盖，便于测试可复现）、JSON 读写、路径 under/overlap、gate-config 加载、任务定位与 task_errors 校验、envelope/print_errors 输出契约。doc_check.py 与 gate.py 都依赖它，因此这些校验规则只能有一份。
 
