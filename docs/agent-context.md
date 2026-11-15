@@ -41,6 +41,17 @@
 - ack 会把文件移到 `inbox/archive/`，审计写入 `instruction-audit.jsonl`（delivery=ack，CLI 的 actor=cli、HTTP 的 actor=panel）；两条入口共用 `lib/instructions.mjs` 的同一归档实现。
 - 面板仍有 `POST /api/project-flow/instruction/ack`（id 或 all:true）作为宿主侧逃生口；CLI 是会话/脚本的消费面，不要求会话直连 HTTP。
 
+## 1.2 运行模式（off / single / multi）
+
+`flow.json` 的 `runtime.mode` 决定流程强度（顶层 `mode` 已被 simple/full 占用），解析单点 `resolveMode(contract)`：
+
+- `off`：不建卡也能干活；`flow task` 写操作返回 `code=skipped`，不建目录；gates 仅手动 run。
+- `single`：任务+阶段+门禁；跳过 claim/回执与 mount 必填门（warning 明示「因 mode=single 跳过 …」）。
+- `multi`：全量（claim、mount、round/attempt、聚合、worktree、决策阻塞）。
+
+缺字段的旧台账按 `multi` 处理；切换用 `flow config set runtime.mode <off|single|multi>`，
+详见 `docs/modes.md` 与 CONTRACT §3.5.2。
+
 ## 2 门禁与基线
 
 ### 2.1 门禁定义与命令

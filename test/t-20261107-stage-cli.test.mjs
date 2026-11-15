@@ -1247,7 +1247,7 @@ test('config set：dispatch.mergeAnalysisImplementation/scoped 布尔键可写�
 test('config set：非法键/非法值 usage；--unset 清除并审计', () => {
   const root = freshProject('config-invalid')
   assert.equal(runCli(root, ['config', 'get', 'dispatch.enabled', '--json']).code, 1, '未知 key 是 usage')
-  assert.match(runCli(root, ['config', 'get', 'dispatch.enabled', '--json']).json.error.message, /支持 dispatch.auto/) 
+  assert.match(runCli(root, ['config', 'get', 'dispatch.enabled', '--json']).json.error.message, /dispatch.auto/) 
   assert.equal(runCli(root, ['config', 'set', 'dispatch.auto', 'yes', '--json']).code, 1, '非法值必须拒绝')
   assert.equal(runCli(root, ['config', 'set', 'dispatch.enabled', 'true', '--json']).code, 1)
 

@@ -1308,6 +1308,17 @@ worktree 即主工作区；失败时用 `git rev-parse --git-common-dir` 推导�
   （`visibility:'all'` 时为 0；空目录/`source:'none'` 也是 0）。读路径**零写入**：不删文件、
   不改内容、不动 mtime——隐藏只发生在内存投影里。
 
+### 3.5.2 运行模式（off / single / multi，T-20261115205827）
+
+`flow.json` 的 `runtime.mode`：`off|single|multi`（顶层 `mode` 已被 simple/full 占用），解析单点
+`resolveMode(contract)`（`lib/store/contract.mjs`）。缺省/坏值回退 `multi`（旧台账兼容：缺字段视为 multi）。
+
+- `off`：无台账或 `mode=off`；`flow task` 写操作抛 `code=skipped`，不建目录；gates 仅手动 run。
+- `single`：任务+阶段+门禁；跳过 claim/回执门与 mount 必填门（输出 `因 mode=single 跳过 …` warning）。
+- `multi`：全量（claim/回执、mount、round/attempt、聚合、worktree、决策阻塞）。
+
+错误码：`skipped`（off 下写台账）、`invalid`（single 下要求 multi 能力）。详见 `docs/modes.md`。
+
 ### 3.5.1 判活口径：claims/心跳 与 aspect 锁是两套（2026-11-13）
 
 两处都叫「判活」，但回答的问题不同，**证据次序与过期语义也不同**。把一处的结论套到另一处，会误回收（抢走活会话的写域）或死锁（被死会话占住 6 小时）。本节把两套口径写成正文，真源以实现为准。

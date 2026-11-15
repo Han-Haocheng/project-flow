@@ -33,6 +33,8 @@ import {
 } from '../lib/core.mjs'
 import { composeTurnReminder } from '../lib/host/session.mjs'
 import { vetoTask } from '../lib/veto.mjs'
+import { modeAllows, modeSkipMessage, resolveMode } from '../lib/store/contract.mjs'
+import { assertMountProcessingGate } from '../lib/tasks/records.mjs'
 
 
 /* 历史用例验的是决策会话隔离而不是派工门：进程级把 claim 门降为 warn。 */
@@ -143,6 +145,16 @@ function makeHarness() {
       }
     },
   }
+}
+
+function writeMode(root, mode) {
+  const file = path.join(root, '.agents', 'flow', 'flow.json')
+  const raw = JSON.parse(fs.readFileSync(file, 'utf8'))
+  if (raw.runtime === undefined || raw.runtime === null || typeof raw.runtime !== 'object') raw.runtime = {}
+  raw.runtime.mode = mode
+  fs.writeFileSync(file, JSON.stringify(raw, null, 2))
+  const loaded = loadContract(root)
+  return loaded && loaded.contract ? loaded.contract : loaded
 }
 
 function freshProject(label) {
@@ -516,6 +528,32 @@ test('全局决策补绑：flow decision update 写 gateHistory；非法/非全�
 
   const taskScoped = addDecision(root, contract, { kind: 'input', question: '任务决策', rationale: '非全局' }).decision
   assert.throws(() => updateDecisionGate(root, contract, taskScoped.id, { gate: 'global-runtime' }), /不是全局决策/)
+})
+
+test('三模式：resolver 默认 multi、矩阵、off 阻止建卡、single 跳过 mount 门', () => {
+  assert.deepEqual(resolveMode({}), { mode: 'multi', source: 'default' })
+  assert.deepEqual(resolveMode({ runtime: { mode: 'single' } }), { mode: 'single', source: 'project' })
+  assert.deepEqual(resolveMode({ runtime: { mode: 'nope' } }), { mode: 'multi', source: 'default' })
+  assert.equal(modeAllows('off', 'task'), false)
+  assert.equal(modeAllows('single', 'task'), true)
+  assert.equal(modeAllows('single', 'claims'), false)
+  assert.equal(modeAllows('multi', 'worktree'), true)
+  assert.equal(modeAllows('off', 'gate-run'), true)
+  assert.match(modeSkipMessage('single', 'mount'), /因 mode=single 跳过 mount/)
+
+  const { root, contract } = freshProject('mode-off')
+  const offContract = writeMode(root, 'off')
+  assert.throws(() => addTask(root, offContract, { title: '不该建卡', type: 'feat' }), (error) => error.code === 'skipped')
+  const taskDir = path.join(root, '.agents', 'tasks')
+  assert.equal(fs.existsSync(taskDir) === false || fs.readdirSync(taskDir).length === 0, true, 'off 不得写任务文件')
+
+  const singleRoot = freshProject('mode-single').root
+  const singleContract = writeMode(singleRoot, 'single')
+  const task = addTask(singleRoot, singleContract, { title: '单会话卡', type: 'feat' })
+  assert.equal(task.mount ?? null, null)
+  assert.doesNotThrow(() =>
+    assertMountProcessingGate(task, { to: 'implementing', from: 'analyzing' }, singleRoot, singleContract),
+  )
 })
 
 
