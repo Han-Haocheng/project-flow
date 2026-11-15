@@ -6,7 +6,7 @@
 // uninitialized empty state.
 
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -858,13 +858,13 @@ check(
 
 // A linked-worktree session writes the *main* worktree ledger.
 const wtMain = mkdtempSync(join(tmpdir(), 'project-flow-host2-wt-main-'))
-core.initProject(wtMain, { name: 'WorktreeMain', noGates: true })
 function gitRun(cwd, args) {
   const result = spawnSync('git', ['-C', cwd, ...args], { encoding: 'utf8' })
   if (result.status !== 0) throw new Error(`git ${args.join(' ')} failed: ${result.stderr}`)
   return result.stdout
 }
 gitRun(wtMain, ['init', '-q'])
+core.initProject(wtMain, { name: 'WorktreeMain', noGates: true })
 gitRun(wtMain, ['add', '-A'])
 gitRun(wtMain, [
   '-c', 'user.name=Host2',
@@ -875,6 +875,9 @@ gitRun(wtMain, [
 const wtDir = mkdtempSync(join(tmpdir(), 'project-flow-host2-wt-dir-'))
 const wtCheckout = join(wtDir, 'checkout')
 gitRun(wtMain, ['worktree', 'add', '-q', wtCheckout, '-b', 'hb-host2-wt'])
+// D4：.agents 不再进 git，worktree checkout 没有本地 store；补一个 store 标记（不复制 heartbeat）。
+mkdirSync(join(wtCheckout, '.agents/flow'), { recursive: true })
+copyFileSync(join(wtMain, '.agents/flow/flow.json'), join(wtCheckout, '.agents/flow/flow.json'))
 const wtAgent = mockAgent('session-hb-wt', wtCheckout)
 registerRootAgent(wtAgent)
 const wtList = await heartbeatTool.execute({ action: 'list', root: wtCheckout }, { agent: wtAgent })
@@ -903,7 +906,7 @@ check(
 
 // --------------------------------------------------------------- skills
 
-const SKILL_NAMES = ['project-flow-init', 'project-flow-usage', 'ai-collaborative-dev-workflow']
+const SKILL_NAMES = ['project-flow-init', 'project-flow-usage']
 
 /** Instruction file of one bundled skill: directory layout first, flat layout second. */
 function skillFileOf(name) {

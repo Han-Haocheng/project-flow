@@ -2401,13 +2401,13 @@ timestamp 时取 pre-step 捕获时刻。**残留**：`stale` 规则依赖消息
 
 ## 6 机械检查（`flow check`）
 
-`flow check` 把 `skills/ai-collaborative-dev-workflow/scripts/` 下的机械检查脚本包成
+`flow check` 把 `lib/gates/checks/` 下的机械检查脚本包成
 CLI 入口（SKILL.md 里声明的首选检查入口）。它是**只读**的：不读写 `.agents/flow`、不碰写锁、
 不产生任何 store 写入；`lib/checks.mjs` 也不导入 `lib/core.mjs`。因此可以安全地放进
 `flow gate` 步骤或 CI。
 
 脚本路径相对于**包根**解析（`lib/checks.mjs` 在 `<pkg>/lib/`，脚本在
-`<pkg>/skills/ai-collaborative-dev-workflow/scripts/`），与 `--root` 指向的项目无关；
+`<pkg>/lib/gates/checks/`），与 `--root` 指向的项目无关；
 解释器固定为 `bash`（`.sh`）与 `python3`（`doc_check.py`）。
 
 **内置例外（四个）**：`flow check decisions` / `flow check experiments` / `flow check tasks` /

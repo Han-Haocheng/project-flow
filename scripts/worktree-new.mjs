@@ -9,6 +9,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 
+import { porcelainDirty } from '../lib/worktree.mjs'
+
 function fail(message, code = 2) {
   console.error('worktree-new: ' + message)
   process.exit(code)
@@ -52,9 +54,9 @@ if (path.resolve(mainWorktree) !== path.resolve(mainRoot)) {
   fail('请从主工作区运行（当前是 ' + mainRoot + '，主工作区是 ' + mainWorktree + '）')
 }
 
-const status = git(['status', '--porcelain'], mainRoot, true)
-if (status.stdout.trim() !== '') {
-  const lines = status.stdout.trim().split('\n')
+const dirtyLines = porcelainDirty(mainRoot)
+if (dirtyLines.length > 0) {
+  const lines = dirtyLines
   fail('主工作区有未提交改动（建树前先收口）：\n  ' + lines.slice(0, 10).join('\n  ') + (lines.length > 10 ? '\n  …' : ''))
 }
 
