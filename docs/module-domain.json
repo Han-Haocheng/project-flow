@@ -137,8 +137,7 @@
         "CONTRACT.md",
         "README.md",
         "docs/module-domain.json",
-        "docs/module-boundaries.md",
-        "skills/ai-collaborative-dev-workflow/SKILL.md"
+        "docs/module-boundaries.md"
       ],
       "rationale": "已有 t-20261106-doc-drift、t-20261107-collab-skill-scope、t-20261107-module-map-drift 三条守卫；跨 docs/framework 两个模块；口径分叉会让协作者按错的契约提交（正确性事故）。"
     },
@@ -242,6 +241,7 @@
         "cordis.patch.yml",
         "package.json",
         "scripts/module-domain.mjs",
+        "scripts/checks/",
         "docs/",
         "scripts/commit-scope.mjs",
         "lib/host/",
