@@ -1533,36 +1533,28 @@ check('PanelView: aria-busy tracks refreshing, and the live region only writes o
   );
 });
 
-check('UI state: completed-tier expansion is cached per root and restored', () => {
+check('UI state: completion counts derive from the payload and never cache rows', () => {
   const make = (root) => {
     const payload = panelViewPayload();
     payload.root = root;
-    /* The captured fixture has no recentDone; the completed-tier cache needs one. */
     payload.tasks = Object.assign({}, payload.tasks, {
       recentDone: [{ id: 'T-DONE1', title: 'done one', status: 'done', stage: 'done' }],
     });
     return probe.normalize(payload);
   };
   const alpha = make('/w/alpha');
-  const beta = make('/w/beta');
-  const completedList = (tree) => collect(tree, 'project-flow-completedList').find((list) => list.props.id === 'project-flow-completed-review');
+  const reviewCount = (tree) => {
+    const group = collect(tree, 'project-flow-group').find((entry) => entry.props.key === 'review');
+    return collect(group, 'project-flow-flowCount')
+      .map((element) => textOf(element))
+      .find((text) => text.startsWith('完成 '));
+  };
   withStorage({}, () => {
     const first = renderWithState(probe.PanelView, panelViewProps(alpha), { reset: true });
-    const firstList = completedList(first);
-    assert.ok(firstList, 'the review completed tier is missing');
-    assert.equal(firstList.props.hidden, true, 'the completed tier starts folded');
-    const toggle = collect(first, 'project-flow-flowCompletedToggle').find((button) => button.props['aria-controls'] === 'project-flow-completed-review');
-    assert.ok(toggle, 'review completed toggle missing');
-    toggle.props.onClick({});
-
-    const openedAlpha = renderWithState(probe.PanelView, panelViewProps(alpha));
-    assert.equal(completedList(openedAlpha).props.hidden, undefined, 'expanding reveals the completed tier');
-
-    const other = renderWithState(probe.PanelView, panelViewProps(beta));
-    assert.equal(completedList(other).props.hidden, true, 'another root starts folded');
-
-    const back = renderWithState(probe.PanelView, panelViewProps(alpha));
-    assert.equal(completedList(back).props.hidden, undefined, 'returning to the first root restores the tier');
+    assert.ok(reviewCount(first) && reviewCount(first).includes('完成 1'), 'review completion count missing');
+    assert.equal(collect(first, 'project-flow-completedList').length, 0, 'completion is a count, not cached rows');
+    const remounted = renderWithState(probe.PanelView, panelViewProps(alpha), { reset: true });
+    assert.equal(reviewCount(remounted), reviewCount(first), 'the derived count must survive a remount unchanged');
   });
 });
 
@@ -2183,15 +2175,10 @@ check('TasksCard: chips, current task and the four flow groups', () => {
     .map((element) => textOf(element));
   assert.deepEqual(liveSignatures.slice().sort(), ['T-2', 'T-D1'], 'default lists show waiting + in progress only');
   const review = collect(card, 'project-flow-group').find((group) => group.props.key === 'review');
-  const toggle = collect(review, 'project-flow-flowCompletedToggle')[0];
-  assert.ok(toggle && textOf(toggle).includes('完成 3'), 'review completed count missing');
-  toggle.props.onClick({});
-  const opened = renderWithState(probe.TasksCard, { tasks: view.tasks, t, now: NOW });
-  assert.ok(collect(opened, 'project-flow-gateMark--ok').length >= 1, 'ok gate mark missing');
-  assert.ok(collect(opened, 'project-flow-gateMark--error').length >= 1, 'error gate mark missing');
-  const signatures = collect(opened, 'project-flow-taskSignature').map((element) => element.children[0]);
-  assert.ok(signatures.includes('T-3') && signatures.includes('T-5'), 'expanding must reveal the done rows');
-  const rowText = collect(opened, 'project-flow-taskRow').map((row) => textOf(row)).join('\n');
+  const reviewCounts = collect(review, 'project-flow-flowCount').map((element) => textOf(element));
+  assert.ok(reviewCounts.some((label) => label.includes('完成 3')), 'review completed count missing: ' + reviewCounts.join(','));
+  assert.equal(collect(card, 'project-flow-completedList').length, 0, 'completion is a count, never a rendered row list');
+  const rowText = collect(card, 'project-flow-taskRow').map((row) => textOf(row)).join('\n');
   assert.ok(!rowText.includes('12556a8'), 'collapsed rows must not show a commit');
 });
 
@@ -2681,15 +2668,9 @@ check('TasksCard: four flow groups, three tier counts, done hidden from the live
   assert.ok(text.includes('进行 2'), 'analysis progress count missing');
   const review = groupOfKey(card, 'review');
   assert.ok(textOf(review).includes('完成 1'), 'done tasks must count as review-complete');
-  const completedList = collect(review, 'project-flow-completedList')[0];
-  assert.equal(completedList.props.hidden, true, 'the completed tier must start folded');
+  assert.equal(collect(card, 'project-flow-completedList').length, 0, 'completed counts render no rows');
   const doneRow = collect(card, 'project-flow-taskRow').find((row) => textOf(row).includes('T-DONE'));
-  assert.ok(doneRow, 'the done row exists in the hidden completed tier');
-  assert.equal(completedList.props.hidden, true, 'done is not visible by default');
-  collect(review, 'project-flow-flowCompletedToggle')[0].props.onClick({});
-  const opened = renderWithState(probe.TasksCard, { tasks, t, now: NOW });
-  const openedList = collect(groupOfKey(opened, 'review'), 'project-flow-completedList')[0];
-  assert.equal(openedList.props.hidden, undefined, 'the completed tier opens on demand');
+  assert.equal(doneRow, undefined, 'done rows never render in the live lists');
 });
 
 check('TasksCard snapshot: the four groups partition the live ledger exactly once', () => {
@@ -2725,21 +2706,33 @@ check('TasksCard snapshot: the four groups partition the live ledger exactly onc
   );
 });
 
-check('TasksCard: completed tiers cap at five recent rows and announce the rest', () => {
-  const doneRows = new Array(8).fill(0).map((_, index) => ({
-    id: 'D-' + index,
-    title: 'done ' + index,
-    stage: 'done',
-    updated_at: '2026-11-0' + (index + 1) + 'T10:00:00+08:00',
-  }));
-  const tasks = flowFixture({ active: [], recentDone: doneRows });
+check('TasksCard: completion counts are monotonic and do not disturb the row partition', () => {
+  const tasks = flowFixture();
   const card = mountTasks(tasks);
-  const review = groupOfKey(card, 'review');
-  collect(review, 'project-flow-flowCompletedToggle')[0].props.onClick({});
-  const opened = renderWithState(probe.TasksCard, { tasks, t, now: NOW });
-  const rows = collect(groupOfKey(opened, 'review'), 'project-flow-completedList')[0];
-  assert.equal(collect(rows, 'project-flow-taskRow').length, 5, 'the completed tier keeps the five most recent rows');
-  assert.ok(textOf(groupOfKey(opened, 'review')).includes('还有 3 条'), 'the hidden completed rows need a count');
+  const completedOf = (key) => {
+    const label = collect(groupOfKey(card, key), 'project-flow-flowCount')
+      .map((element) => textOf(element))
+      .find((text) => text.startsWith('完成 '));
+    return Number((label.match(/(\d+)/) || [])[1] || 0);
+  };
+  const analysis = completedOf('analysis');
+  const implementation = completedOf('implementation');
+  const review = completedOf('review');
+  assert.ok(analysis >= implementation && implementation >= review, 'completion must be monotonic: ' + [analysis, implementation, review]);
+  assert.deepEqual([analysis, implementation, review], [6, 3, 1], 'the fixture counts changed');
+  // The partition is unchanged: no completed row leaks into any live list.
+  const live = ['todo', 'analysis', 'implementation', 'review']
+    .flatMap((key) => collect(groupOfKey(card, key), 'project-flow-taskList'))
+    .flatMap((list) => collect(list, 'project-flow-taskSignature'))
+    .map((element) => textOf(element));
+  assert.ok(!live.includes('T-DONE'), 'a done row must not enter a live list');
+  const empty = mountTasks(probe.normalize({ tasks: { total: 0, counts: {} } }).tasks);
+  for (const key of ['todo', 'analysis', 'implementation', 'review']) {
+    const label = collect(groupOfKey(empty, key), 'project-flow-flowCount')
+      .map((element) => textOf(element))
+      .find((text) => text.startsWith('完成 '));
+    assert.equal(Number((label.match(/(\d+)/) || [])[1] || 0), 0, key + ' completed must be 0 on an empty ledger');
+  }
 });
 
 check('TasksCard: cancelled stays hidden by default and is a fifth group when enabled', () => {

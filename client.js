@@ -147,7 +147,6 @@ window.__ModuleLoader__.load({
     const TASK_ANALYSIS_DONE_STAGES = ['queued-implementation', 'implementing', 'queued-review', 'reviewing', 'done', 'archived'];
     const TASK_IMPLEMENTATION_DONE_STAGES = ['queued-review', 'reviewing', 'done', 'archived'];
     const TASK_REVIEW_DONE_STAGES = ['done', 'archived'];
-    const TASK_COMPLETED_ROWS = 5;
     const STALE_AFTER_SECONDS = 6 * 60 * 60;
 
     /** The seven tallies the Host reports for the decision section. */
@@ -244,11 +243,10 @@ window.__ModuleLoader__.load({
       'tasks.flow.waiting': '等待 {n}',
       'tasks.flow.progress': '进行 {n}',
       'tasks.flow.completed': '完成 {n}',
-      'tasks.flow.completedToggle': '完成 {n} 条',
+      'tasks.flow.completedTitle': '已过该阶段，{n} 条',
       'tasks.stageEmpty': '任务台账里还没有任务。',
       'tasks.teamLine': '团队 {members} 成员 · {tasks} 张共享任务 · {orphaned} 条未关联',
       'tasks.controlFold': '历史控制词 {n} 条（遗留，不再新增）',
-      'tasks.more': '还有 {n} 条未显示',
       'tasks.trendSummary': '近 {days} 天 · 新增 {created} · 完成 {done} · 归档 {archived}',
       'tasks.trendBar': '{date} 新增 {created} · 完成 {done} · 归档 {archived}',
       'tasks.trendApprox': '≈',
@@ -534,11 +532,10 @@ window.__ModuleLoader__.load({
       'tasks.flow.waiting': 'Waiting {n}',
       'tasks.flow.progress': 'In progress {n}',
       'tasks.flow.completed': 'Completed {n}',
-      'tasks.flow.completedToggle': 'Completed {n}',
+      'tasks.flow.completedTitle': '{n} cards have passed this stage',
       'tasks.stageEmpty': 'The task ledger has no tasks yet.',
       'tasks.teamLine': 'Team {members} members · {tasks} shared tasks · {orphaned} unlinked',
       'tasks.controlFold': 'Legacy control words: {n} (no longer recorded)',
-      'tasks.more': '{n} more not shown',
       'tasks.trendSummary': 'Last {days}d · {created} new · {done} done · {archived} archived',
       'tasks.trendBar': '{date} · {created} new · {done} done · {archived} archived',
       'tasks.trendApprox': '≈',
@@ -2663,18 +2660,6 @@ window.__ModuleLoader__.load({
         currentTitle = asText(current.title);
       }
 
-      /* Completed tiers fold independently, keyed by group id (never by index), so
-         a 2.5 s poll keeps each tier open. Default: folded — only the live rows
-         (waiting + in progress) are listed. */
-      const [completedOpen, setCompletedOpen] = useState(() => uiRead(stateRoot, 'completedOpen', {}));
-      const completedExpandedOf = (id) => asObject(completedOpen)[id] === true;
-      const toggleCompleted = (id) => {
-        const table = asObject(completedOpen);
-        const next = Object.assign({}, table, { [id]: table[id] !== true });
-        uiWrite(stateRoot, 'completedOpen', next);
-        setCompletedOpen(next);
-      };
-
       const statusOrder = ['draft', 'active', 'done', 'archived'];
       /* Projects whose ledger is markdown/absent may only report `other`. */
       const otherCount = asNumber(counts.other, 0);
@@ -2729,7 +2714,7 @@ window.__ModuleLoader__.load({
       const flowGroups = TASK_STAGE_GROUPS.map((def) => {
         const waiting = [];
         const progress = [];
-        const completed = [];
+        let completed = 0;
         for (const entry of allRows) {
           const stage = entry.stage;
           if (def.id === 'cancelled') {
@@ -2739,16 +2724,13 @@ window.__ModuleLoader__.load({
           if (stage === 'cancelled') continue;
           if (def.waiting.includes(stage)) waiting.push(entry.row);
           if (def.progress.includes(stage)) progress.push(entry.row);
-          /* Only the terminal review stages are a completed tier; earlier phases
-             have no separate completed stage of their own. */
-          if (def.id === 'review' && TASK_REVIEW_DONE_STAGES.includes(stage)) completed.push(entry.row);
+          /* Completion is a COUNT of cards that already passed this phase; the
+             card itself is rendered only in its current group's live list. */
+          if (def.id === 'analysis' && TASK_ANALYSIS_DONE_STAGES.includes(stage)) completed += 1;
+          if (def.id === 'implementation' && TASK_IMPLEMENTATION_DONE_STAGES.includes(stage)) completed += 1;
+          if (def.id === 'review' && TASK_REVIEW_DONE_STAGES.includes(stage)) completed += 1;
         }
-        const sortCompleted = completed.slice().sort((left, right) => {
-          const leftMs = Date.parse(asText(asObject(left).updated_at));
-          const rightMs = Date.parse(asText(asObject(right).updated_at));
-          return (Number.isFinite(rightMs) ? rightMs : 0) - (Number.isFinite(leftMs) ? leftMs : 0);
-        });
-        return { id: def.id, label: def.label, waiting, progress, completed: sortCompleted, live: waiting.concat(progress) };
+        return { id: def.id, label: def.label, waiting, progress, completed, live: waiting.concat(progress) };
       });
       const visibleGroups = flowGroups.filter(
         (group) => group.id !== 'cancelled' || (props.showCancelled === true && group.live.length > 0)
@@ -2909,44 +2891,11 @@ window.__ModuleLoader__.load({
         };
       };
 
-      /* One flow group: three tier counts, always-shown live rows (waiting +
-         in progress) and a folded completed tier (most recent N). */
+      /* One flow group: three tier COUNTS plus the live rows (waiting + in
+         progress). Completed is a count of cards that passed the phase and is
+         never rendered as rows — each card stays in exactly one group. */
       const renderGroup = (group) => {
         const treeRows = renderRows(group.id, group.live);
-        const expanded = completedExpandedOf(group.id);
-        const controlsId = 'project-flow-completed-' + group.id;
-        const shownCompleted = group.completed.slice(0, TASK_COMPLETED_ROWS);
-        const completedList = React.createElement(
-          'ul',
-          {
-            className: 'project-flow-list project-flow-taskList project-flow-completedList',
-            id: controlsId,
-            hidden: expanded ? undefined : true,
-          },
-          shownCompleted.map((row, index) => {
-            const id = asText(asObject(row).id);
-            const rowKey = 'completed-' + group.id + '-' + (id || index);
-            return React.createElement(TaskRow, {
-              key: rowKey,
-              rowKey,
-              task: row,
-              t,
-              now,
-              open: id !== '' && id === openId,
-              onToggle: toggleTask,
-              tree: {
-                depth: 0,
-                hasChildren: false,
-                expanded: false,
-                controlsId: '',
-                childCount: 0,
-                badge: '',
-                childrenList: null,
-                onToggleChildren: () => {},
-              },
-            });
-          })
-        );
         return React.createElement(
           'div',
           { className: 'project-flow-group project-flow-flowGroup', key: group.id },
@@ -2956,31 +2905,16 @@ window.__ModuleLoader__.load({
             React.createElement('span', { className: 'project-flow-flowGroupTitle' }, t(group.label)),
             React.createElement('span', { className: 'project-flow-flowCount' }, t('tasks.flow.waiting', { n: group.waiting.length })),
             React.createElement('span', { className: 'project-flow-flowCount' }, t('tasks.flow.progress', { n: group.progress.length })),
-            React.createElement('span', { className: 'project-flow-flowCount' }, t('tasks.flow.completed', { n: group.completed.length }))
+            React.createElement(
+              'span',
+              {
+                className: 'project-flow-flowCount project-flow-flowCount--completed',
+                title: t('tasks.flow.completedTitle', { n: group.completed }),
+              },
+              t('tasks.flow.completed', { n: group.completed })
+            )
           ),
-          treeRows.list,
-          group.completed.length === 0
-            ? null
-            : React.createElement(
-                'button',
-                {
-                  type: 'button',
-                  className: 'project-flow-flowCompletedToggle',
-                  'aria-expanded': expanded ? true : false,
-                  'aria-controls': controlsId,
-                  onClick: () => toggleCompleted(group.id),
-                },
-                t('tasks.flow.completedToggle', { n: group.completed.length }),
-                React.createElement('span', { className: 'project-flow-flowChevron', 'aria-hidden': 'true' }, expanded ? '\u25BE' : '\u25B8')
-              ),
-          group.completed.length === 0 ? null : completedList,
-          group.completed.length > shownCompleted.length
-            ? React.createElement(
-                'p',
-                { className: 'project-flow-muted project-flow-more' },
-                t('tasks.more', { n: group.completed.length - shownCompleted.length })
-              )
-            : null
+          treeRows.list
         );
       };
 
