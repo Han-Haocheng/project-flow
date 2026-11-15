@@ -8,7 +8,7 @@ metadata:
 ## 1 两种模式
 
 - simple：`flow new <title>` → `flow done <id>` → `flow list`。无 stage/claim/回执；状态由 git 推导（无 sha=进行中，分支未合=待合流，sha 已进 main=已完成）。
-- full：`flow task`（add/show/list/claim/dispatch）、`flow gate`、`flow decision`、`flow exp`、`flow desc`。
+- full：`flow_task` 工具（add/show/list/claim/`dispatch` 动作）、`flow gate`、`flow decision`、`flow exp`、`flow desc`。
 - 切换：`flow mode simple|full`。simple 下 full 命令输出「mode=simple 已跳过 X」并 exit 0。
 
 ## 2 worktree

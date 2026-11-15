@@ -241,7 +241,7 @@ test('CLI：gate rules --init/--record/check 的退出码与 --json 错误形状
   const human = runCli(root, ['gate', 'rules'])
   assert.equal(human.code, 1)
   assert.match(human.stdout, /CONTRACT\.md#c1/)
-  assert.match(human.stdout, /flow gate rules record --reason/)
+  assert.match(human.stdout, /--record --paths CONTRACT\.md/)
 
   // 理由缺失/过短：usage（exit 1），不推进基线。
   const short = runCli(root, ['gate', 'rules', '--record', '--reason', '改了'])
