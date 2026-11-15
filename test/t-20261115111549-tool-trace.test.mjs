@@ -55,14 +55,15 @@ test('registerToolTrace：session/event 的 tool/call+tool/result 落盘；debug
   const ctx = {
     on(name, fn) { handlers.set(name, fn); return () => handlers.delete(name) },
     effect(fn) { return fn() },
-    get(name) { return name === 'workingDirectory' ? { get: () => root } : undefined },
+    get(name) { return name === 'workingDirectory' ? { get: () => undefined } : undefined },
   }
   registerToolTrace(ctx)
   const emit = handlers.get('session/event')
   assert.equal(typeof emit, 'function', '必须注册 session/event 监听')
-  const session = { id: 's1' }
-  emit(session, { type: 'tool/call', data: { callId: 'c1', name: 'read', arguments: { path: 'x' } } })
-  emit(session, { type: 'tool/result', data: { message: { callId: 'c1', isError: false }, error: null } })
+  /* 真实样本：header.cwd 是根；arguments 是 JSON 字符串；result 用 message.toolCallId。 */
+  const session = { id: 's1', header: { cwd: root } }
+  emit(session, { type: 'tool/call', data: { callId: 'c1', name: 'read', arguments: JSON.stringify({ path: 'x' }) } })
+  emit(session, { type: 'tool/result', data: { message: { toolCallId: 'c1', isError: false }, error: null } })
   const rows = readToolTrace(root)
   assert.equal(rows.length, 1)
   assert.equal(rows[0].tool, 'read')
@@ -71,11 +72,18 @@ test('registerToolTrace：session/event 的 tool/call+tool/result 落盘；debug
 
   process.env.FLOW_TRACE_DEBUG = '1'
   try {
-    emit(session, { type: 'tool/call', data: { callId: 'c2', name: 'bash', arguments: {} } })
+    emit(session, { type: 'tool/call', data: { callId: 'c2', name: 'bash', arguments: '{}' } })
+    emit(session, { type: 'tool/result', data: { message: { toolCallId: 'c2', isError: false }, error: null } })
     const debugFile = path.join(root, '.agents', 'flow', 'trace-debug.jsonl')
     assert.equal(fs.existsSync(debugFile), true, 'FLOW_TRACE_DEBUG=1 必须写 trace-debug.jsonl')
     assert.match(fs.readFileSync(debugFile, 'utf8'), /tool\/call/)
   } finally { delete process.env.FLOW_TRACE_DEBUG }
+
+  /* 根不可判定：不得写到 process.cwd()/HOME。 */
+  const before = readToolTrace(root).length
+  emit({ id: 's2', header: {} }, { type: 'tool/call', data: { callId: 'c9', name: 'read', arguments: '{}' } })
+  emit({ id: 's2', header: {} }, { type: 'tool/result', data: { message: { toolCallId: 'c9', isError: false } } })
+  assert.equal(readToolTrace(root).length, before, '根不可判定时必须跳过')
 })
 
 test('flow trace summary 可读', () => {
