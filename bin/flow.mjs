@@ -33,6 +33,7 @@ import { cmdAspect } from '../lib/cli/aspect.mjs'
 import { cmdBackup, cmdDoctor, cmdInit, cmdStatus, USAGE } from '../lib/cli/misc.mjs'
 import { cmdConfig } from '../lib/cli/config.mjs'
 import { cmdTrace } from '../lib/cli/trace.mjs'
+import { parseArgs } from 'node:util'
 import { cmdUnit } from '../lib/cli/units.mjs'
 import { cmdWorktree } from '../lib/cli/worktree.mjs'
 
@@ -315,59 +316,67 @@ function parseArgv(argv) {
   const positional = []
   const errors = []
 
-  for (let i = 0; i < argv.length; i++) {
-    const tok = argv[i]
-    if (tok === '-h') {
+  /* T-20261115112256：令牌化交给 node:util.parseArgs（tokens:true），未知参数/缺值
+     仍按 BOOL/VALUE/REPEAT 白名单逐 token 校验；strict:false 只用于拿到未知 token，
+     绝不直接采信 values（那会把 --nope value 的 value 吞成位置参数）。 */
+  const options = {}
+  for (const name of BOOL_FLAGS) options[name] = { type: 'boolean' }
+  for (const name of VALUE_FLAGS) options[name] = { type: 'string', ...(REPEAT_FLAGS.has(name) ? { multiple: true } : {}) }
+  let parsed
+  try {
+    parsed = parseArgs({ args: argv, options, allowPositionals: true, strict: false, tokens: true })
+  } catch (error) {
+    errors.push(error instanceof Error ? error.message : String(error))
+    return { flags, steps: [], allows: [], claims: [], decisionOptions: [], blocks: [], affects: [], guardrails: [], cleanupFlags: [], cleanupCodes: [], cleanupData: [], repeated, positional, errors }
+  }
+
+  for (const token of parsed.tokens ?? []) {
+    if (token.kind === 'positional') {
+      positional.push(token.value)
+      continue
+    }
+    const name = token.name
+    if (token.rawName === '-h') {
       flags.help = true
       continue
     }
-    if (tok.startsWith('--')) {
-      let name = tok.slice(2)
-      let value
-      const eq = name.indexOf('=')
-      if (eq >= 0) {
-        value = name.slice(eq + 1)
-        name = name.slice(0, eq)
-      }
-      if (!name) {
-        errors.push('无效参数 "--"')
-        continue
-      }
-      if (!BOOL_FLAGS.has(name) && !VALUE_FLAGS.has(name)) {
-        errors.push(`未知参数 --${name}`)
-        continue
-      }
-      if (value === undefined) {
-        if (BOOL_FLAGS.has(name)) {
-          value = true
-        } else {
-          const next = argv[i + 1]
-          if (next !== undefined && !next.startsWith('--')) {
-            value = next
-            i++
-          } else {
-            errors.push(`--${name} 需要一个值`)
-            continue
-          }
-        }
-      } else if (BOOL_FLAGS.has(name) && value !== 'true') {
+    if (token.rawName === '--') {
+      errors.push('无效参数 "--"')
+      continue
+    }
+    const isBool = BOOL_FLAGS.has(name)
+    const isValue = VALUE_FLAGS.has(name)
+    if (isBool === false && isValue === false) {
+      errors.push(`未知参数 ${token.rawName}`)
+      continue
+    }
+    let value
+    if (isBool) {
+      if (token.value === undefined || token.value === true) value = true
+      else if (token.value === 'true' && token.inlineValue === true) value = true
+      else {
         errors.push(`--${name} 不接受值`)
         continue
-      } else if (BOOL_FLAGS.has(name)) {
-        value = true
       }
-      if (REPEAT_FLAGS.has(name)) {
-        ;(repeated[name] ||= []).push(String(value))
-      } else {
-        flags[name] = value
+    } else {
+      if (token.value === undefined || (token.inlineValue !== true && String(token.value).startsWith('--'))) {
+        errors.push(`--${name} 需要一个值`)
+        /* parseArgs 把后面的 --json 当成了值；旧解析器会继续把它当 flag 解析，这里补一遍。 */
+        if (token.value !== undefined && String(token.value).startsWith('--')) {
+          const nested = parseArgv([String(token.value)])
+          for (const [key, item] of Object.entries(nested.flags)) flags[key] = item
+          for (const [key, list] of Object.entries(nested.repeated)) repeated[key] = [...(repeated[key] ?? []), ...list]
+          errors.push(...nested.errors)
+        }
+        continue
       }
-      continue
+      value = token.value
     }
-    if (tok.startsWith('-') && tok !== '-') {
-      errors.push(`未知参数 ${tok}`)
-      continue
+    if (REPEAT_FLAGS.has(name)) {
+      ;(repeated[name] ||= []).push(String(value))
+    } else {
+      flags[name] = value
     }
-    positional.push(tok)
   }
 
   return {
@@ -387,7 +396,6 @@ function parseArgv(argv) {
     errors,
   }
 }
-
 // ---------------------------------------------------------------- 输出工具
 // 输出/JSON 信封/warnings/读取助手已搬至 lib/cli/shared.mjs；本段锚点保留给 module-domain。
 
