@@ -122,14 +122,32 @@ window.__ModuleLoader__.load({
       done: 'tasks.stage.done',
       archived: 'tasks.stage.archived',
     };
+    /* T-20261115103123: four flow groups. Completion is derived from the stage
+       order and (when the host exposes it) the per-card stage history; notes are
+       never parsed. Done/archived rows count as review-complete but are never in
+       the default live list — the completed tier is folded. */
     const TASK_STAGE_GROUPS = [
-      { id: 'todo', label: 'tasks.stageGroup.todo', stages: ['created', 'queued-analysis'] },
-      { id: 'analyzing', label: 'tasks.stageGroup.analyzing', stages: ['analyzing'] },
-      { id: 'queuedImplementation', label: 'tasks.stageGroup.queuedImplementation', stages: ['queued-implementation'] },
-      { id: 'implementing', label: 'tasks.stageGroup.implementing', stages: ['implementing'] },
-      { id: 'queuedReview', label: 'tasks.stageGroup.queuedReview', stages: ['queued-review', 'reviewing'] },
-      { id: 'done', label: 'tasks.stageGroup.done', stages: ['done', 'archived'] },
+      { id: 'todo', label: 'tasks.stageGroup.todo', waiting: [], progress: ['created'] },
+      { id: 'analysis', label: 'tasks.stageGroup.analysis', waiting: ['queued-analysis'], progress: ['analyzing'] },
+      { id: 'implementation', label: 'tasks.stageGroup.implementation', waiting: ['queued-implementation'], progress: ['implementing'] },
+      { id: 'review', label: 'tasks.stageGroup.review', waiting: ['queued-review'], progress: ['reviewing'] },
+      { id: 'cancelled', label: 'tasks.stageGroup.cancelled', waiting: [], progress: [] },
     ];
+    const TASK_STAGE_ORDER = [
+      'created',
+      'queued-analysis',
+      'analyzing',
+      'queued-implementation',
+      'implementing',
+      'queued-review',
+      'reviewing',
+      'done',
+      'archived',
+    ];
+    const TASK_ANALYSIS_DONE_STAGES = ['queued-implementation', 'implementing', 'queued-review', 'reviewing', 'done', 'archived'];
+    const TASK_IMPLEMENTATION_DONE_STAGES = ['queued-review', 'reviewing', 'done', 'archived'];
+    const TASK_REVIEW_DONE_STAGES = ['done', 'archived'];
+    const TASK_COMPLETED_ROWS = 5;
     const STALE_AFTER_SECONDS = 6 * 60 * 60;
 
     /** The seven tallies the Host reports for the decision section. */
@@ -219,11 +237,14 @@ window.__ModuleLoader__.load({
       'tasks.stage.done': '已完成',
       'tasks.stage.archived': '已归档',
       'tasks.stageGroup.todo': '待办',
-      'tasks.stageGroup.analyzing': '分析中',
-      'tasks.stageGroup.queuedImplementation': '待实现',
-      'tasks.stageGroup.implementing': '实现中',
-      'tasks.stageGroup.queuedReview': '待审查',
-      'tasks.stageGroup.done': '已完成',
+      'tasks.stageGroup.analysis': '分析',
+      'tasks.stageGroup.implementation': '实现',
+      'tasks.stageGroup.review': '审查',
+      'tasks.stageGroup.cancelled': '已撤销',
+      'tasks.flow.waiting': '等待 {n}',
+      'tasks.flow.progress': '进行 {n}',
+      'tasks.flow.completed': '完成 {n}',
+      'tasks.flow.completedToggle': '完成 {n} 条',
       'tasks.stageEmpty': '任务台账里还没有任务。',
       'tasks.teamLine': '团队 {members} 成员 · {tasks} 张共享任务 · {orphaned} 条未关联',
       'tasks.controlFold': '历史控制词 {n} 条（遗留，不再新增）',
@@ -239,6 +260,7 @@ window.__ModuleLoader__.load({
       'display.showExperiments': '实验',
       'display.showTrend': '趋势',
       'display.showHeartbeats': '心跳',
+      'display.showCancelled': '显示已撤销',
       'display.collapseCard': '收起此卡',
       'display.expandCard': '展开此卡',
       'display.experimentsOff': '项目未开启实验区（experiments.enabled=false）',
@@ -505,11 +527,14 @@ window.__ModuleLoader__.load({
       'tasks.stage.done': 'Done',
       'tasks.stage.archived': 'Archived',
       'tasks.stageGroup.todo': 'Todo',
-      'tasks.stageGroup.analyzing': 'Analyzing',
-      'tasks.stageGroup.queuedImplementation': 'Awaiting implementation',
-      'tasks.stageGroup.implementing': 'Implementing',
-      'tasks.stageGroup.queuedReview': 'Awaiting review',
-      'tasks.stageGroup.done': 'Done',
+      'tasks.stageGroup.analysis': 'Analysis',
+      'tasks.stageGroup.implementation': 'Implementation',
+      'tasks.stageGroup.review': 'Review',
+      'tasks.stageGroup.cancelled': 'Cancelled',
+      'tasks.flow.waiting': 'Waiting {n}',
+      'tasks.flow.progress': 'In progress {n}',
+      'tasks.flow.completed': 'Completed {n}',
+      'tasks.flow.completedToggle': 'Completed {n}',
       'tasks.stageEmpty': 'The task ledger has no tasks yet.',
       'tasks.teamLine': 'Team {members} members · {tasks} shared tasks · {orphaned} unlinked',
       'tasks.controlFold': 'Legacy control words: {n} (no longer recorded)',
@@ -525,6 +550,7 @@ window.__ModuleLoader__.load({
       'display.showExperiments': 'Experiments',
       'display.showTrend': 'Trend',
       'display.showHeartbeats': 'Heartbeats',
+      'display.showCancelled': 'Show cancelled',
       'display.collapseCard': 'Collapse this card',
       'display.expandCard': 'Expand this card',
       'display.experimentsOff': 'The experiment area is off for this project (experiments.enabled=false)',
@@ -1177,6 +1203,23 @@ window.__ModuleLoader__.load({
       };
     }
 
+    /** One task's stage history: `stage_history` / `stageHistory` / checkpoints. */
+    function normalizeStageHistory(value) {
+      const rows = [];
+      for (const entry of asArray(value)) {
+        if (entry && typeof entry === 'object' && !Array.isArray(entry)) {
+          const item = asObject(entry);
+          const stage = asText(item.stage) || asText(item.to) || asText(item.from);
+          if (stage === '') continue;
+          rows.push({ stage, at: asText(item.at) || asText(item.created_at) });
+        } else {
+          const stage = asText(entry).trim();
+          if (stage !== '') rows.push({ stage, at: '' });
+        }
+      }
+      return rows;
+    }
+
     /**
      * One task row. Title and goal are the two visible lines; notes, scope,
      * acceptance, commits and the timestamps feed the expanded detail block.
@@ -1214,6 +1257,8 @@ window.__ModuleLoader__.load({
         branch: asText(task.branch) || null,
         /* 16th row key (optional): the card's dispatch work order; absent = no badge. */
         dispatch: normalizeTaskDispatch(task.dispatch),
+        /* Optional stage history; completion is never inferred from notes. */
+        stageHistory: normalizeStageHistory(task.stage_history !== undefined ? task.stage_history : task.stageHistory !== undefined ? task.stageHistory : task.checkpoints),
       };
     }
 
@@ -2465,92 +2510,63 @@ window.__ModuleLoader__.load({
         );
       }
 
-      /* Peak per line, not per day total: a day with 3 created + 3 done must put
-         BOTH lines at the top, otherwise the two lines are not comparable. */
+      /* T-20261115103123: paired bars instead of two lines. Both series share
+         one integer-peaked y scale; every bar carries its value on top and the
+         integer ticks make the height readable. Archived stays summary-only. */
       const peak = Math.max(1, ...created, ...done);
-      /* Shared y scale (both lines use the same peak) with a 1 px top/bottom pad;
-         the unit is one day column wide, so `preserveAspectRatio="none"` only
-         stretches horizontally. */
       const spine = TREND_BAR_HEIGHT - 2;
-      const round = (value) => Math.round(value * 100) / 100;
-      const column = (index) => round(index + 0.5);
-      const level = (value) => round(TREND_BAR_HEIGHT - 1 - (value * spine) / peak);
-
-      const segment = (series, start, end, key, tone, dashed) => {
-        const points = [];
-        for (let index = start; index <= end; index += 1) {
-          points.push(column(index) + ',' + level(asNumber(series[index], 0)));
-        }
-        return React.createElement('polyline', {
-          key,
-          className: 'project-flow-trendLine ' + tone + (dashed ? ' project-flow-trendLine--approx' : ''),
-          points: points.join(' '),
-          opacity: dashed ? 0.6 : 1,
-          ...(dashed ? { strokeDasharray: '2 1.5' } : null),
-        });
-      };
-
-      /* Two lines: daily created vs daily done. Archived stays in the summary
-         text only — a third line turns the 26 px band into noise. The line is
-         split at `estimatedFrom` so the approximated tail can be dashed. */
-      const lines = [];
-      const dots = [];
-      const cut = approx ? approxFrom : -1;
-      for (const [lineTone, dotTone, series] of [
-        ['project-flow-trendLineCreated', 'project-flow-trendPointCreated', created],
-        ['project-flow-trendLineDone', 'project-flow-trendPointDone', done],
-      ]) {
-        if (cut < 0) {
-          /* Fully exact window. */
-          lines.push(segment(series, 0, days - 1, lineTone, lineTone, false));
-        } else if (cut === 0) {
-          /* The approximation covers the whole window — nothing to split. */
-          lines.push(segment(series, 0, days - 1, lineTone + '-approx', lineTone, true));
-        } else {
-          lines.push(segment(series, 0, cut, lineTone, lineTone, false));
-          lines.push(segment(series, cut, days - 1, lineTone + '-approx', lineTone, true));
-          /* Mark where the estimate takes over, so the dashes read as a boundary
-             rather than a rendering glitch. */
-          dots.push(
-            React.createElement('circle', {
-              key: 'trend-cut-' + lineTone,
-              className: 'project-flow-trendApproxPoint',
-              cx: column(cut),
-              cy: level(asNumber(series[cut], 0)),
-              r: 0.9,
-              opacity: 0.6,
-            })
-          );
-        }
-        for (let index = 0; index < days; index += 1) {
-          const value = asNumber(series[index], 0);
-          if (value <= 0) continue;
-          dots.push(
-            React.createElement('circle', {
-              key: dotTone + '-' + index,
-              className: 'project-flow-trendPoint ' + dotTone,
-              cx: column(index),
-              cy: level(value),
-              r: 0.6,
-            })
-          );
-        }
-      }
-
-      /* One transparent hit column per day keeps the per-day numbers reachable
-         (the old stacked bars had them in `<title>`). */
+      const barWidth = 0.36;
+      const yOf = (value) => TREND_BAR_HEIGHT - 1 - (asNumber(value, 0) * spine) / peak;
+      const heightOf = (value) => Math.max(0, (asNumber(value, 0) / peak) * spine);
+      const bars = [];
+      const valueLabels = [];
       const hover = [];
       for (let index = 0; index < days; index += 1) {
-        const values = [asNumber(created[index], 0), asNumber(done[index], 0), asNumber(archived[index], 0)];
         const dayApprox = approx && index >= approxFrom;
+        const values = [asNumber(created[index], 0), asNumber(done[index], 0), asNumber(archived[index], 0)];
         const label = trendDayLabel(trend.from, index, String(days));
-        const title =
+        const dayTitle =
           t('tasks.trendBar', {
             date: label,
             created: values[0],
             done: values[1],
             archived: values[2],
           }) + (dayApprox ? ' · ' + t('tasks.trendApproxTitle') : '');
+        for (const [series, tone, offset] of [
+          [created, 'created', 0.08],
+          [done, 'done', 0.52],
+        ]) {
+          const value = asNumber(series[index], 0);
+          if (value <= 0) continue;
+          bars.push(
+            React.createElement(
+              'rect',
+              {
+                key: 'trend-bar-' + tone + '-' + index,
+                className: 'project-flow-trendBar project-flow-trendBar--' + tone,
+                x: index + offset,
+                y: yOf(value),
+                width: barWidth,
+                height: heightOf(value),
+                opacity: dayApprox ? 0.6 : 1,
+              },
+              React.createElement('title', null, dayTitle)
+            )
+          );
+          valueLabels.push(
+            React.createElement(
+              'text',
+              {
+                key: 'trend-value-' + tone + '-' + index,
+                className: 'project-flow-trendValue project-flow-trendValue--' + tone,
+                x: index + offset + barWidth / 2,
+                y: Math.max(1.6, yOf(value) - 0.5),
+                textAnchor: 'middle',
+              },
+              String(value)
+            )
+          );
+        }
         hover.push(
           React.createElement(
             'rect',
@@ -2563,10 +2579,22 @@ window.__ModuleLoader__.load({
               height: TREND_BAR_HEIGHT,
               fill: 'transparent',
             },
-            React.createElement('title', null, title)
+            React.createElement('title', null, dayTitle)
           )
         );
       }
+      const tickValues = [...new Set([Math.ceil(peak / 2), peak])].filter((value) => value > 0);
+      const ticks = tickValues.map((value) =>
+        React.createElement('line', {
+          key: 'trend-tick-' + value,
+          className: 'project-flow-trendTick',
+          'data-tick': value,
+          x1: 0,
+          x2: days,
+          y1: yOf(value),
+          y2: yOf(value),
+        })
+      );
 
       return React.createElement(
         'div',
@@ -2588,8 +2616,9 @@ window.__ModuleLoader__.load({
             null,
             t('tasks.trendChartTitle', { days, created: sum(created), done: sum(done) })
           ),
-          lines,
-          dots,
+          ticks,
+          bars,
+          valueLabels,
           hover
         ),
         React.createElement(
@@ -2634,35 +2663,16 @@ window.__ModuleLoader__.load({
         currentTitle = asText(current.title);
       }
 
-      /* Groups fold independently, and the fold amount is keyed by GROUP NAME —
-         never by row index — so a 2.5 s poll that reorders rows keeps the state.
-         Defaults keep the first screen short: the queue head (active) opens on a
-         preview, the backlog and the recent completions start folded. */
-      const [groupLimits, setGroupLimits] = useState(() =>
-        uiRead(stateRoot, 'groupLimits', {
-          todo: TASK_PREVIEW_ROWS,
-          analyzing: 0,
-          queuedImplementation: 0,
-          implementing: 0,
-          queuedReview: 0,
-          done: 0,
-        })
-      );
-      const groupLimit = (key) => {
-        const table = asObject(groupLimits) || {};
-        const value = asNumber(table[key], 0);
-        return value > 0 ? Math.min(value, MAX_LIST_ROWS) : 0;
-      };
-      const toggleGroup = (key) => {
-        const table = asObject(groupLimits) || {};
-        const shown = asNumber(table[key], 0);
-        const next = Object.assign({}, table);
-        /* Preview -> full cap -> folded -> full cap: a folded or previewed group
-           always opens completely first, so one click never hides rows. */
-        next[key] = shown >= MAX_LIST_ROWS ? 0 : MAX_LIST_ROWS;
-        /* Cache first, then the hook: the cache is what survives a root switch. */
-        uiWrite(stateRoot, 'groupLimits', next);
-        setGroupLimits(next);
+      /* Completed tiers fold independently, keyed by group id (never by index), so
+         a 2.5 s poll keeps each tier open. Default: folded — only the live rows
+         (waiting + in progress) are listed. */
+      const [completedOpen, setCompletedOpen] = useState(() => uiRead(stateRoot, 'completedOpen', {}));
+      const completedExpandedOf = (id) => asObject(completedOpen)[id] === true;
+      const toggleCompleted = (id) => {
+        const table = asObject(completedOpen);
+        const next = Object.assign({}, table, { [id]: table[id] !== true });
+        uiWrite(stateRoot, 'completedOpen', next);
+        setCompletedOpen(next);
       };
 
       const statusOrder = ['draft', 'active', 'done', 'archived'];
@@ -2684,11 +2694,9 @@ window.__ModuleLoader__.load({
       const queueHeadId = queueHead ? asText(queueHead.id) : '';
       const queueHeadTitle = queueHead ? asText(queueHead.title) : '';
 
-      /* task-71: six stage buckets. The host pre-groups rows into `tasks.stages`
-         (nine keys, each row exactly once); an older payload has no `stages`, so
-         the three legacy arrays are re-bucketed. `stageOfRow`'s fallback is
-         bucket-safe: done/archived map exactly, everything else lands in "todo"
-         — the same bucket legacyStageFromStatus would produce for the row. */
+      /* The host pre-groups rows into `tasks.stages` (nine keys); older payloads
+         are re-bucketed. Completion uses the stage ORDER + the optional per-card
+         stage history, never notes. */
       const stageBuckets = asObject(tasks.stages);
       const hasStageBuckets = Object.keys(stageBuckets).length > 0;
       const legacyRows = activeTasks.concat(asArray(tasks.draft), recentTasks);
@@ -2698,19 +2706,71 @@ window.__ModuleLoader__.load({
         const status = asText(asObject(row).status);
         if (status === 'done') return 'done';
         if (status === 'archived') return 'archived';
+        if (status === 'cancelled') return 'cancelled';
         return 'created';
       };
       const rowsOfStage = (stage) =>
         hasStageBuckets ? asArray(stageBuckets[stage]) : legacyRows.filter((row) => stageOfRow(row) === stage);
-      const stageGroups = TASK_STAGE_GROUPS.map((def) => {
-        const rows = [];
-        for (const stage of def.stages) for (const row of rowsOfStage(stage)) rows.push(row);
-        return { id: def.id, label: def.label, rows };
-      });
+      const allRows = [];
+      if (hasStageBuckets) {
+        for (const stage of Object.keys(stageBuckets)) {
+          for (const row of asArray(stageBuckets[stage])) allRows.push({ row, stage });
+        }
+      } else {
+        for (const row of legacyRows) allRows.push({ row, stage: stageOfRow(row) });
+      }
+      const stageIndex = (stage) => TASK_STAGE_ORDER.indexOf(stage);
+      const historyReached = (row, stages) => {
+        const targets = new Set(stages);
+        return asArray(asObject(row).stageHistory).some((entry) => targets.has(asText(asObject(entry).stage)));
+      };
+      const passedAnalysis = (row) => {
+        const stage = stageOfRow(row);
+        return TASK_ANALYSIS_DONE_STAGES.includes(stage) || stageIndex(stage) > stageIndex('analyzing') || historyReached(row, TASK_ANALYSIS_DONE_STAGES);
+      };
+      const passedImplementation = (row) => {
+        const stage = stageOfRow(row);
+        return (
+          TASK_IMPLEMENTATION_DONE_STAGES.includes(stage) ||
+          stageIndex(stage) > stageIndex('implementing') ||
+          historyReached(row, TASK_IMPLEMENTATION_DONE_STAGES)
+        );
+      };
+      const passedReview = (row) => {
+        const stage = stageOfRow(row);
+        return TASK_REVIEW_DONE_STAGES.includes(stage) || historyReached(row, TASK_REVIEW_DONE_STAGES);
+      };
       const stageGroupLabel = (id) => {
         const def = TASK_STAGE_GROUPS.find((group) => group.id === id);
-        return def === undefined ? t('tasks.stageGroup.done') : t(def.label);
+        return def === undefined ? t('tasks.stageGroup.review') : t(def.label);
       };
+      const flowGroups = TASK_STAGE_GROUPS.map((def) => {
+        const waiting = [];
+        const progress = [];
+        const completed = [];
+        for (const entry of allRows) {
+          const stage = entry.stage;
+          if (def.id === 'cancelled') {
+            if (stage === 'cancelled') waiting.push(entry.row);
+            continue;
+          }
+          if (stage === 'cancelled') continue;
+          if (def.waiting.includes(stage)) waiting.push(entry.row);
+          if (def.progress.includes(stage)) progress.push(entry.row);
+          if (def.id === 'analysis' && passedAnalysis(entry.row)) completed.push(entry.row);
+          if (def.id === 'implementation' && passedImplementation(entry.row)) completed.push(entry.row);
+          if (def.id === 'review' && passedReview(entry.row)) completed.push(entry.row);
+        }
+        const sortCompleted = completed.slice().sort((left, right) => {
+          const leftMs = Date.parse(asText(asObject(left).updated_at));
+          const rightMs = Date.parse(asText(asObject(right).updated_at));
+          return (Number.isFinite(rightMs) ? rightMs : 0) - (Number.isFinite(leftMs) ? leftMs : 0);
+        });
+        return { id: def.id, label: def.label, waiting, progress, completed: sortCompleted, live: waiting.concat(progress) };
+      });
+      const visibleGroups = flowGroups.filter(
+        (group) => group.id !== 'cancelled' || (props.showCancelled === true && group.live.length > 0)
+      );
 
       /* T-13 A3: fold state per PARENT task id (never per index), so a 2.5 s poll
          that reorders rows keeps every subtree open. Default shows one level. */
@@ -2730,11 +2790,16 @@ window.__ModuleLoader__.load({
       /* Which group owns each task: the same-group nesting rule and the
          「父在…」badge both read this map. */
       const groupOfTask = new Map();
-      for (const group of stageGroups) {
-        for (const row of group.rows) {
-          const id = asText(row.id);
-          if (id !== '' && !groupOfTask.has(id)) groupOfTask.set(id, group.id);
-        }
+      const primaryGroupOfStage = (stage) => {
+        if (stage === 'created') return 'todo';
+        if (stage === 'queued-analysis' || stage === 'analyzing') return 'analysis';
+        if (stage === 'queued-implementation' || stage === 'implementing') return 'implementation';
+        if (stage === 'cancelled') return 'cancelled';
+        return 'review';
+      };
+      for (const entry of allRows) {
+        const id = asText(asObject(entry.row).id);
+        if (id !== '' && !groupOfTask.has(id)) groupOfTask.set(id, primaryGroupOfStage(entry.stage));
       }
 
       /** Parent-linked forest for one group; a cycle or dangling parent re-roots. */
@@ -2783,7 +2848,7 @@ window.__ModuleLoader__.load({
 
       /** Rows of one group; business ids are the React keys, never row indexes. */
       const renderRows = (kind, rows) => {
-        const limit = groupLimit(kind);
+        const limit = TASK_PREVIEW_ROWS;
         const roots = buildForest(rows, kind);
         const countVisible = (nodes, depth) =>
           nodes.reduce(
@@ -2862,36 +2927,83 @@ window.__ModuleLoader__.load({
         };
       };
 
-      /* One foldable group: a real <button> (keyboard + aria-expanded/controls),
-         its visible rows, and a "N more" line whenever rows are held back — the
-         active and recent groups used to truncate at 25 rows silently. */
+      /* One flow group: three tier counts, always-shown live rows (waiting +
+         in progress) and a folded completed tier (most recent N). */
       const renderGroup = (group) => {
-        const rows = group.rows;
-        const limit = groupLimit(group.key);
-        const treeRows = renderRows(group.key, rows);
+        const treeRows = renderRows(group.id, group.live);
+        const expanded = completedExpandedOf(group.id);
+        const controlsId = 'project-flow-completed-' + group.id;
+        const shownCompleted = group.completed.slice(0, TASK_COMPLETED_ROWS);
+        const completedList = React.createElement(
+          'ul',
+          {
+            className: 'project-flow-list project-flow-taskList project-flow-completedList',
+            id: controlsId,
+            hidden: expanded ? undefined : true,
+          },
+          shownCompleted.map((row, index) => {
+            const id = asText(asObject(row).id);
+            const rowKey = 'completed-' + group.id + '-' + (id || index);
+            return React.createElement(TaskRow, {
+              key: rowKey,
+              rowKey,
+              task: row,
+              t,
+              now,
+              open: id !== '' && id === openId,
+              onToggle: toggleTask,
+              tree: {
+                depth: 0,
+                hasChildren: false,
+                expanded: false,
+                controlsId: '',
+                childCount: 0,
+                badge: '',
+                childrenList: null,
+                onToggleChildren: () => {},
+              },
+            });
+          })
+        );
         return React.createElement(
           'div',
-          { className: 'project-flow-group', key: group.key },
-          React.createElement(FoldHeader, {
-            t,
-            label: t(group.label),
-            count: rows.length,
-            expanded: limit > 0,
-            controlsId: 'project-flow-group-' + group.key,
-            onToggle: () => toggleGroup(group.key),
-          }),
-          /* Always render the list element, even for an empty group: the toggle's
-             aria-controls must point at an element that exists, and "nothing in
-             progress / nothing completed yet" are common everyday states. */
+          { className: 'project-flow-group project-flow-flowGroup', key: group.id },
+          React.createElement(
+            'div',
+            { className: 'project-flow-flowGroupHead' },
+            React.createElement('span', { className: 'project-flow-flowGroupTitle' }, t(group.label)),
+            React.createElement('span', { className: 'project-flow-flowCount' }, t('tasks.flow.waiting', { n: group.waiting.length })),
+            React.createElement('span', { className: 'project-flow-flowCount' }, t('tasks.flow.progress', { n: group.progress.length })),
+            React.createElement('span', { className: 'project-flow-flowCount' }, t('tasks.flow.completed', { n: group.completed.length }))
+          ),
           treeRows.list,
-          rows.length === 0 && group.empty
-            ? React.createElement(EmptyLine, null, t(group.empty))
-            : null,
           treeRows.hidden > 0
             ? React.createElement(
                 'p',
                 { className: 'project-flow-muted project-flow-more' },
                 t('tasks.more', { n: treeRows.hidden })
+              )
+            : null,
+          group.completed.length === 0
+            ? null
+            : React.createElement(
+                'button',
+                {
+                  type: 'button',
+                  className: 'project-flow-flowCompletedToggle',
+                  'aria-expanded': expanded ? true : false,
+                  'aria-controls': controlsId,
+                  onClick: () => toggleCompleted(group.id),
+                },
+                t('tasks.flow.completedToggle', { n: group.completed.length }),
+                React.createElement('span', { className: 'project-flow-flowChevron', 'aria-hidden': 'true' }, expanded ? '\u25BE' : '\u25B8')
+              ),
+          group.completed.length === 0 ? null : completedList,
+          group.completed.length > shownCompleted.length
+            ? React.createElement(
+                'p',
+                { className: 'project-flow-muted project-flow-more' },
+                t('tasks.more', { n: group.completed.length - shownCompleted.length })
               )
             : null
         );
@@ -2937,17 +3049,11 @@ window.__ModuleLoader__.load({
             : null,
           queueHead ? null : React.createElement('span', { className: 'project-flow-muted' }, t('tasks.queueEmpty'))
         ),
-        /* task-71: one block per non-empty stage bucket, order fixed by
-           TASK_STAGE_GROUPS (todo → … → done). An empty ledger shows one line,
-           never six empty buckets. */
-        stageGroups.map((group) =>
-          group.rows.length === 0
-            ? null
-            : renderGroup({ key: group.id, label: group.label, rows: group.rows, empty: null })
-        ),
-        stageGroups.every((group) => group.rows.length === 0)
-          ? React.createElement(EmptyLine, null, t('tasks.stageEmpty'))
-          : null,
+        /* T-20261115103123: four fixed flow groups (todo/analysis/implementation/
+           review), plus cancelled only when the display switch asks for it. Done
+           and archived rows only appear inside a folded completed tier. */
+        visibleGroups.map((group) => renderGroup(group)),
+        allRows.length === 0 ? React.createElement(EmptyLine, null, t('tasks.stageEmpty')) : null,
         /* task-77: control-word captures are folded into one muted line — they
            are recorded but never occupy the queue, so they get no rows. */
         tasks.control && tasks.control.count > 0
@@ -5235,6 +5341,7 @@ window.__ModuleLoader__.load({
       showExperiments: true,
       showTrend: true,
       showHeartbeats: true,
+      showCancelled: false,
     };
 
     /** localStorage when the host page has it; null keeps every call a no-op. */
@@ -5287,6 +5394,7 @@ window.__ModuleLoader__.load({
             showExperiments: source.showExperiments !== false,
             showTrend: source.showTrend !== false,
             showHeartbeats: source.showHeartbeats !== false,
+            showCancelled: source.showCancelled === true,
           })
         );
         return true;
@@ -5415,7 +5523,8 @@ window.__ModuleLoader__.load({
         ),
         toggle('showExperiments', 'display.showExperiments'),
         toggle('showTrend', 'display.showTrend'),
-        toggle('showHeartbeats', 'display.showHeartbeats')
+        toggle('showHeartbeats', 'display.showHeartbeats'),
+        toggle('showCancelled', 'display.showCancelled')
       );
     }
     // #endregion
@@ -5597,7 +5706,16 @@ window.__ModuleLoader__.load({
             foldCard(
               'tasks',
               'tasks.title',
-              React.createElement(TasksCard, { tasks: view.tasks, team: view.team, t, now, showTitle: false, stateRoot, showTrend: display.showTrend !== false })
+              React.createElement(TasksCard, {
+                tasks: view.tasks,
+                team: view.team,
+                t,
+                now,
+                showTitle: false,
+                stateRoot,
+                showTrend: display.showTrend !== false,
+                showCancelled: display.showCancelled === true,
+              })
             ),
             /* Gate definitions sit between tasks and live signals. The switch is
                a write, so it targets the ledger root, not the session cwd. */
@@ -6229,6 +6347,17 @@ window.__ModuleLoader__.load({
 .project-flow-currentId{font-family:${MONO};font-weight:600;}
 .project-flow-currentTitle{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-secondary);}
 .project-flow-group{display:flex;flex-direction:column;min-width:0;}
+.project-flow-flowGroupHead{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 8px;padding:3px 4px;min-width:0;}
+.project-flow-flowGroupTitle{font-size:11.5px;font-weight:600;color:var(--dsw-alias-label-primary);}
+.project-flow-flowCount{flex:none;font-size:9.5px;line-height:16px;padding:0 4px;border-radius:4px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-secondary);white-space:nowrap;}
+.project-flow-flowCompletedToggle{display:inline-flex;align-items:center;gap:3px;align-self:flex-start;margin-left:18px;border:1px solid var(--dsw-alias-border-l2);border-radius:5px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);padding:0 5px;font-size:9.5px;line-height:17px;cursor:pointer;}
+.project-flow-flowCompletedToggle:hover{background:var(--dsw-alias-bg-layer-2);}
+.project-flow-flowChevron{font-size:9px;line-height:1;}
+.project-flow-completedList{padding-left:18px;}
+.project-flow-trendBar--created{fill:var(--dsw-alias-brand-primary);}
+.project-flow-trendBar--done{fill:var(--project-flow-ok-text);}
+.project-flow-trendValue{font-size:1.8px;font-family:${MONO};fill:var(--dsw-alias-label-secondary);}
+.project-flow-trendTick{stroke:var(--dsw-alias-border-l2);stroke-width:0.05;stroke-dasharray:0.4 0.3;}
 .project-flow-groupHead{display:flex;align-items:center;gap:6px;margin:10px 0 4px;}
 .project-flow-groupToggle{display:inline-flex;align-items:center;gap:6px;padding:2px 5px;border:0;border-radius:6px;background:none;color:var(--dsw-alias-label-secondary);font:inherit;font-size:10.5px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;cursor:pointer;}
 .project-flow-groupToggle:hover{background:var(--dsw-alias-bg-layer-2);}

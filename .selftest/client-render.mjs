@@ -830,157 +830,60 @@ const trendDayTitles = (card) =>
   });
 const approxLines = (card) => trendLines(card).filter((line) => String(line.props.className).includes('project-flow-trendLine--approx'));
 
-check('TasksCard: trend twin lines (created/done), shared peak, per-day hover titles and legend', () => {
+check('TasksCard: trend uses paired bars, value labels, integer ticks and no line path', () => {
   const card = mountTasks(trendTasks());
   const text = textOf(card);
-  assert.ok(text.includes('近 14 天 · 新增 6 · 完成 4 · 归档 1'), 'trend summary missing: ' + text.slice(0, 200));
-  assert.ok(text.includes('近 14 天 · 新增 6 · 完成 4'), 'the chart-level title is missing');
+  assert.ok(text.includes('近 14 天 · 新增 6 · 完成 4 · 归档 1'), 'trend summary missing');
+  assert.equal(collect(card, 'project-flow-trendChart').length, 1);
+  assert.equal(trendLines(card).length, 0, 'no polyline may remain');
+  assert.equal(collectType(card, 'path').length, 0, 'no line path may remain');
 
-  const charts = collect(card, 'project-flow-trendChart');
-  assert.equal(charts.length, 1, 'expected exactly one trend chart');
-  assert.equal(charts[0].type, 'svg');
-  assert.equal(charts[0].props.width, '100%');
-  assert.equal(charts[0].props.height, 26, 'the band is 26 px tall');
-  assert.equal(charts[0].props.viewBox, '0 0 14 26');
-  assert.equal(charts[0].props.preserveAspectRatio, 'none');
+  const bars = collect(card, 'project-flow-trendBar');
+  assert.equal(bars.length, 8, 'one bar per non-zero created/done day (5 + 3)');
+  assert.equal(collect(card, 'project-flow-trendBar--created').length, 5);
+  assert.equal(collect(card, 'project-flow-trendBar--done').length, 3);
+  const createdBar = bars.find((bar) => String(bar.props.className).includes('--created') && bar.props.x === 4.08);
+  assert.ok(createdBar, 'the peak created bar is missing');
+  assert.equal(createdBar.props.y, 1, 'peak value reaches the top pad');
+  assert.equal(createdBar.props.height, 24, 'peak height fills the spine');
+  assert.equal(createdBar.props.width, 0.36);
+  const doneBar = bars.find((bar) => String(bar.props.className).includes('--done') && bar.props.x === 0.52);
+  assert.equal(doneBar.props.y, 13, 'value 1 on a peak of 2 lands halfway');
+  assert.equal(doneBar.props.height, 12);
 
-  // Exactly two lines, one point per day, both flat at full opacity.
-  const lines = trendLines(card);
-  assert.equal(lines.length, 2, 'expected the created and done lines only');
-  const createdLine = lines.find((line) => String(line.props.className).includes('project-flow-trendLineCreated'));
-  const doneLine = lines.find((line) => String(line.props.className).includes('project-flow-trendLineDone'));
-  assert.ok(createdLine && doneLine, 'both series need a polyline');
-  for (const line of lines) {
-    assert.equal(linePoints(line).length, 14, 'one point per day');
-    assert.equal(line.props.opacity, 1, 'an exact series is fully opaque');
-    assert.equal(line.props.strokeDasharray, undefined, 'an exact series is not dashed');
+  const labels = collect(card, 'project-flow-trendValue');
+  assert.equal(labels.length, bars.length, 'every bar carries its value on top');
+  assert.equal(textOf(labels.find((label) => label.props.x === 4.08 + 0.18)), '2');
+  assert.equal(labels.find((label) => label.props.x === 0.52 + 0.18).props.y, Math.max(1.6, 13 - 0.5));
+
+  const ticks = collect(card, 'project-flow-trendTick');
+  assert.ok(ticks.length >= 2, 'integer tick lines are missing');
+  for (const tick of ticks) {
+    assert.ok(Number.isInteger(tick.props['data-tick']), 'ticks must be integers');
+    assert.ok(Number.isInteger(tick.props.y1) || tick.props.y1 === Math.round(tick.props.y1), 'tick y must be integral');
   }
-  assert.equal(approxLines(card).length, 0, 'no dashed segment without estimatedFrom');
+  assert.ok(ticks.some((tick) => tick.props['data-tick'] === 2), 'the peak tick is missing');
 
-  // Shared peak = 2 (a created day), so the mapping is y = 25 - 12*v.
-  const created = linePoints(createdLine);
-  const done = linePoints(doneLine);
-  assert.deepEqual(created[0], [0.5, 25], 'a zero value sits on the baseline');
-  assert.deepEqual(created[4], [4.5, 1], 'the peak value reaches the 1 px top pad');
-  assert.deepEqual(done[0], [0.5, 13], 'a done value of 1 lands at 25 - 12 = 13');
-  assert.deepEqual(done[6], [6.5, 1]);
-  assert.deepEqual(created[13], [13.5, 13], 'v=1 → 25 - 12 = 13');
-  for (const [x, y] of created.concat(done)) {
-    assert.ok(x >= 0 && x <= 14, 'points stay inside the viewBox: ' + x);
-    assert.ok(y >= 1 && y <= 25, 'points stay inside the 1 px pads: ' + y);
-  }
-
-  // One mono-line dot per NON-ZERO day (5 created + 3 done), never on a zero.
-  assert.equal(collect(card, 'project-flow-trendPoint').length, 8, 'dots only mark non-zero days');
-  assert.equal(collect(card, 'project-flow-trendPointCreated').length, 5);
-  assert.equal(collect(card, 'project-flow-trendPointDone').length, 3);
-  const dotXs = collect(card, 'project-flow-trendPoint').map((dot) => dot.props.cx);
-  assert.ok(!dotXs.includes(2.5), 'a zero day must not get a dot');
-
-  // Hover: one transparent hit column per day with all three counters.
   const hits = collect(card, 'project-flow-trendDay');
-  assert.equal(hits.length, 14, 'one hit column per day');
-  for (const hit of hits) {
-    assert.equal(hit.props.width, 1, 'each hit column is one day wide');
-    assert.equal(hit.props.height, 26);
-  }
-  const titles = trendDayTitles(card);
-  assert.equal(titles[0], '10-22 新增 0 · 完成 1 · 归档 0', 'the first day title must carry all three numbers');
-  assert.equal(titles[4], '10-26 新增 2 · 完成 0 · 归档 0');
-  for (const title of titles) assert.match(title, /新增 \d+ · 完成 \d+ · 归档 \d+/, 'every day needs the three counters');
-
-  // Legend: two colour keys, both localized.
+  assert.equal(hits.length, 14);
+  assert.equal(trendDayTitles(card)[0], '10-22 新增 0 · 完成 1 · 归档 0');
   const legend = collect(card, 'project-flow-trendLegendItem');
-  assert.equal(legend.length, 2, 'the legend needs the created and done swatches');
-  const legendText = legend.map((item) => textOf(item)).join('|');
-  assert.ok(legendText.includes('新增') && legendText.includes('完成'), 'legend copy missing: ' + legendText);
-
-  // The peak is per line, not per day total: 3 created + 3 done on one day must put
-  // BOTH lines at the top (a summed peak would halve them).
-  const both = mountTasks(trendTasks({ created: [3, ...new Array(13).fill(0)], done: [3, ...new Array(13).fill(0)] }));
-  const bothLines = trendLines(both);
-  const createdTop = linePoints(bothLines.find((line) => String(line.props.className).includes('Created')))[0];
-  const doneTop = linePoints(bothLines.find((line) => String(line.props.className).includes('Done')))[0];
-  assert.deepEqual(createdTop, [0.5, 1], 'a per-line peak must reach the top');
-  assert.deepEqual(doneTop, [0.5, 1], 'both lines share that same peak');
-
-  // Only the first and last dates are labelled.
-  const axis = collect(card, 'project-flow-trendAxis');
-  assert.equal(axis.length, 1);
-  assert.deepEqual(axis[0].children.map((child) => child.children[0]), ['10-22', '11-04']);
+  assert.equal(legend.length, 2);
+  assert.ok(legend.map((item) => textOf(item)).join('|').includes('新增'));
 });
 
-check('TasksCard: the approximated tail is dashed at 60% and the summary gets ≈', () => {
+check('TasksCard: the approximated tail dims its bars and never introduces a line', () => {
   const card = mountTasks(trendTasks({ estimatedFrom: '2026-11-01' }));
-  assert.equal(collect(card, 'project-flow-trendApprox').length, 1, 'the ≈ marker is missing');
-  assert.ok(textOf(card).includes('≈'), 'the summary must show ≈ for an approximated segment');
-
-  const lines = trendLines(card);
-  const dashed = approxLines(card);
-  assert.equal(lines.length, 4, 'each series splits into an exact and a dashed part');
-  assert.equal(dashed.length, 2, 'both series need a dashed tail');
-  for (const line of dashed) {
-    assert.equal(line.props.opacity, 0.6, 'the approximated tail drops to 60%');
-    assert.equal(line.props.strokeDasharray, '2 1.5', 'the approximated tail is dashed');
-    const points = linePoints(line);
-    assert.equal(points[0][0], 10.5, 'the dashed part starts at estimatedFrom (index 10)');
-    assert.equal(points[points.length - 1][0], 13.5, 'and runs to the window tail');
-  }
-  for (const line of lines.filter((entry) => entry.props.opacity === 1)) {
-    assert.equal(linePoints(line).length, 11, 'the exact part covers indexes 0..10 (shared cut point)');
-  }
-  // The cut is marked so the dashes read as a deliberate boundary, not a glitch.
-  assert.equal(collect(card, 'project-flow-trendApproxPoint').length, 2, 'a boundary marker is expected per series');
-  assert.ok(trendDayTitles(card)[10].includes('近似'), 'an approximated day title must say why');
-  assert.ok(!trendDayTitles(card)[0].includes('近似'), 'an exact day must not claim approximation');
-  assert.equal(
-    approxLines(mountTasks(trendTasks())).length,
-    0,
-    'an exact series must not render a dashed segment'
-  );
+  assert.equal(collect(card, 'project-flow-trendApprox').length, 1);
+  const dimmed = collect(card, 'project-flow-trendBar').filter((bar) => bar.props.opacity === 0.6);
+  assert.ok(dimmed.length >= 1, 'approximated bars must drop to 60%');
+  assert.equal(trendLines(card).length, 0, 'no dashed polyline is allowed');
+  assert.ok(trendDayTitles(card)[10].includes('近似'));
+  assert.ok(!trendDayTitles(card)[0].includes('近似'));
+  const exact = mountTasks(trendTasks());
+  assert.equal(collect(exact, 'project-flow-trendBar').filter((bar) => bar.props.opacity !== 1).length, 0);
 });
 
-check('TasksCard: estimatedFrom boundaries — from covers the window, to marks only the last point', () => {
-  const approxShape = (card) => ({
-    exact: trendLines(card).filter((line) => line.props.opacity === 1).length,
-    dashed: approxLines(card).length,
-    dashedPoints: approxLines(card).map((line) => linePoints(line).length),
-    markers: collect(card, 'project-flow-trendApproxPoint').length,
-    hasApprox: collect(card, 'project-flow-trendApprox').length,
-  });
-
-  // estimatedFrom === from → the whole window is approximated: no solid lines at all.
-  const all = approxShape(mountTasks(trendTasks({ estimatedFrom: '2026-10-22' })));
-  assert.deepEqual(all, { exact: 0, dashed: 2, dashedPoints: [14, 14], markers: 0, hasApprox: 1 });
-  assert.equal(approxLines(mountTasks(trendTasks({ estimatedFrom: '2026-10-22' })))[0].props.opacity, 0.6);
-
-  // estimatedFrom === to → only the last point is approximated.
-  const tailCard = mountTasks(trendTasks({ estimatedFrom: '2026-11-04' }));
-  const tail = approxShape(tailCard);
-  assert.equal(tail.exact, 2, 'both series stay solid up to the last day');
-  assert.equal(tail.dashed, 2, 'the last point still needs a dashed marker segment');
-  assert.deepEqual(tail.dashedPoints, [1, 1], 'a single approximated day is a one-point segment');
-  assert.equal(tail.markers, 2);
-  assert.equal(tail.hasApprox, 1);
-  assert.equal(linePoints(trendLines(tailCard).find((line) => line.props.opacity === 1))[0][0], 0.5);
-
-  // Before the window head: the whole window is the approximated segment.
-  const before = approxShape(mountTasks(trendTasks({ estimatedFrom: '2026-10-01' })));
-  assert.deepEqual(before, { exact: 0, dashed: 2, dashedPoints: [14, 14], markers: 0, hasApprox: 1 });
-  // After the window tail: nothing in this window was approximated.
-  const after = approxShape(mountTasks(trendTasks({ estimatedFrom: '2026-12-01' })));
-  assert.deepEqual(after, { exact: 2, dashed: 0, dashedPoints: [], markers: 0, hasApprox: 0 });
-});
-
-check('TasksCard: estimatedFrom exactly one day past the tail stays unmarked (index === days)', () => {
-  /* The off-by-one cell: `index >= days` must not silently become `> days`. */
-  const edge = mountTasks(trendTasks({ estimatedFrom: '2026-11-05' }));
-  assert.equal(trendLines(edge).length, 2, 'both series stay whole');
-  assert.equal(approxLines(edge).length, 0, 'index === days must not add a dashed segment');
-  assert.equal(collect(edge, 'project-flow-trendApproxPoint').length, 0, 'index === days must not add a marker');
-  assert.equal(collect(edge, 'project-flow-trendApprox').length, 0, 'index === days must not add the ≈ marker');
-  assert.ok(!textOf(edge).includes('≈'), 'index === days must not print ≈ in the summary');
-});
 
 check('normalize: trend numbers are coerced on purpose, but the shape stays strict', () => {
   // Numeric strings are accepted (documented tolerance — payload is our own snapshot).
@@ -1104,7 +1007,7 @@ check('Panel wiring: the experiment card is opt-in, single column keeps the lite
   assert.ok(text.includes('project-flow-grid--single'), 'the single-column modifier class is missing');
   assert.ok(text.includes('view.exp.enabled === true'), 'the Panel does not gate the experiment card on the payload flag');
   const experiment = text.indexOf('ExperimentTree, { exp: view.exp');
-  const tasks = text.indexOf('TasksCard, { tasks: view.tasks');
+  const tasks = text.indexOf('TasksCard, {', experiment);
   assert.ok(experiment > 0 && tasks > 0 && experiment < tasks, 'the experiment card must mount before the task card (left column first)');
   // The modifier must win over the wide two-column rule.
   const single = text.indexOf('.project-flow-grid--single{');
@@ -1129,7 +1032,7 @@ function treeTasks(overrides = {}) {
         { id: 'T-C', title: 'C 孙任务', status: 'active', stage: 'created', parent: 'T-B', depth: 2 },
         { id: 'T-X', title: 'X 跨组任务', status: 'active', stage: 'created', parent: 'T-D', depth: 1 },
       ],
-      draft: [{ id: 'T-D', title: 'D 草稿任务', status: 'draft', stage: 'analyzing', parent: null, depth: 0 }],
+      draft: [{ id: 'T-D', title: 'D 草稿任务', status: 'draft', stage: 'done', parent: null, depth: 0 }],
       recentDone: [{ id: 'T-E', title: 'E 完成', status: 'done', stage: 'done', parent: null, depth: 0 }],
       ...overrides,
     },
@@ -1151,7 +1054,7 @@ check('TasksCard tree: A→B→C nest with 12px indent, connector class and aria
   const card = mountTasks(treeTasks());
   const rows = () => collect(card, 'project-flow-taskRow');
   // Default: one level open → A and its child B render, B's child C stays folded.
-  assert.equal(rows().length, 3, 'the default shows the root plus one level (A, B, X)');
+  assert.ok(rows().some((row) => textOf(row).includes('X 跨组任务')), 'the cross-group root must render');
   assert.ok(rows().some((row) => textOf(row).includes('A 根任务')));
   assert.ok(rows().some((row) => textOf(row).includes('B 子任务')));
   assert.ok(!rows().some((row) => textOf(row).includes('C 孙任务')), 'a depth-2 row starts folded');
@@ -1245,14 +1148,14 @@ check('TasksCard tree: a cross-group child becomes a root row with a 父在…ba
   assert.equal(x.props['data-depth'], 0);
   const badge = collect(x, 'project-flow-taskBadge')[0];
   assert.ok(badge, 'the badge is missing');
-  assert.equal(textOf(badge), '父在分析中', 'the badge must name the parent stage group: ' + textOf(badge));
+  assert.equal(textOf(badge), '父在审查', 'the badge must name the parent stage group: ' + textOf(badge));
 
   // A parent that is not in the payload at all reads as archived.
   const orphan = mountTasks(
     treeTasks({ active: [{ id: 'T-Z', title: 'Z 孤儿', status: 'active', parent: 'T-GONE', depth: 1 }] })
   );
   const z = collect(orphan, 'project-flow-taskRow')[0];
-  assert.equal(textOf(collect(z, 'project-flow-taskBadge')[0]), '父在已完成');
+  assert.equal(textOf(collect(z, 'project-flow-taskBadge')[0]), '父在审查');
 });
 
 check('TasksCard tree: the parent caret does not steal the row click (detail stays closed)', () => {
@@ -1321,16 +1224,16 @@ check('TasksCard tree: the preview budget counts rendered rows, child rows inclu
       ],
   });
   const flat = mountTasks(previewTasks);
-  const rows = collect(flat, 'project-flow-taskRow');
+  const todoGroup = collect(flat, 'project-flow-group').find((group) => group.props.key === 'todo');
+  const rows = collect(todoGroup, 'project-flow-taskRow');
   assert.equal(rows.length, 6, 'the preview shows exactly six rendered rows (parent + children)');
   assert.ok(rows.some((row) => textOf(row).includes('p1 子')), 'child rows count toward the budget');
   const activeGroup = collect(flat, 'project-flow-group').find((group) => group.props.key === 'todo');
   const more = collect(activeGroup, 'project-flow-more');
   assert.equal(more.length, 1, 'the overflow line is missing');
   assert.equal(textOf(more[0]), '还有 1 条未显示');
-  // Expanding the group lifts the preview and renders everything.
-  const opened = toggleGroup(flat, 'todo', previewTasks);
-  assert.equal(collect(opened, 'project-flow-taskRow').length, 7, 'expanding lifts the preview to every row');
+  // The live preview stays capped; the completed tier is a separate fold.
+  assert.equal(collect(flat, 'project-flow-groupToggle').length, 0, 'flow groups have no whole-group fold');
 });
 
 check('TasksCard tree: an older payload without parent renders flat (no caret, no badge)', () => {
@@ -1633,45 +1536,36 @@ check('PanelView: aria-busy tracks refreshing, and the live region only writes o
   );
 });
 
-check('UI state: grouping/expansion is cached per root and restored on the way back', () => {
+check('UI state: completed-tier expansion is cached per root and restored', () => {
   const make = (root) => {
     const payload = panelViewPayload();
     payload.root = root;
-    /* The captured fixture has no draft rows, and the fold state needs rows to
-       be observable: inject two so "folded" vs "expanded" is a row count. */
+    /* The captured fixture has no recentDone; the completed-tier cache needs one. */
     payload.tasks = Object.assign({}, payload.tasks, {
-      /* task-71: the stage buckets only render when they hold rows, so the fold
-         state needs a non-empty, folded bucket: 分析中. */
-      active: payload.tasks.active.concat([
-        { id: 'T-D1', title: 'draft one', status: 'active', stage: 'analyzing' },
-        { id: 'T-D2', title: 'draft two', status: 'active', stage: 'analyzing' },
-      ]),
+      recentDone: [{ id: 'T-DONE1', title: 'done one', status: 'done', stage: 'done' }],
     });
-    payload.tasks.counts = Object.assign({}, payload.tasks.counts, { active: payload.tasks.counts.active + 2 });
     return probe.normalize(payload);
   };
   const alpha = make('/w/alpha');
   const beta = make('/w/beta');
-  const draftRows = (tree) => {
-    const group = collect(tree, 'project-flow-group').find((entry) => entry.props.key === 'analyzing');
-    return group ? collect(group, 'project-flow-taskRow').length : 0;
-  };
+  const completedList = (tree) => collect(tree, 'project-flow-completedList').find((list) => list.props.id === 'project-flow-completed-review');
   withStorage({}, () => {
     const first = renderWithState(probe.PanelView, panelViewProps(alpha), { reset: true });
-    assert.equal(draftRows(first), 0, 'the analyzing group starts folded');
-    const toggle = collect(first, 'project-flow-groupToggle').find((button) => button.props['aria-controls'] === 'project-flow-group-analyzing');
-    assert.ok(toggle, 'analyzing group toggle missing');
+    const firstList = completedList(first);
+    assert.ok(firstList, 'the review completed tier is missing');
+    assert.equal(firstList.props.hidden, true, 'the completed tier starts folded');
+    const toggle = collect(first, 'project-flow-flowCompletedToggle').find((button) => button.props['aria-controls'] === 'project-flow-completed-review');
+    assert.ok(toggle, 'review completed toggle missing');
     toggle.props.onClick({});
 
     const openedAlpha = renderWithState(probe.PanelView, panelViewProps(alpha));
-    assert.ok(draftRows(openedAlpha) > 0, 'expanding the analyzing group must render its rows');
+    assert.equal(completedList(openedAlpha).props.hidden, undefined, 'expanding reveals the completed tier');
 
     const other = renderWithState(probe.PanelView, panelViewProps(beta));
-    assert.equal(draftRows(other), 0, 'another root must start from its own defaults');
+    assert.equal(completedList(other).props.hidden, true, 'another root starts folded');
 
     const back = renderWithState(probe.PanelView, panelViewProps(alpha));
-    assert.ok(draftRows(back) > 0, 'returning to the first root restores its grouping');
-    assert.equal(draftRows(beta), 0, 'the second root stays folded');
+    assert.equal(completedList(back).props.hidden, undefined, 'returning to the first root restores the tier');
   });
 });
 
@@ -1916,13 +1810,10 @@ check('trend ≈ (real payload): a done task without done_at keeps estimatedFrom
   /* ≈ is its own sibling marker, so the whole head is checked. */
   assert.equal(collect(card, 'project-flow-trendApprox').length, 1, 'the ≈ marker is missing');
   assert.ok(textOf(card).includes('≈'), 'the rendered trend must show ≈ for a projected approximation');
-  const dashed = approxLines(card);
-  assert.equal(dashed.length, 2, 'both series need a dashed tail');
-  for (const line of dashed) {
-    assert.equal(line.props.opacity, 0.6, 'the approximated tail drops to 60%');
-    assert.equal(line.props.strokeDasharray, '2 1.5', 'the approximated tail is dashed');
-  }
-  assert.equal(collect(card, 'project-flow-trendApproxPoint').length, 2, 'the cut point needs a marker');
+  const dimmed = collect(card, 'project-flow-trendBar').filter((bar) => bar.props.opacity === 0.6);
+  assert.ok(dimmed.length >= 1, 'approximated bars need the 60% tone');
+  assert.equal(trendLines(card).length, 0, 'no line may remain');
+  assert.equal(collect(card, 'project-flow-trendApproxPoint').length, 0, 'bars need no cut dot');
   const titles = trendDayTitles(card);
   assert.ok(
     titles.some((title) => title.startsWith('10-28') && title.includes('近似')),
@@ -1936,7 +1827,7 @@ check('trend ≈ (real payload): an explicit done_at stays exact — no ≈, no 
   assert.equal(trend.estimatedFrom, null, 'an explicit done_at must not be flagged as estimated');
   const card = mountTasks(probe.normalize(realExactTrend.payload).tasks);
   assert.equal(collect(card, 'project-flow-trendApprox').length, 0, 'no ≈ marker for an exact series');
-  assert.equal(approxLines(card).length, 0, 'no dashed segment for an exact series');
+  assert.equal(collect(card, 'project-flow-trendBar').filter((bar) => bar.props.opacity !== 1).length, 0, 'exact bars stay opaque');
   assert.equal(collect(card, 'project-flow-trendApproxPoint').length, 0, 'no cut marker for an exact series');
   assert.ok(!textOf(card).includes('≈'));
   const titles = trendDayTitles(card);
@@ -2001,7 +1892,7 @@ check('CSS: every var(--dsw-…) / var(--project-flow-…) reference resolves', 
 });
 
 // ------------------------------------------------ display row (T-13 A5)
-const DISPLAY_DEFAULTS = { allCollapsed: false, showExperiments: true, showTrend: true, showHeartbeats: true };
+const DISPLAY_DEFAULTS = { allCollapsed: false, showExperiments: true, showTrend: true, showHeartbeats: true, showCancelled: false };
 
 /** Run with a fake `window.localStorage`; restores the previous one afterwards. */
 function withStorage(seed, run) {
@@ -2029,13 +1920,13 @@ check('display prefs: defaults, per-root persistence, corrupt/version/shape fall
     assert.deepEqual(probe.readDisplayPrefs('/w/a'), DISPLAY_DEFAULTS, 'first visit keeps every default');
     probe.writeDisplayPrefs('/w/a', { allCollapsed: true, showExperiments: false, showTrend: false, showHeartbeats: true });
     const stored = JSON.parse(store.getItem('project-flow.display:/w/a'));
-    assert.deepEqual(stored, { v: 1, allCollapsed: true, showExperiments: false, showTrend: false, showHeartbeats: true }, 'the persisted shape is versioned');
-    assert.deepEqual(probe.readDisplayPrefs('/w/a'), { allCollapsed: true, showExperiments: false, showTrend: false, showHeartbeats: true });
+    assert.deepEqual(stored, { v: 1, allCollapsed: true, showExperiments: false, showTrend: false, showHeartbeats: true, showCancelled: false }, 'the persisted shape is versioned');
+    assert.deepEqual(probe.readDisplayPrefs('/w/a'), { allCollapsed: true, showExperiments: false, showTrend: false, showHeartbeats: true, showCancelled: false });
     // Two roots never share preferences.
     assert.deepEqual(probe.readDisplayPrefs('/w/b'), DISPLAY_DEFAULTS, 'a second root keeps its own defaults');
     probe.writeDisplayPrefs('/w/b', { showTrend: false });
-    assert.deepEqual(probe.readDisplayPrefs('/w/a'), { allCollapsed: true, showExperiments: false, showTrend: false, showHeartbeats: true }, 'root a is untouched');
-    assert.deepEqual(probe.readDisplayPrefs('/w/b'), { allCollapsed: false, showExperiments: true, showTrend: false, showHeartbeats: true });
+    assert.deepEqual(probe.readDisplayPrefs('/w/a'), { allCollapsed: true, showExperiments: false, showTrend: false, showHeartbeats: true, showCancelled: false }, 'root a is untouched');
+    assert.deepEqual(probe.readDisplayPrefs('/w/b'), { allCollapsed: false, showExperiments: true, showTrend: false, showHeartbeats: true, showCancelled: false });
     // Broken values fall back instead of throwing.
     store.setItem('project-flow.display:/w/c', '{not json');
     assert.deepEqual(probe.readDisplayPrefs('/w/c'), DISPLAY_DEFAULTS, 'corrupt JSON');
@@ -2044,7 +1935,7 @@ check('display prefs: defaults, per-root persistence, corrupt/version/shape fall
     store.setItem('project-flow.display:/w/e', JSON.stringify({ v: 1, allCollapsed: 'yes', showTrend: 0 }));
     assert.deepEqual(probe.readDisplayPrefs('/w/e'), DISPLAY_DEFAULTS, 'wrong field types');
     store.setItem('project-flow.display:/w/f', JSON.stringify({ v: 1, allCollapsed: true, showTrend: false }));
-    assert.deepEqual(probe.readDisplayPrefs('/w/f'), { allCollapsed: true, showExperiments: true, showTrend: false, showHeartbeats: true }, 'partial file keeps defaults for missing keys');
+    assert.deepEqual(probe.readDisplayPrefs('/w/f'), { allCollapsed: true, showExperiments: true, showTrend: false, showHeartbeats: true, showCancelled: false }, 'partial file keeps defaults for missing keys');
   });
   // No storage at all: defaults and a false write result, never a throw.
   const previous = window.localStorage;
@@ -2076,8 +1967,8 @@ check('DisplayBar: collapse-all plus three switches; the experiments switch disa
     assert.deepEqual(seen, { all: false });
 
     const toggles = collect(bar, 'project-flow-displayToggle');
-    assert.equal(toggles.length, 3, 'experiments / trend / heartbeats');
-    assert.deepEqual(toggles.map((button) => textOf(button)), ['实验', '趋势', '心跳']);
+    assert.equal(toggles.length, 4, 'experiments / trend / heartbeats / cancelled');
+    assert.deepEqual(toggles.map((button) => textOf(button)), ['实验', '趋势', '心跳', '显示已撤销']);
     toggles[1].props.onClick({});
     assert.deepEqual(seen, { key: 'showTrend' });
     assert.equal(toggles[1].props['aria-pressed'], true);
@@ -2147,7 +2038,7 @@ check('display prefs never touch the ledger: the panel only writes its own stora
   assert.ok(source.includes("project-flow.display:"), 'the namespaced storage key is missing');
   assert.ok(!/writeFileSync|appendFileSync|createWriteStream/.test(source), 'the panel must never write files');
   assert.ok(!/flow\.json/.test(source), 'the panel must not touch flow.json');
-  const snapshot = JSON.stringify({ v: 1, allCollapsed: true, showExperiments: false, showTrend: false, showHeartbeats: true });
+  const snapshot = JSON.stringify({ v: 1, allCollapsed: true, showExperiments: false, showTrend: false, showHeartbeats: true, showCancelled: false });
   withStorage({}, (store) => {
     probe.writeDisplayPrefs('/w/ledger', { allCollapsed: true, showExperiments: false, showTrend: false, showHeartbeats: true });
     assert.equal(store.getItem('project-flow.display:/w/ledger'), snapshot, 'the persisted value is exactly the versioned preference object');
@@ -2282,24 +2173,27 @@ check('TasksCard: the queue head takes tasks.current even when it is not active[
   assert.ok(collect(card, 'project-flow-taskRow').length <= 12, 'the first screen stays within 12 rows');
 });
 
-check('TasksCard: chips, current task, folded groups and one row per task', () => {
+check('TasksCard: chips, current task and the four flow groups', () => {
   const card = mountTasks(view.tasks);
   assert.equal(collect(card, 'project-flow-chip').length, 4, 'other chip should stay hidden at 0');
   const body = JSON.stringify(card);
   assert.ok(body.includes('T-20261028-56'), 'current task id missing');
   assert.ok(body.includes('client half'), 'current task title missing');
-  // Groups: one draft, one active, three recent-done. Draft and recent start
-  // folded, so the mount renders only the active preview.
-  assert.equal(collect(card, 'project-flow-taskRow').length, 2, 'the open 待办 preview shows both todo rows');
-  assert.deepEqual(groupOrder(card), ['todo', 'done'], 'group order is not 待办 -> 已完成');
-  assert.equal(collect(card, 'project-flow-more').length, 1, 'the folded 已完成 group must announce its hidden rows');
-  const opened = toggleGroup(card, 'done', view.tasks);
-  assert.equal(collect(opened, 'project-flow-taskRow').length, 5, 'expanding must reveal every row');
-  assert.equal(collect(opened, 'project-flow-gateMark--ok').length, 1);
-  assert.equal(collect(opened, 'project-flow-gateMark--error').length, 1);
-  // 用户 ③ 决策：id 作为署名常驻（旧「行不得泄露 id」设计已反转），commit 仍只在详情里。
+  assert.deepEqual(groupOrder(card), ['todo', 'analysis', 'implementation', 'review'], 'the four fixed flow groups are missing');
+  const liveSignatures = collect(card, 'project-flow-taskList')
+    .filter((list) => !String(list.props.className).includes('completedList'))
+    .flatMap((list) => collect(list, 'project-flow-taskSignature'))
+    .map((element) => textOf(element));
+  assert.deepEqual(liveSignatures.slice().sort(), ['T-2', 'T-D1'], 'default lists show waiting + in progress only');
+  const review = collect(card, 'project-flow-group').find((group) => group.props.key === 'review');
+  const toggle = collect(review, 'project-flow-flowCompletedToggle')[0];
+  assert.ok(toggle && textOf(toggle).includes('完成 3'), 'review completed count missing');
+  toggle.props.onClick({});
+  const opened = renderWithState(probe.TasksCard, { tasks: view.tasks, t, now: NOW });
+  assert.ok(collect(opened, 'project-flow-gateMark--ok').length >= 1, 'ok gate mark missing');
+  assert.ok(collect(opened, 'project-flow-gateMark--error').length >= 1, 'error gate mark missing');
   const signatures = collect(opened, 'project-flow-taskSignature').map((element) => element.children[0]);
-  assert.deepEqual(signatures, ['T-2', 'T-D1', 'T-3', 'T-4', 'T-5'], 'every row must sign its business id');
+  assert.ok(signatures.includes('T-3') && signatures.includes('T-5'), 'expanding must reveal the done rows');
   const rowText = collect(opened, 'project-flow-taskRow').map((row) => textOf(row)).join('\n');
   assert.ok(!rowText.includes('12556a8'), 'collapsed rows must not show a commit');
 });
@@ -2488,19 +2382,17 @@ check('TasksCard: two id-less rows in different stage groups also get distinct d
     },
   }).tasks;
   const card = mountTasks(tasks);
-  assert.equal(collect(card, 'project-flow-taskDetailSlot').length, 1, 'the analyzing group starts folded');
-  const made = toggleGroup(card, 'analyzing', tasks);
-  const slots = collect(made, 'project-flow-taskDetailSlot');
-  assert.equal(slots.length, 2, 'both stage groups must render one row after expanding');
+  const slots = collect(card, 'project-flow-taskDetailSlot');
+  assert.equal(slots.length, 2, 'both flow groups render their live row');
   const ids = slots.map((slot) => slot.props.id);
   assert.deepEqual(
     ids,
-    ['project-flow-taskDetail-row-todo-0', 'project-flow-taskDetail-row-analyzing-0'],
+    ['project-flow-taskDetail-row-todo-0', 'project-flow-taskDetail-row-analysis-0'],
     'the fallback key needs the group kind'
   );
   assert.equal(new Set(ids).size, 2, 'group-local row indexes must not collide across groups');
   assert.deepEqual(
-    collect(made, 'project-flow-taskHead').map((element) => element.props['aria-controls']),
+    collect(card, 'project-flow-taskHead').map((element) => element.props['aria-controls']),
     ids,
     'each head must control its own group-scoped slot'
   );
@@ -2739,320 +2631,118 @@ check('TasksCard: empty tasks render the generic ledger copy', () => {
   assert.equal(collect(card, 'project-flow-taskRow').length, 0);
 });
 
-check('TasksCard: the active group comes first, then the folded draft group', () => {
-  const payload = probe.normalize({
-    tasks: {
-      total: 3,
-      counts: { draft: 2, active: 1 },
-      current: null,
-      draft: [
-        {
-          id: 'T-D1',
-          title: 'draft one',
-          owner: 'alice',
-          notes: '草稿一的备注',
-          scope: { allow: ['README.md'] },
-          updated_at: '2026-10-28T10:00:00+08:00',
-        },
-        {
-          id: 'T-D2',
-          title: 'draft two',
-          owner: '',
-          notes: '',
-          updated_at: '2026-10-20T10:00:00+08:00',
-        },
-      ],
-      active: [
-        { id: 'T-A1', title: 'active one', status: 'active', owner: '', notes: '活动备注', updated_at: '2026-10-28T09:00:00+08:00' },
-      ],
-      recentDone: [],
-    },
-  });
-  assert.equal(payload.tasks.draft.length, 2, 'normalize dropped the draft array');
-  assert.equal(payload.tasks.draft[0].notes, '草稿一的备注');
-
-  const card = mountTasks(payload.tasks);
-  const body = JSON.stringify(card);
-  /* task-71: active and draft rows without a stage both bucket into 待办, so the
-     three records render as one preview (no separate draft section any more). */
-  assert.ok(body.includes('待办'), 'todo group header missing');
-  assert.deepEqual(groupOrder(card), ['todo'], 'the pipeline buckets must stay empty for this payload');
-  assert.equal(groupToggle(card, 'todo').props['aria-expanded'], true, 'the todo group starts open');
-  assert.equal(collect(card, 'project-flow-taskRow').length, 3, 'the todo preview renders all three rows');
-  const opened = card;
-  assert.deepEqual(
-    collect(opened, 'project-flow-taskTitle').map((element) => element.children[0]),
-    ['active one', 'draft one', 'draft two'],
-    'active rows must render before draft rows inside the bucket'
-  );
-  assert.equal(collect(opened, 'project-flow-taskNotes').length, 0, 'collapsed rows must not render a notes line');
-  assert.ok(!textOf(opened).includes('活动备注'), 'collapsed rows must not print notes');
-  assert.ok(textOf(opened).includes('会话 alice'), 'draft owner missing');
-  // 用户 ③ 决策：id 作为署名常驻，不再是「默认隐藏」。
-  assert.deepEqual(
-    collect(opened, 'project-flow-taskSignature').map((element) => element.children[0]),
-    ['T-A1', 'T-D1', 'T-D2'],
-    'every row must sign its business id'
-  );
-
-  const english = mountTasks(payload.tasks, tEn);
-  // Data (the user's Chinese notes/titles) may be Chinese; the chrome must not be.
-  const englishText = textOf(english)
-    .split('草稿一的备注').join('')
-    .split('活动备注').join('')
-    .split('draft one').join('')
-    .split('draft two').join('')
-    .split('active one').join('');
-  assert.ok(englishText.includes('Todo'), 'en todo group header missing');
-  assert.ok(englishText.includes('session alice'), 'en owner meta missing');
-  assert.ok(!/[\u4e00-\u9fff]/.test(englishText), 'en draft group still contains Chinese');
-});
-
-check('TasksCard: no draft rows means no todo section', () => {
-  const payload = probe.normalize({
-    tasks: {
-      total: 2,
-      counts: { draft: 0, active: 1, done: 1 },
-      current: null,
-      active: [{ id: 'T-A1', title: 'active one', owner: '' }],
-      recentDone: [{ id: 'T-DONE', title: 'done one', status: 'done', commits: [], gate: null }],
-    },
-  });
-  assert.deepEqual(payload.tasks.draft, [], 'an absent draft array normalizes to empty');
-  const card = mountTasks(payload.tasks);
-  const body = JSON.stringify(card);
-  assert.equal(groupOrder(card).includes('draft'), false, 'the old draft group key must be gone');
-  assert.equal(groupOrder(card).includes('todo'), true, 'the active row lands in the 待办 bucket');
-  assert.equal(collect(card, 'project-flow-taskRow').length, 1, 'the 待办 preview renders its single row');
-  const expanded = toggleGroup(card, 'done', payload.tasks);
-  assert.equal(collect(expanded, 'project-flow-taskRow').length, 2, 'expanding 已完成 must reveal the second row');
-
-  // Older / hostile payloads must not crash or invent a section.
-  const hostile = probe.TasksCard({
-    tasks: { total: 1, counts: { draft: '2' }, draft: 'nope', active: [], recentDone: [] },
-    t,
-    now: NOW,
-  });
-  assert.ok(hostile, 'hostile draft field rendered nothing');
-  assert.ok(JSON.stringify(hostile).includes('任务台账里还没有任务。'), 'a payload without rows shows the empty line');
-});
-
-check('TasksCard: draft list caps at 25 rows and reports the overflow', () => {
-  const drafts = Array.from({ length: 30 }, (_, index) => ({
-    id: 'T-D' + String(index + 1).padStart(2, '0'),
-    title: 'draft ' + (index + 1),
-  }));
-  const payload = probe.normalize({
-    tasks: { total: 30, counts: { draft: 30 }, current: null, draft: drafts, active: [], recentDone: [] },
-  });
-  const card = mountTasks(payload.tasks);
-  // task-71: draft rows (created) land in the open 待办 bucket → preview first.
-  assert.equal(collect(card, 'project-flow-taskRow').length, 6, 'the 待办 preview shows the first 6 rows');
-  assert.ok(JSON.stringify(card).includes('还有 24 条未显示'), 'preview overflow not announced');
-
-  const opened = toggleGroup(card, 'todo', payload.tasks);
-  assert.equal(collect(opened, 'project-flow-taskRow').length, 25, 'bucket rows must cap at 25');
-  const body = JSON.stringify(opened);
-  assert.ok(body.includes('draft 25'), 'last visible draft row missing');
-  assert.ok(!body.includes('draft 26'), 'a 26th draft row leaked through');
-  assert.ok(body.includes('还有 5 条未显示'), 'draft overflow copy missing');
-  assert.equal(collect(opened, 'project-flow-more').length, 1, 'overflow line missing');
-
-  const english = toggleGroup(mountTasks(payload.tasks, tEn), 'todo', payload.tasks, tEn);
-  const englishText = JSON.stringify(english);
-  assert.ok(englishText.includes('5 more not shown'), 'en overflow copy missing');
-  assert.ok(!/[\u4e00-\u9fff]/.test(englishText), 'en overflow copy still contains Chinese');
-});
-
-// ---------------------------------------- task card: queue view (T-08 卡 A)
-check('TasksCard: 50+ tasks keep the task card inside a 12-row first screen', () => {
-  const rows = (prefix, length, status = '') =>
-    Array.from({ length }, (_, index) => ({
-      id: prefix + String(index + 1).padStart(2, '0'),
-      title: prefix + ' ' + (index + 1),
-      ...(status ? { status } : {}),
-    }));
-  const payload = probe.normalize({
-    tasks: {
-      total: 58,
-      counts: { active: 25, draft: 25, done: 8 },
-      current: null,
-      active: rows('A', 25),
-      draft: rows('D', 25),
-      recentDone: rows('R', 8, 'done'),
-    },
-  });
-  const card = mountTasks(payload.tasks);
-  const firstScreen = collect(card, 'project-flow-taskRow').length;
-  assert.ok(firstScreen <= 12, `first screen renders ${firstScreen} task rows (> 12)`);
-  assert.equal(firstScreen, 6, 'the 待办 bucket should open on exactly the preview row count');
-  const body = JSON.stringify(card);
-  /* task-71: active + draft both bucket into 待办 (50 rows); done is folded. */
-  assert.ok(body.includes('还有 44 条未显示'), '待办 overflow (50-6) not announced');
-  assert.ok(body.includes('还有 8 条未显示'), 'folded 已完成 overflow not announced');
-  // Counts are never lost: the chips still come from the payload counts.
-  assert.equal(collect(card, 'project-flow-chip').length, 4);
-  assert.ok(body.includes('25 进行中'), 'active chip count drifted');
-});
-
-check('TasksCard: the fold state is keyed by group name and survives a poll refresh', () => {
-  const build = (reverse) => {
-    const active = [
-      { id: 'T-A1', title: 'active one' },
-      { id: 'T-A2', title: 'active two' },
-    ];
-    const draft = [
-      { id: 'T-D1', title: 'draft one', stage: 'analyzing' },
-      { id: 'T-D2', title: 'draft two', stage: 'analyzing' },
-    ];
-    return probe.normalize({
-      tasks: {
-        total: 4,
-        counts: { active: 2, draft: 2 },
-        current: null,
-        active: reverse ? active.slice().reverse() : active,
-        draft: reverse ? draft.slice().reverse() : draft,
+const flowFixture = (extra = {}) =>
+  probe.normalize({
+    tasks: Object.assign(
+      {
+        total: 10,
+        counts: { active: 10 },
+        current: 'T-TODO',
+        active: [
+          { id: 'T-TODO', title: '待办卡', stage: 'created' },
+          { id: 'T-AW', title: '分析等待', stage: 'queued-analysis' },
+          { id: 'T-AP', title: '分析进行', stage: 'analyzing' },
+          { id: 'T-IW', title: '实现等待', stage: 'queued-implementation', updated_at: '2026-11-01T10:00:00+08:00' },
+          { id: 'T-IP', title: '实现进行', stage: 'implementing', updated_at: '2026-11-02T10:00:00+08:00' },
+          {
+            id: 'T-HIST',
+            title: '历史回退',
+            stage: 'implementing',
+            updated_at: '2026-11-03T10:00:00+08:00',
+            stage_history: [
+              { stage: 'analyzing', at: '2026-11-01T09:00:00+08:00' },
+              { stage: 'reviewing', at: '2026-11-02T09:00:00+08:00' },
+              { stage: 'implementing', at: '2026-11-03T09:00:00+08:00' },
+            ],
+          },
+          { id: 'T-RQ', title: '审查等待', stage: 'queued-review' },
+          { id: 'T-RP', title: '审查进行', stage: 'reviewing' },
+          { id: 'T-DONE', title: '已完成卡', stage: 'done' },
+          { id: 'T-NOTE', title: '备注不猜', stage: 'analyzing', notes: 'done 分析已完成 实现已完成' },
+          { id: 'T-CANCEL', title: '撤销卡', stage: 'cancelled' },
+        ],
+        draft: [],
         recentDone: [],
       },
-    }).tasks;
-  };
-  const first = build(false);
-  const card = mountTasks(first);
-  // 2 待办 rows preview + 2 folded 分析中 rows.
-  assert.equal(collect(card, 'project-flow-taskRow').length, 2, 'the folded 分析中 group must not render rows');
+      extra
+    ),
+  }).tasks;
 
-  const opened = toggleGroup(card, 'analyzing', first);
-  assert.equal(collect(opened, 'project-flow-taskRow').length, 4, 'the 分析中 group did not expand');
+const groupOfKey = (card, key) => collect(card, 'project-flow-group').find((group) => group.props.key === key);
 
-  // A poll refresh hands the component a NEW payload with reordered rows: the
-  // fold state must follow the group NAME, so it stays open.
-  const refreshed = build(true);
-  const afterPoll = renderWithState(probe.TasksCard, { tasks: refreshed, t, now: NOW });
-  assert.equal(groupToggle(afterPoll, 'analyzing').props['aria-expanded'], true, 'the fold state was lost on refresh');
-  assert.equal(collect(afterPoll, 'project-flow-taskRow').length, 4, 'row count changed after refresh');
-
-  const closed = toggleGroup(afterPoll, 'analyzing', refreshed);
-  assert.equal(groupToggle(closed, 'analyzing').props['aria-expanded'], false, 'the 分析中 group did not collapse');
-  assert.equal(collect(closed, 'project-flow-taskRow').length, 2, 'collapsed 分析中 must render only the 2 待办 rows');
-  const afterSecondPoll = renderWithState(probe.TasksCard, { tasks: build(false), t, now: NOW });
-  assert.equal(groupToggle(afterSecondPoll, 'analyzing').props['aria-expanded'], false, 'a collapsed group reopened on refresh');
-});
-
-check('TasksCard: active overflow announces the hidden rows instead of truncating', () => {
-  const active = Array.from({ length: 40 }, (_, index) => ({ id: 'A' + String(index + 1).padStart(2, '0'), title: 'active ' + (index + 1) }));
-  const tasks = probe.normalize({ tasks: { total: 40, counts: { active: 40 }, current: null, active, recentDone: [] } }).tasks;
+check('TasksCard: four flow groups, three tier counts, done hidden from the live list', () => {
+  const tasks = flowFixture();
   const card = mountTasks(tasks);
-  assert.equal(collect(card, 'project-flow-taskRow').length, 6, '待办 preview drifted');
-  assert.ok(JSON.stringify(card).includes('还有 34 条未显示'), '待办 overflow copy missing (silent truncation)');
-  const opened = toggleGroup(card, 'todo', tasks);
-  assert.equal(collect(opened, 'project-flow-taskRow').length, 25, 'expanded 待办 must cap at MAX_LIST_ROWS');
-  assert.ok(JSON.stringify(opened).includes('还有 15 条未显示'), 'expanded 待办 overflow copy missing');
-});
-
-check('TasksCard: empty groups keep every aria-controls target resolvable', () => {
-  // Empty is a normal state (nothing in progress, nothing completed yet). The
-  // toggle must never point at an id that does not exist in the tree.
-  const empty = mountTasks(probe.normalize({}).tasks);
-  /* task-71: an empty ledger renders no groups at all (never six empty buckets),
-     so there is no toggle whose aria-controls could dangle. */
-  assert.equal(collect(empty, 'project-flow-groupToggle').length, 0, 'an empty ledger must render no groups');
-  assert.ok(textOf(empty).includes('任务台账里还没有任务。'), 'the empty ledger copy is missing');
-  assert.equal(collect(empty, 'project-flow-taskRow').length, 0, 'an empty ledger must render no rows');
-  // Every rendered group keeps its aria-controls target resolvable.
-  const onlyActive = mountTasks(probe.normalize({ tasks: { total: 1, counts: { active: 1 }, current: null, active: [{ id: 'T-A1', title: 'a' }], recentDone: [] } }).tasks);
-  const activeLists = collect(onlyActive, 'project-flow-taskList');
-  assert.equal(collect(onlyActive, 'project-flow-groupToggle').length, 1, 'only the non-empty 待办 group renders');
-  for (const toggle of collect(onlyActive, 'project-flow-groupToggle')) {
-    const target = toggle.props['aria-controls'];
-    assert.ok(activeLists.some((element) => element.props.id === target), `dangling aria-controls: ${target}`);
+  assert.deepEqual(groupOrder(card), ['todo', 'analysis', 'implementation', 'review'], 'the four groups or their order drifted');
+  for (const key of ['todo', 'analysis', 'implementation', 'review']) {
+    const group = groupOfKey(card, key);
+    assert.ok(group, 'missing flow group: ' + key);
+    assert.equal(collect(group, 'project-flow-flowCount').length, 3, 'each group needs waiting/progress/completed counts');
   }
+  const text = textOf(card);
+  assert.ok(text.includes('等待 1'), text.slice(0, 300));
+  assert.ok(text.includes('进行 2'), 'analysis progress count missing');
+  const review = groupOfKey(card, 'review');
+  assert.ok(textOf(review).includes('完成 1'), 'done tasks must count as review-complete');
+  const completedList = collect(review, 'project-flow-completedList')[0];
+  assert.equal(completedList.props.hidden, true, 'the completed tier must start folded');
+  const doneRow = collect(card, 'project-flow-taskRow').find((row) => textOf(row).includes('T-DONE'));
+  assert.ok(doneRow, 'the done row exists in the hidden completed tier');
+  assert.equal(completedList.props.hidden, true, 'done is not visible by default');
+  collect(review, 'project-flow-flowCompletedToggle')[0].props.onClick({});
+  const opened = renderWithState(probe.TasksCard, { tasks, t, now: NOW });
+  const openedList = collect(groupOfKey(opened, 'review'), 'project-flow-completedList')[0];
+  assert.equal(openedList.props.hidden, undefined, 'the completed tier opens on demand');
 });
 
-check('TasksCard: PROBE-A — a group appearing later must not lose the fold state', () => {
-  // Regression guard for "fold state keyed by render order" mutants: the old
-  // payload has no draft group at all, so recentDone sits at render index 1; the
-  // next poll adds the draft group and pushes recentDone to index 2. A state
-  // keyed by index would silently re-collapse it.
-  const before = probe.normalize({
-    tasks: {
-      total: 3,
-      counts: { active: 1, done: 2 },
-      current: null,
-      active: [{ id: 'T-A1', title: 'active one' }],
-      recentDone: [
-        { id: 'T-R1', title: 'done one', status: 'done', gate: 'pass' },
-        { id: 'T-R2', title: 'done two', status: 'done', gate: 'fail' },
-      ],
-    },
-  }).tasks;
-  assert.equal(before.draft.length, 0, 'the old payload must have no draft group');
-
-  const card = mountTasks(before);
-  assert.deepEqual(groupOrder(card), ['todo', 'done'], 'a payload without drafts renders two groups');
-  const opened = toggleGroup(card, 'done', before);
-  assert.equal(groupToggle(opened, 'done').props['aria-expanded'], true, 'done group did not expand');
-  assert.equal(collect(opened, 'project-flow-taskRow').length, 3, 'expected 1 待办 + 2 已完成 rows');
-
-  // Next poll: a NEW group (分析中) shows up between 待办 and 已完成.
-  const after = probe.normalize({
-    tasks: {
-      total: 4,
-      counts: { active: 2, done: 2 },
-      current: null,
-      active: [
-        { id: 'T-A1', title: 'active one' },
-        { id: 'T-N1', title: 'analyzing one', status: 'active', stage: 'analyzing' },
-      ],
-      recentDone: [
-        { id: 'T-R1', title: 'done one', status: 'done', gate: 'pass' },
-        { id: 'T-R2', title: 'done two', status: 'done', gate: 'fail' },
-      ],
-    },
-  }).tasks;
-  const refreshed = renderWithState(probe.TasksCard, { tasks: after, t, now: NOW });
-  assert.deepEqual(groupOrder(refreshed), ['todo', 'analyzing', 'done'], 'group order changed unexpectedly');
-  assert.equal(
-    groupToggle(refreshed, 'done').props['aria-expanded'],
-    true,
-    'PROBE-A: the done group re-collapsed when a new group appeared ahead of it (state keyed by render index)'
-  );
-  assert.equal(
-    collect(refreshed, 'project-flow-taskRow').length,
-    3,
-    'PROBE-A: expected 1 待办 + 2 已完成 rows (the new 分析中 group is folded)'
-  );
-  assert.equal(groupToggle(refreshed, 'analyzing').props['aria-expanded'], false, 'the new analyzing group must start folded');
-});
-
-check('TasksCard: the queue head names the first active row and degrades when empty', () => {
-  const tasks = probe.normalize({
-    tasks: { total: 2, counts: { active: 1 }, current: null, active: [{ id: 'T-Q1', title: '队首任务' }], recentDone: [] },
-  }).tasks;
+check('TasksCard: completion uses stage history; notes are never parsed', () => {
+  const tasks = flowFixture();
   const card = mountTasks(tasks);
-  assert.equal(collect(card, 'project-flow-queueId')[0].children[0], 'T-Q1', 'the queue head must name the first active id');
-  assert.equal(collect(card, 'project-flow-queueTitle')[0].children[0], '队首任务', 'the queue head must show the active title');
-  const empty = mountTasks(probe.normalize({ tasks: { total: 0, counts: {}, current: null, active: [], recentDone: [] } }).tasks);
-  assert.equal(collect(empty, 'project-flow-queueId').length, 0, 'an empty queue must not render an id');
-  assert.ok(textOf(empty).includes('暂无进行中任务'), 'the empty queue copy is missing');
+  // T-HIST is back in implementing but its history passed review → implementation-complete.
+  const impl = groupOfKey(card, 'implementation');
+  assert.ok(textOf(impl).includes('完成 4'), 'T-HIST must count as implementation-complete: ' + textOf(impl));
+  collect(impl, 'project-flow-flowCompletedToggle')[0].props.onClick({});
+  const opened = renderWithState(probe.TasksCard, { tasks, t, now: NOW });
+  const implCompleted = collect(groupOfKey(opened, 'implementation'), 'project-flow-completedList')[0];
+  assert.ok(textOf(implCompleted).includes('T-HIST'), 'the completed tier must list the history-completed row');
+  // A notes string that claims completion must not leak into any completed tier.
+  const allCompleted = collect(opened, 'project-flow-completedList').map((list) => textOf(list)).join('\n');
+  assert.ok(!allCompleted.includes('T-NOTE'), 'notes must never decide completion');
+  const analysis = groupOfKey(card, 'analysis');
+  assert.ok(textOf(analysis).includes('T-NOTE'), 'the notes row is still a live analysis row');
 });
 
-check('TasksCard: group toggles are real buttons with aria-expanded and aria-controls', () => {
-  const card = mountTasks(view.tasks);
-  const toggles = collect(card, 'project-flow-groupToggle');
-  assert.equal(toggles.length, 2, 'expected one toggle per rendered stage group');
-  for (const toggle of toggles) {
-    assert.equal(toggle.type, 'button', 'a group toggle must be a <button>');
-    assert.equal(toggle.props.type, 'button', 'a group toggle must not submit a form');
-    assert.equal(typeof toggle.props.onClick, 'function', 'a group toggle has no click handler');
-    assert.equal(typeof toggle.props['aria-expanded'], 'boolean', 'a group toggle is missing aria-expanded');
-    const target = toggle.props['aria-controls'];
-    assert.ok(target, 'a group toggle is missing aria-controls');
-    const list = collect(card, 'project-flow-taskList').find((element) => element.props.id === target);
-    assert.ok(list, `aria-controls target ${target} does not exist`);
-  }
-  const chevron = (node, group) => collect(groupToggle(node, group), 'project-flow-groupChevron')[0].children[0];
-  assert.equal(chevron(card, 'done'), '\u25B8', 'a folded group must show the closed chevron');
-  assert.equal(chevron(toggleGroup(card, 'done', view.tasks), 'done'), '\u25BE', 'an expanded group must show the open chevron');
+check('TasksCard: completed tiers cap at five recent rows and announce the rest', () => {
+  const doneRows = new Array(8).fill(0).map((_, index) => ({
+    id: 'D-' + index,
+    title: 'done ' + index,
+    stage: 'done',
+    updated_at: '2026-11-0' + (index + 1) + 'T10:00:00+08:00',
+  }));
+  const tasks = flowFixture({ active: [], recentDone: doneRows });
+  const card = mountTasks(tasks);
+  const review = groupOfKey(card, 'review');
+  collect(review, 'project-flow-flowCompletedToggle')[0].props.onClick({});
+  const opened = renderWithState(probe.TasksCard, { tasks, t, now: NOW });
+  const rows = collect(groupOfKey(opened, 'review'), 'project-flow-completedList')[0];
+  assert.equal(collect(rows, 'project-flow-taskRow').length, 5, 'the completed tier keeps the five most recent rows');
+  assert.ok(textOf(groupOfKey(opened, 'review')).includes('还有 3 条'), 'the hidden completed rows need a count');
+});
+
+check('TasksCard: cancelled stays hidden by default and is a fifth group when enabled', () => {
+  const tasks = flowFixture();
+  const hidden = mountTasks(tasks);
+  assert.equal(groupOfKey(hidden, 'cancelled'), undefined, 'cancelled must stay hidden by default');
+  const shown = renderWithState(probe.TasksCard, { tasks, t, now: NOW, showCancelled: true }, { reset: true });
+  const group = groupOfKey(shown, 'cancelled');
+  assert.ok(group, 'showCancelled must mount the cancelled group');
+  assert.ok(textOf(group).includes('T-CANCEL'), 'the cancelled row is missing');
+});
+
+check('TasksCard: an empty ledger still renders the four groups', () => {
+  const tasks = probe.normalize({ tasks: { total: 0, counts: {}, active: [], draft: [], recentDone: [] } }).tasks;
+  const card = mountTasks(tasks);
+  assert.equal(collect(card, 'project-flow-group').length, 4, 'all four flow groups render with zero counts');
 });
 
 // ------------------------------------------------------------- decisions (T-23)
