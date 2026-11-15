@@ -1959,10 +1959,10 @@ test('settle 诊断：无子卡时写 skip/no-child，不改变派工结果', as
 })
 
 test('dispatchCheckpoint：preset 字段落盘（T-20261115195451）', () => {
-  const point = dispatchCheckpoint({ childId: 'c1', role: 'implementer', preset: 'pf-worker', runCode: false, sdkHasWriteShell: false })
+  const point = dispatchCheckpoint({ childId: 'c1', role: 'implementer', preset: 'pf-worker', runCodeDeclared: false, sdkHasWriteShellDeclared: false })
   assert.equal(point.preset, 'pf-worker')
-  assert.equal(point.runCode, false)
-  assert.equal(point.sdkHasWriteShell, false)
+  assert.equal(point.runCodeDeclared, false)
+  assert.equal(point.sdkHasWriteShellDeclared, false)
 })
 
 test('review approve：stage=done 时正常 ok 收口，不写 reject 标记', async () => {

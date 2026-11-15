@@ -91,8 +91,8 @@ test('生命周期：真实 subagent/end → close(ok)；异常结束 → close(
   assert.ok(host.service.calls.some((spec) => spec.preset === 'pf-worker'), 'settle 派出的 implementer 必须带 pf-worker preset')
   const implReceipt = [...(child.checkpoints ?? [])].reverse().find((point) => point.kind === 'dispatch' && point.role === 'implementer')
   assert.equal(implReceipt?.preset, 'pf-worker', 'dispatch checkpoint 必须记录 preset')
-  assert.equal(implReceipt?.runCode, false, 'pf-worker 不得有 run_code')
-  assert.equal(implReceipt?.sdkHasWriteShell, false, 'SDK 内不得有 bash/write')
+  assert.equal(implReceipt?.runCodeDeclared, false, 'pf-worker 声明无 run_code')
+  assert.equal(implReceipt?.sdkHasWriteShellDeclared, false, '声明 SDK 内无 bash/write')
   // T-20261114160213：settle 子卡分支必须留下持久化诊断（真机可据此定位差异）。
   assert.ok(after.checkpoints.some((x) => x.kind === 'settle' && x.phase === 'called'), '缺 settle called 诊断（hook 未调用）')
   assert.ok(after.checkpoints.some((x) => x.kind === 'settle' && x.phase === 'invoked'), '缺 settle invoked 诊断（settle 早退）')

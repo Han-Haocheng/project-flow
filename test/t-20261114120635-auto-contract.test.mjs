@@ -176,11 +176,13 @@ test('preset：默认不传（等工具落地后再切默认）；config 显式�
 
   // T-20261114210721：项目契约 dispatch.presets 优先于插件 mount config。
   const contractWithPreset = { ...contract, dispatch: { ...contract.dispatch, presets: { implementer: 'pf-worker' } } }
-  await dispatchTask({
+  const manual = await dispatchTask({
     ctx, agent: main, task: impl, root, provider: 'spawn', contract: contractWithPreset,
     config: { dispatch: { presets: { implementer: 'custom-worker' } } },
   })
   assert.equal(calls[3].preset, 'pf-worker', '契约 presets 必须覆盖插件 config')
+  assert.equal(manual.runCodeDeclared, false, '手工路径：pf-worker 声明无 run_code')
+  assert.equal(manual.sdkHasWriteShellDeclared, false, '手工路径：声明 SDK 无 bash/write')
   const emptyContract = { ...contract, dispatch: { ...contract.dispatch, presets: { implementer: '' } } }
   const rejectedContract = await dispatchTask({
     ctx, agent: main, task: impl, root, provider: 'spawn', contract: emptyContract,
