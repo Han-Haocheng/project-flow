@@ -160,16 +160,23 @@ test('preset：默认不传（等工具落地后再切默认）；config 显式�
   const agents = { get: (id) => (id === main.id ? main : undefined), roots: () => [main] }
   const calls = []
   const service = { calls, async startActivation(spec) { calls.push(spec); return { childId: 'child-' + calls.length } } }
-  const ctx = { get: (name) => (name === 'agents' ? agents : name === 'subagents' ? service : undefined) }
+  /* T-20261115195451：工具面必须能读已注册定义——fake 提供 registry，断言 runCodeDeclared 的真实推导。 */
+  const agentPresets = {
+    async compositionInventory() {
+      return [{ id: 'pf-worker', rows: [{ moduleName: 'dsh-agent-core' }, { moduleName: 'dsh-tool-fs' }] }]
+    },
+  }
+  const ctx = { get: (name) => (name === 'agents' ? agents : name === 'subagents' ? service : name === 'agentPresets' ? agentPresets : undefined) }
   const impl = (await import('../lib/core.mjs')).addTask(root, contract, { type: 'feat', title: '实现', stage: 'queued-implementation' })
   const ana = (await import('../lib/core.mjs')).addTask(root, contract, { type: 'feat', title: '分析', stage: 'queued-analysis' })
   await dispatchTask({ ctx, agent: main, task: impl, root, provider: 'spawn' })
-  assert.equal(Object.prototype.hasOwnProperty.call(calls[0], 'preset'), false, '默认不配置时不得传 preset')
+  assert.equal(Object.prototype.hasOwnProperty.call(calls[0], 'agentPreset'), false, '默认不配置时不得传 agentPreset')
   assert.equal(typeof calls[0].signal?.throwIfAborted, 'function', '未传 signal 时也必须给宿主一个 AbortSignal（T-20261115103404）')
   await dispatchTask({ ctx, agent: main, task: ana, root, provider: 'spawn' })
-  assert.equal(Object.prototype.hasOwnProperty.call(calls[1], 'preset'), false, 'analyzer 不带 preset')
+  assert.equal(Object.prototype.hasOwnProperty.call(calls[1], 'agentPreset'), false, 'analyzer 不带 preset')
   await dispatchTask({ ctx, agent: main, task: impl, root, provider: 'spawn', config: { dispatch: { presets: { implementer: 'custom-worker' } } } })
-  assert.equal(calls[2].preset, 'custom-worker', 'config.dispatch.presets 显式配置才启用')
+  assert.equal(calls[2].agentPreset, 'custom-worker', 'config.dispatch.presets 显式配置才启用')
+  assert.equal(Object.prototype.hasOwnProperty.call(calls[2], 'preset'), false, '宿主要 agentPreset，不能传 preset（T-20261115195451）')
   const rejected = await dispatchTask({ ctx, agent: main, task: impl, root, provider: 'spawn', config: { dispatch: { presets: { implementer: '' } } } }).then(() => null, (error) => error)
   assert.match(String(rejected?.message), /拒绝静默回退/)
   assert.equal(calls.length, 3, '空 preset 不得调用宿主')
@@ -180,7 +187,8 @@ test('preset：默认不传（等工具落地后再切默认）；config 显式�
     ctx, agent: main, task: impl, root, provider: 'spawn', contract: contractWithPreset,
     config: { dispatch: { presets: { implementer: 'custom-worker' } } },
   })
-  assert.equal(calls[3].preset, 'pf-worker', '契约 presets 必须覆盖插件 config')
+  assert.equal(calls[3].agentPreset, 'pf-worker', '契约 presets 必须覆盖插件 config')
+  assert.equal(Object.prototype.hasOwnProperty.call(calls[3], 'preset'), false, '宿主要 agentPreset，不能传 preset（T-20261115195451）')
   assert.equal(manual.runCodeDeclared, false, '手工路径：pf-worker 声明无 run_code')
   assert.equal(manual.sdkHasWriteShellDeclared, false, '手工路径：声明 SDK 无 bash/write')
   const emptyContract = { ...contract, dispatch: { ...contract.dispatch, presets: { implementer: '' } } }

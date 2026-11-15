@@ -404,6 +404,7 @@
         "test/t-20261107-subtask.test.mjs",
         "test/t-20261107-team-sync.test.mjs",
         "test/t-20261109-dispatch.test.mjs",
+        "test/t-20261115195451-preset-dispatch.test.mjs",
         "test/t-20261111-03-pipeline-e2e.test.mjs",
         "test/t-20261111-04-task-cas-core.test.mjs",
         "test/t-20261111-04-task-cas-tool.test.mjs",
