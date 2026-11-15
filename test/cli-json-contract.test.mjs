@@ -466,6 +466,37 @@ test('契约形状：每条命令真实 --json 输出都符合登记形状', () 
   // T-20261115195135-02：回收预览（此时 w1 已 removed，dry-run 应零清理且不改台账）。
   expect('worktree.gc', ['worktree', 'gc', '--dry-run'])
 
+  /* T-20261115211221：simple 四命令在独立 git 仓库真跑（不污染 full 夹具）。 */
+  const simpleRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-contract-simple-'))
+  git(['-C', simpleRoot, 'init', '-q', '-b', 'main'])
+  git(['-C', simpleRoot, 'config', 'user.email', 'contract@test'])
+  git(['-C', simpleRoot, 'config', 'user.name', 'contract'])
+  fs.writeFileSync(path.join(simpleRoot, 'README.md'), 'x\n')
+  git(['-C', simpleRoot, 'add', '.'])
+  git(['-C', simpleRoot, '-c', 'user.email=contract@test', '-c', 'user.name=contract', 'commit', '-qm', 'init'])
+  const simpleNew = run(simpleRoot, ['new', '合同卡', '--json'])
+  assert.equal(simpleNew.code, 0, simpleNew.stderr)
+  const simpleProblems = validateInvocation('new', simpleNew.json)
+  assert.deepEqual(simpleProblems, [], 'simple new 形状不符：' + JSON.stringify(simpleProblems))
+  covered.add('new')
+  const simpleList = run(simpleRoot, ['list', '--json'])
+  assert.equal(simpleList.code, 0, simpleList.stderr)
+  assert.deepEqual(validateInvocation('list', simpleList.json), [])
+  covered.add('list')
+  const simpleId = simpleNew.json.data.id
+  fs.writeFileSync(path.join(simpleNew.json.data.worktree, 'a.txt'), 'y\n')
+  git(['-C', simpleNew.json.data.worktree, 'add', '.'])
+  git(['-C', simpleNew.json.data.worktree, '-c', 'user.email=contract@test', '-c', 'user.name=contract', 'commit', '-qm', 'work'])
+  const simpleDone = run(simpleRoot, ['done', simpleId, '--test-cmd', 'true', '--json'])
+  assert.equal(simpleDone.code, 0, simpleDone.stdout + simpleDone.stderr)
+  assert.deepEqual(validateInvocation('done', simpleDone.json), [])
+  covered.add('done')
+  const simpleMode = run(simpleRoot, ['mode', '--json'])
+  assert.equal(simpleMode.code, 0, simpleMode.stderr)
+  assert.deepEqual(validateInvocation('mode', simpleMode.json), [])
+  covered.add('mode')
+  fs.rmSync(simpleRoot, { recursive: true, force: true })
+
   assert.deepEqual(problems, [], '契约形状不符：\n' + problems.join('\n'))
 
   // 覆盖守卫：SPEC 的每个命令键都被真实执行过一次（正例），否则上面的循环会假绿。

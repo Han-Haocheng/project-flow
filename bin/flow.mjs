@@ -35,6 +35,7 @@ import { cmdBackup, cmdDoctor, cmdInit, cmdStatus, USAGE } from '../lib/cli/misc
 import { cmdConfig } from '../lib/cli/config.mjs'
 import { cmdTrace } from '../lib/cli/trace.mjs'
 import { cmdDone, cmdList, cmdNew } from '../lib/cli/simple.mjs'
+import { modeOf, writeMode } from '../lib/simple/cards.mjs'
 import { parseArgs } from 'node:util'
 import { cmdUnit } from '../lib/cli/units.mjs'
 import { cmdWorktree } from '../lib/cli/worktree.mjs'
@@ -76,7 +77,7 @@ const BOOL_FLAGS = new Set([
   // T-20261113153750：worktree 合流/清理开关
   'skip-gates', 'delete-branch',
   // T-20261113163323：done 无 reviewer 回执时的显式覆盖（必须配 --reason）。
-  'no-dispatch',
+  'no-dispatch', 'keep',
   // T-20261115110334：`flow instruction list --unread`（inbox 里未归档即未读）。
   'unread',
 ])
@@ -103,7 +104,7 @@ const VALUE_FLAGS = new Set([
   // T-20261114105732：配置读写（CAS revision / 审计 / 生效来源）。
   'key', 'value', 'expected-revision', 'settings-json', 'actor', 'no-artifact', 'scope', 'module', 'anchor', 'semantics', 'from', 'to', 'since',
   // T-20261113153750：每线一 worktree（线名走位置参数，这里只登记附属取值）
-  'card', 'base', 'message', 'naming',
+  'card', 'base', 'message', 'goal', 'acceptance', 'test-cmd', 'naming',
 ])
 const REPEAT_FLAGS = new Set([
   'step', 'allow', 'claim', 'option', 'blocks', 'affects',
@@ -216,6 +217,7 @@ export const SPEC = Object.freeze({
     summary: { flags: ['since'] },
   }),
   // mode=simple：三个命令（T-simple），不引入 stage/claim。
+  mode: { flags: [] },
   new: { flags: ['goal', 'acceptance'] },
   done: { flags: ['test-cmd', 'keep'] },
   list: { flags: [] },
@@ -454,9 +456,18 @@ const BUILTIN_CHECKS = Object.freeze([
   }),
 ])
 
+const SIMPLE_SKIPS = new Set(['task', 'gate', 'decision', 'desc', 'aspect', 'heartbeat', 'unit', 'exp', 'dispatch'])
+
 async function dispatch(ctx, parsed) {
   const [command, action] = parsed.positional
   const sub = action
+  /* T-20261115211221：simple 下 full 命令不报错，明确告知已跳过并 exit 0。 */
+  if (command !== 'mode' && SIMPLE_SKIPS.has(command) && modeOf(ctx.root) === 'simple') {
+    const message = 'mode=simple 已跳过 ' + command
+    if (!ctx.json) console.log(message)
+    ctx.skipped = command
+    return { skipped: command, mode: 'simple', message }
+  }
   switch (command) {
     case 'init':
       return cmdInit(ctx)
@@ -490,6 +501,9 @@ async function dispatch(ctx, parsed) {
       return cmdConfig(ctx, sub)
     case 'trace':
       return cmdTrace(ctx, sub)
+    case 'mode':
+      if (sub === 'simple' || sub === 'full') return writeMode(ctx.root, sub)
+      return { mode: modeOf(ctx.root) }
     case 'new':
       return cmdNew(ctx, sub)
     case 'done':

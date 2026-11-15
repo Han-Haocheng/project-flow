@@ -704,6 +704,7 @@
       "title": "CLI 与 MCP（单一可执行 flow / mcp-serve 子命令 / --json 契约 / 编排）",
       "owns": [
         "lib/cli/",
+        "lib/simple/",
         "lib/mcp/",
         "bin/flow.mjs",
         "bin/mcp.mjs",
@@ -730,6 +731,9 @@
         "test/t-20261107-cli-status-block.test.mjs",
         "test/t-20261107-stage-cli.test.mjs",
         "test/t-20261115112256-cli-parse-invariants.test.mjs",
+        "test/t-20261115211221-simple-mode.test.mjs",
+        "test/t-20261115211500-apply-resilience.test.mjs",
+        "test/t-20261115212101-pf-lead.test.mjs",
         "test/t-20261111-mcp.test.mjs",
         "test/cli-json-contract.test.mjs",
         "test/t-20261114212916-e2e-real.test.mjs",

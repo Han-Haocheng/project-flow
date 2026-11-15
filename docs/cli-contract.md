@@ -111,6 +111,10 @@ stderr 只在极少数非契约场景出现（见 §8）。
 | flow config set | 对象（key·before·after·revision·audit{at,actor,key,from,to,reason?}）；dispatch.presets 值为 JSON 对象，单角色值为 1–40 位字母数字连字符或空串 |
 | flow config explain | 对象（key·value·source=project|legacy-config|settings|default）；presets 无值时 value=null·source=default |
 | flow trace summary | 对象（必填 total·tools·agents；每行 key·count·failed·failureRate） |
+| flow mode | 对象（mode）或 simple 跳过回执（skipped·mode·message） |
+| flow new | 开放对象（simple 卡：id·title·created·goal·acceptance·evidence·sha·merged_at·branch·worktree·file） |
+| flow done | 开放对象（simple 卡 + before·sha·state=done） |
+| flow list | 数组<开放对象>（simple 卡 + state=active|pending-merge|done） |
 | flow unit add | 对象（unit·aspects{covered,inherited,verdict,note}·semantics） |
 | flow worktree new | 对象（name·branch·path·status·base·created_at；可选 card/cards/reused） |
 | flow worktree list | 数组（worktree 对象 + present·ahead·dirty·cards·unmerged；--stale 只列 `active` 且卡已 done 的活线并带 cardDone，merged/removed 不列） |
@@ -319,5 +323,5 @@ claim 追加一条 open 回执 `{kind:'claim', role, agent, session?, from, to, 
 
 | 契约版本 | 日期 | 变更 |
 |---|---|---|
-| 1 | 2026-11-15 | 两线合并：T-20261115195135-02 新增 `flow worktree gc`（回收已合流/卡全 done 的树，`--dry-run` 只列清单）与 `flow worktree list --stale`，worktree 形状追加 cards/unmerged/cardDone；T-20261115110334 新增 `flow instruction list/ack`（与 HTTP ack 共用 `lib/instructions.mjs`，审计 actor=cli/panel）。纯增命令与字段，schemaVersion 不变；当前 91 条 |
+| 1 | 2026-11-15 | 两线合并：T-20261115195135-02 新增 `flow worktree gc`（回收已合流/卡全 done 的树，`--dry-run` 只列清单）与 `flow worktree list --stale`，worktree 形状追加 cards/unmerged/cardDone；T-20261115110334 新增 `flow instruction list/ack`（与 HTTP ack 共用 `lib/instructions.mjs`，审计 actor=cli/panel）。纯增命令与字段，schemaVersion 不变；当前 95 条 |
 | 1 | 2026-11-12 | 首次冻结：信封 + schemaVersion + 全部命令（当前 89 条）的 data 形状 + 记录形状 + 退出码表 + 契约测试（T-20261112161101）；同日并入 `state`（前端快照）与 `gate rules`（规则防篡改） |

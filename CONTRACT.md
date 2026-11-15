@@ -827,6 +827,8 @@ agent **只能提议**：写法是往目标卡 `notes` 追加一行 `[auto-dispa
 
 **工具调用 trace（T-20261115111549）**：插件监听宿主 `session/event` 的 `tool/call`/`tool/result`（与宿主事件留痕同一套埋点），追加 `.agents/flow/tool-trace.jsonl`：`{at,tool,agent,session,args:{keys,lengths},status,durationMs,errorCode?}`；不记参数内容/密钥。默认开启，`FLOW_TOOL_TRACE=0` 关闭；文件超过 5MB 轮转为 `.1`。`flow trace summary [--since 24h]` 按工具/agent 输出次数、失败数与失败率；`--json` 返回 `{total,tools,agents}`。
 
+**mode：simple | full（T-20261115211221）**：`flow.json` 的 `mode` 字段；未显式时含 `.agents/cards/` 为 simple，否则 full。simple 只有三命令——`flow new <title>`（建卡 + worktree + 分支）、`flow done <id>`（rebase→测试→`git diff --check`→`merge --no-ff`→写回 sha→删树；持 `.agents/flow/merge.lock`，失败即中止主线不变）、`flow list`（进行中/待合流/已完成由 git 推导）；full 命令在 simple 下输出 `mode=simple 已跳过 X` 并 exit 0。`flow mode simple|full` 显式切换；full 台账保留不删。
+
 **preset：pf-worker / pf-lead（T-20261114214939 / T-20261115212101）**：两者都由 `index.js` 在 `agentPresets` 服务可用时程序化注册，共用排除规则——无 `dsh-tool-bash`、`dsh-tool-bash-persistent`、`dsh-tool-executor-ptc`（无 `run_code`）、无 `dsh-ops`；`dsh-tool-fs` 以 `{read:true,readImage:true,write:false,edit:false,applyPatch:false}` 挂载。`pf-worker` 用于实现者，`pf-lead` 用于主会话：只建卡/调度/看状态，保留全部 `flow_*`、`send_message`/`subagent`/`list_agents`/`interrupt_agent`/`todo_write` 与只读查看。主会话切换由用户 profile 的 `agentPreset` 决定，插件不自我切换。
 
 **派工回执规范（T-20261115110732）**：派工 prompt 默认包含「回执规范」段：必填 `task/role/status/verdict/needs`；`sha256` 只写「N 个文件已改，hash 见卡」；单封 ≤40 行；原始输出仅 `blocked` 时贴且 ≤15 行；不贴完整 diff/日志/测试清单。目的是压缩对话 token，同时保留可验收的最小字段集。
