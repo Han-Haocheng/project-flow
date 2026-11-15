@@ -10,6 +10,7 @@ import path from 'node:path'
 import { apply } from '../index.js'
 import { apply as applyTasks } from '../tasks.js'
 import { getTask, initProject, listTasks, loadContract } from '../lib/core.mjs'
+import { writeContractConfig } from '../lib/store/contract.mjs'
 
 const ROOTS = []
 after(() => { for (const root of ROOTS) { try { fs.rmSync(root, { recursive: true, force: true }) } catch { /* best effort */ } } })
@@ -72,6 +73,8 @@ test('生命周期：真实 subagent/end → close(ok)；异常结束 → close(
   }, host.exec)
   const childId = getTask(root, contract, parentId).checkpoints.filter((x) => x.kind === 'claim' && !x.closedAt).at(-1)?.session
   assert.equal(typeof childId, 'string', 'analyzer 必须有真实 claim session')
+  /* T-20261115195451：settle 路径必须把契约 preset 带到 startActivation。 */
+  writeContractConfig(root, { key: 'dispatch.presets', value: { implementer: 'pf-worker' } })
   host.emit('subagent/end', { local: true, id: childId, provider: 'spawn', stopReason: 'completed' })
   await new Promise((resolve) => setTimeout(resolve, 20))
   const after = getTask(root, contract, parentId)
@@ -85,6 +88,11 @@ test('生命周期：真实 subagent/end → close(ok)；异常结束 → close(
   // T-20261114000100：settle 复用派工回执里的 auto 决议，真实 end 必须派实现者。
   assert.equal(child.stage, 'implementing', '真实 end → settle 必须派实现者')
   assert.equal(typeof child.dispatch?.id, 'string', '实现者工单必须落台账')
+  assert.ok(host.service.calls.some((spec) => spec.preset === 'pf-worker'), 'settle 派出的 implementer 必须带 pf-worker preset')
+  const implReceipt = [...(child.checkpoints ?? [])].reverse().find((point) => point.kind === 'dispatch' && point.role === 'implementer')
+  assert.equal(implReceipt?.preset, 'pf-worker', 'dispatch checkpoint 必须记录 preset')
+  assert.equal(implReceipt?.runCode, false, 'pf-worker 不得有 run_code')
+  assert.equal(implReceipt?.sdkHasWriteShell, false, 'SDK 内不得有 bash/write')
   // T-20261114160213：settle 子卡分支必须留下持久化诊断（真机可据此定位差异）。
   assert.ok(after.checkpoints.some((x) => x.kind === 'settle' && x.phase === 'called'), '缺 settle called 诊断（hook 未调用）')
   assert.ok(after.checkpoints.some((x) => x.kind === 'settle' && x.phase === 'invoked'), '缺 settle invoked 诊断（settle 早退）')

@@ -1958,6 +1958,13 @@ test('settle 诊断：无子卡时写 skip/no-child，不改变派工结果', as
   assert.ok(diag.some((x) => x.phase === 'skip' && x.reason === 'no-child'), '缺 skip/no-child：' + JSON.stringify(diag))
 })
 
+test('dispatchCheckpoint：preset 字段落盘（T-20261115195451）', () => {
+  const point = dispatchCheckpoint({ childId: 'c1', role: 'implementer', preset: 'pf-worker', runCode: false, sdkHasWriteShell: false })
+  assert.equal(point.preset, 'pf-worker')
+  assert.equal(point.runCode, false)
+  assert.equal(point.sdkHasWriteShell, false)
+})
+
 test('review approve：stage=done 时正常 ok 收口，不写 reject 标记', async () => {
   const { root, contract } = freshProject('review-approve')
   const task = addTask(root, contract, { type: 'feat', title: '审查通过', stage: 'queued-review' })

@@ -7,7 +7,7 @@ import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 
 import { initProject } from '../lib/core.mjs'
-import { appendToolTrace, readToolTrace, summarizeToolTrace, TRACE_REL } from '../lib/host/tool-trace.mjs'
+import { appendToolTrace, readToolTrace, registerToolTrace, summarizeToolTrace, TRACE_REL } from '../lib/host/tool-trace.mjs'
 
 const ROOTS = []
 after(() => { for (const root of ROOTS) { try { fs.rmSync(root, { recursive: true, force: true }) } catch { /* best effort */ } } })
@@ -47,6 +47,35 @@ test('trace：FLOW_TOOL_TRACE=0 关闭；超过 5MB 轮转', () => {
   assert.equal(fs.existsSync(file + '.1'), true, '超过 5MB 必须轮转')
   process.env.FLOW_TOOL_TRACE = '0'
   try { assert.equal(appendToolTrace(root, { at, tool: 't', agent: 'a', session: 'a', args: { keys: [], lengths: {} }, status: 'ok' }), false) } finally { delete process.env.FLOW_TOOL_TRACE }
+})
+
+test('registerToolTrace：session/event 的 tool/call+tool/result 落盘；debug 可取证', () => {
+  const root = fresh('hook')
+  const handlers = new Map()
+  const ctx = {
+    on(name, fn) { handlers.set(name, fn); return () => handlers.delete(name) },
+    effect(fn) { return fn() },
+    get(name) { return name === 'workingDirectory' ? { get: () => root } : undefined },
+  }
+  registerToolTrace(ctx)
+  const emit = handlers.get('session/event')
+  assert.equal(typeof emit, 'function', '必须注册 session/event 监听')
+  const session = { id: 's1' }
+  emit(session, { type: 'tool/call', data: { callId: 'c1', name: 'read', arguments: { path: 'x' } } })
+  emit(session, { type: 'tool/result', data: { message: { callId: 'c1', isError: false }, error: null } })
+  const rows = readToolTrace(root)
+  assert.equal(rows.length, 1)
+  assert.equal(rows[0].tool, 'read')
+  assert.equal(rows[0].status, 'ok')
+  assert.deepEqual(rows[0].args.keys, ['path'])
+
+  process.env.FLOW_TRACE_DEBUG = '1'
+  try {
+    emit(session, { type: 'tool/call', data: { callId: 'c2', name: 'bash', arguments: {} } })
+    const debugFile = path.join(root, '.agents', 'flow', 'trace-debug.jsonl')
+    assert.equal(fs.existsSync(debugFile), true, 'FLOW_TRACE_DEBUG=1 必须写 trace-debug.jsonl')
+    assert.match(fs.readFileSync(debugFile, 'utf8'), /tool\/call/)
+  } finally { delete process.env.FLOW_TRACE_DEBUG }
 })
 
 test('flow trace summary 可读', () => {
