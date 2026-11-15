@@ -224,7 +224,7 @@ simple 三命令另有同构插件工具 `flow_new` / `flow_done` / `flow_list`�
 
 **gateStep** — 必填：id、run、expect、timeoutSeconds；可选：kind
 
-**gateRun** — 必填：gate、title、started_at、finished_at、durationMs、ok、steps；可选：kind、mount、failFast、segments、skippedSteps、slowestSteps、scope、docsOnly（步骤被跳过时 step 带 skipped/reason；超时失败带 timeoutHint）
+**gateRun** — 必填：gate、title、started_at、finished_at、durationMs、ok、steps；可选：kind、mount、failFast、segments、skippedSteps、slowestSteps、scope、docsOnly（步骤被跳过时 step 带 skipped/reason；超时失败带 timeoutHint；tests 步骤另带 status/exitCode/logPath/failedCases，完整输出落 .agents/flow/gate-logs/<gate>-<step>-<ts>.log）
 
 **heartbeat** — 必填：schema、session、agent、goal、task、claims、status、turn、last_action、started_at、updated_at、ended_at、host、stats；可选：title、boot_id、pid、pid_start、branch、worktree、provenance（判活证据、分支来源与供给来源，有值时才出现）
 
