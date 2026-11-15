@@ -17,7 +17,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url))
 const REPO = path.resolve(HERE, '..')
 const BIN = path.join(REPO, 'bin', 'flow.mjs')
 
-import { ensureLineWorktree } from '../lib/worktree.mjs'
+import { ensureLineWorktree, lineNameForTask, worktreeNaming } from '../lib/worktree.mjs'
 
 const TEMP_ROOTS = []
 after(() => {
@@ -141,6 +141,50 @@ test('合前门禁红：merge 拒绝且主线不变（门禁是唯一合流闸�
   assert.match(merged.json.error.message, /合前门禁失败|check-failed/)
   assert.equal(git(root, ['rev-parse', 'HEAD']).stdout.trim(), before, '门禁红不得留下 merge 或移动 HEAD')
   assert.equal(runNode(root, ['worktree', 'list']).json.data[0].status, 'active', '失败线仍可修后重试')
+})
+
+test('scope 命名：默认一卡一树；config --naming scope 后按 role-scope 共线', () => {
+  const root = freshRepo('naming')
+  const task = { id: 'T-20261115195135', scope: {} }
+  assert.equal(lineNameForTask(task), 't-20261115195135')
+  assert.equal(lineNameForTask(task, { naming: 'scope', role: 'implementer', scope: 'CLI 面' }), 'implementer-cli')
+
+  assert.equal(runNode(root, ['worktree', 'config', '--naming', 'scope']).code, 0)
+  const built = ensureLineWorktree(root, { name: lineNameForTask(task, { naming: worktreeNaming(root), role: 'reviewer', scope: 'gates' }), card: task.id })
+  assert.equal(built.branch, 'line/reviewer-gates')
+  assert.equal(lineNameForTask(task, { naming: 'scope', role: 'reviewer' }), 't-20261115195135', '缺 scope 回退一卡一树')
+})
+
+test('gc：dry-run 只列可回收；跳过 dirty/ahead；合并后回收幂等', () => {
+  const root = freshRepo('gc')
+  const writeTask = (id, status) => writeFile(root, '.agents/tasks/' + id + '.json', JSON.stringify({
+    schema: 1, id, title: id, status, created_at: '2026-11-15T00:00:00+08:00', updated_at: '2026-11-15T00:00:00+08:00',
+  }, null, 1))
+
+  writeTask('T-20261101-01', 'done')
+  writeTask('T-20261101-02', 'active')
+  assert.equal(runNode(root, ['worktree', 'new', 'done-line', '--card', 'T-20261101-01']).code, 0)
+  assert.equal(runNode(root, ['worktree', 'new', 'ahead-line', '--card', 'T-20261101-02']).code, 0)
+  assert.equal(runNode(root, ['worktree', 'new', 'dirty-line', '--card', 'T-20261101-01']).code, 0)
+  commitIn(root, 'ahead-line', 'src/ahead.txt', 'a\n', 'feat: ahead')
+  writeFile(root, '.worktrees/dirty-line/dirty.txt', 'wip\n')
+
+  const dry = runNode(root, ['worktree', 'gc', '--dry-run'])
+  assert.equal(dry.code, 0, dry.stdout + dry.stderr)
+  const removable = dry.json.data.filter((item) => item.removable === true).map((item) => item.name)
+  assert.deepEqual(removable, ['done-line'])
+  assert.equal(dry.json.data.find((item) => item.name === 'ahead-line').reason, 'ahead')
+  assert.equal(dry.json.data.find((item) => item.name === 'dirty-line').reason, 'dirty')
+
+  const stale = runNode(root, ['worktree', 'list', '--stale'])
+  // --stale 只看「卡已 done 但线仍 active」，dirty 不影响可见性（gc 才跳过 dirty）。
+  assert.deepEqual(stale.json.data.map((item) => item.name), ['done-line', 'dirty-line'])
+
+  const gc = runNode(root, ['worktree', 'gc'])
+  assert.equal(gc.code, 0, gc.stdout + gc.stderr)
+  assert.ok(!fs.existsSync(path.join(root, '.worktrees/done-line')))
+  const again = runNode(root, ['worktree', 'gc', '--dry-run'])
+  assert.equal(again.json.data.some((item) => item.name === 'done-line'), false, 'gc 幂等：已移除线不再进清单')
 })
 
 test('.worktrees/ 是统一忽略目录：desc build 不收集、check description 不报 missing-semantics', () => {

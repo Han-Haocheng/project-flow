@@ -99,7 +99,7 @@ const VALUE_FLAGS = new Set([
   // T-20261114105732：配置读写（CAS revision / 审计 / 生效来源）。
   'key', 'value', 'expected-revision', 'settings-json', 'actor', 'no-artifact', 'scope', 'module', 'anchor', 'semantics', 'from', 'to', 'since',
   // T-20261113153750：每线一 worktree（线名走位置参数，这里只登记附属取值）
-  'card', 'base', 'message',
+  'card', 'base', 'message', 'naming',
 ])
 const REPEAT_FLAGS = new Set([
   'step', 'allow', 'claim', 'option', 'blocks', 'affects',
@@ -195,9 +195,11 @@ export const SPEC = Object.freeze({
   }),
   worktree: Object.freeze({
     new: { flags: ['name', 'card', 'base'] },
-    list: { flags: [] },
+    list: { flags: ['stale'] },
     merge: { flags: ['name', 'skip-gates', 'message'] },
     remove: { flags: ['name', 'force', 'delete-branch'] },
+    gc: { flags: ['dry-run'] },
+    config: { flags: ['naming'] },
   }),
   config: Object.freeze({
     get: { flags: ['key'] },
