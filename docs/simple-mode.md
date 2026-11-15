@@ -25,7 +25,7 @@ pf-lead 等无终端 preset 用插件工具，不调 CLI：
 | 工具 | 参数 | 返回 |
 |---|---|---|
 | `flow_new` | title(必填) / goal / acceptance / root | 卡对象（id/branch/worktree/…） |
-| `flow_done` | id(必填) / confirm(必填 true) / testCmd / keep / forceUnlock / root | 卡对象 + before/sha/state |
-| `flow_list` | root | 卡数组（id/state/sha/merged_at/worktree） |
+| `flow_done` | id(必填) / confirm(必填 true) / keep / root | 卡对象 + before/sha/state |
+| `flow_list` | root | `{cards:[...]}`（id/state/sha/merged_at/worktree） |
 
-权限：三者都在 `pf-lead` 组合内。`flow_new`/`flow_list` 无副作用；`flow_done` 会 rebase+跑测试+merge，保留给 pf-lead 但强制 `confirm: true`——无终端会话仍然要能收口，代价是多一次显式确认，误触成本高。返回与 CLI `--json` 同构。
+权限：三者都在 `pf-lead` 组合内。`flow_new`/`flow_list` 无副作用；`flow_done` 只做固定测试命令（`node --test test/`）的收口，不提供任意 shell；它会 rebase+跑固定测试+merge，保留给 pf-lead 但强制 `confirm: true`——无终端会话仍然要能收口，代价是多一次显式确认，误触成本高。返回与 CLI `--json` 同构。

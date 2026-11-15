@@ -3,7 +3,7 @@
 // 这一层**不重复** S1/S2 的单模块断言（它们已各自覆盖渲染分支与 dispatchTaskRecord
 // 的 agentOptions 形状）。本文件只钉「跨模块」的那一层：
 //
-// 1. 八条 flow_* 工具线在**真实注册面上**（tasks.js / gates.js / experiments.js /
+// 1. 十一条 flow_* 工具线在**真实注册面上**（tasks.js / gates.js / experiments.js /
 //    index.js 的 apply）各自的 `output.render` 必须产出 text 块、首行是中文摘要，
 //    且 `render` **不修改**传入的 value（宿主契约：规范值属于执行侧，render 只产人看的文本）。
 //    依据：`grep "toolOutput('" lib` 命中 8 处（lib/host/tools.mjs 4 处 +
@@ -137,6 +137,9 @@ const FLOW_TOOL_LINES = [
   'flow_decision',
   'flow_heartbeat',
   'flow_veto',
+  'flow_new',
+  'flow_done',
+  'flow_list',
 ]
 
 /* ------------------------------------------------------------------ 渲染层 */
@@ -208,7 +211,7 @@ test('渲染端到端：八条 flow_* 工具都在真实注册面上，且都用
  */
 const MCP_WRAPPER_ONLY = ['flow_desc', 'flow_check', 'flow_doctor', 'flow_backup', 'flow_init', 'flow_orchestrate']
 
-test('渲染端到端：注册面自证 flow_* 恰好八条（多一条或少一条都红）', async () => {
+test('渲染端到端：注册面自证 flow_* 恰好十一条（多一条或少一条都红）', async () => {
   const { root } = freshProject('render-registry')
   const { ctx, registered } = makeHost(root, { subagents: fakeSubagents() })
   await mountAll(ctx, {})
@@ -222,7 +225,7 @@ test('渲染端到端：注册面自证 flow_* 恰好八条（多一条或少一
   assert.deepEqual(
     pluginFlowLines,
     [...FLOW_TOOL_LINES].sort(),
-    '插件侧 flow_* 工具线必须恰好八条：新增工具要同步接 render 并加入 FLOW_TOOL_LINES',
+    '插件侧 flow_* 工具线必须恰好十一条：新增工具要同步接 render 并加入 FLOW_TOOL_LINES',
   )
 })
 

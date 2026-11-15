@@ -37,7 +37,9 @@ test('simple 工具：new → list(active) → done → list(done)', async () =>
   assert.equal(typeof created.id, 'string')
   assert.ok(fs.existsSync(created.worktree))
   const list1 = await buildFlowListTool().execute({}, execIn(root))
-  assert.equal(list1[0].state, 'active')
+  assert.equal(list1.cards[0].state, 'active')
+  fs.mkdirSync(path.join(created.worktree, 'test'), { recursive: true })
+  fs.writeFileSync(path.join(created.worktree, 'test/ok.test.mjs'), "import { test } from 'node:test'\ntest('ok', () => {})\n")
   fs.writeFileSync(path.join(created.worktree, 'a.txt'), 'a\n')
   spawnSync('git', ['-C', created.worktree, 'add', '.'])
   spawnSync('git', ['-C', created.worktree, '-c', 'user.email=a@b', '-c', 'user.name=a', 'commit', '-qm', 'work'])
@@ -46,7 +48,7 @@ test('simple 工具：new → list(active) → done → list(done)', async () =>
   assert.equal(typeof done.sha, 'string')
   assert.equal(typeof done.before, 'string')
   const list2 = await buildFlowListTool().execute({}, execIn(root))
-  assert.equal(list2[0].state, 'done')
+  assert.equal(list2.cards[0].state, 'done')
 })
 
 test('simple 工具：flow_done 未确认时拒绝；非 simple 模式 flow_new 报错', async () => {
@@ -55,4 +57,17 @@ test('simple 工具：flow_done 未确认时拒绝；非 simple 模式 flow_new 
   await assert.rejects(() => buildFlowDoneTool().execute({ id: created.id }, execIn(root)), /confirm=true/)
   const full = repo('full', 'full')
   await assert.rejects(() => buildFlowNewTool().execute({ title: 'x' }, execIn(full)), /mode=simple/)
+})
+
+test('P0-1：工具面不接受 testCmd（RCE 回归），root 越界被拒', async () => {
+  const root = repo('rce', 'simple')
+  const card = await buildFlowNewTool().execute({ title: 'RCE 卡' }, execIn(root))
+  const proof = '/tmp/pf-rce-proof-' + process.pid
+  fs.rmSync(proof, { force: true })
+  const tool = buildFlowDoneTool()
+  assert.equal(Object.prototype.hasOwnProperty.call(tool.parameters.properties, 'testCmd'), false, 'flow_done 不得暴露 testCmd')
+  assert.equal(Object.prototype.hasOwnProperty.call(tool.parameters.properties, 'forceUnlock'), false, 'flow_done 不得暴露 forceUnlock')
+  await assert.rejects(() => tool.execute({ id: card.id, confirm: true, testCmd: 'touch ' + proof }, execIn(root)))
+  assert.equal(fs.existsSync(proof), false, 'testCmd 不得被执行')
+  await assert.rejects(() => buildFlowNewTool().execute({ title: 'x', root: '/tmp' }, execIn(root)), /越界/)
 })
