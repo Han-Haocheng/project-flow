@@ -143,6 +143,19 @@ test('合前门禁红：merge 拒绝且主线不变（门禁是唯一合流闸�
   assert.equal(runNode(root, ['worktree', 'list']).json.data[0].status, 'active', '失败线仍可修后重试')
 })
 
+test('.worktrees/ 是统一忽略目录：desc build 不收集、check description 不报 missing-semantics', () => {
+  const root = freshRepo('ignore-worktrees', { seeds: false })
+  writeFile(root, '.worktrees/x/file.js', 'export const hidden = 1\n')
+
+  const built = runNode(root, ['desc', 'build'])
+  assert.equal(built.code, 0, built.stdout + built.stderr)
+  assert.ok(!JSON.stringify(built.json.data).includes('.worktrees'), 'desc build 不得收集 .worktrees 下的文件')
+
+  const checked = runNode(root, ['check', 'description'])
+  assert.equal(checked.code, 0, checked.stdout + checked.stderr)
+  assert.ok(!checked.stdout.includes('.worktrees'), 'check description 不得把 .worktrees 报成 missing-semantics')
+})
+
 test('CLI 信封/退出码：非法线名 exit 2；ensureLineWorktree 幂等且非 git 返回 null', () => {
   const root = freshRepo('cli')
   const bad = runNode(root, ['worktree', 'new', 'Bad Name'])

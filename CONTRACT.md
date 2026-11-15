@@ -48,6 +48,7 @@ POST `/api/project-flow/init`，仍走同一 `lib/core.mjs`）：实验（含 pa
 | `lib/cli/*.mjs` | CLI 命令实现（Phase 1 第 4 期）：`shared` 信封与助手、`tasks`/`exp`/`gates`/`decisions`/`heartbeat`/`desc`/`check`/`state`/`misc` 按域拆分；`contract` 是 `--json` 契约的机器可读单一真源；`mcp-server` 暴露完整查询/写入工作流，`lib/mcp/orchestrator.mjs` 负责 queued 任务领取、本地 runner 派工与父子聚合；所有写盘仍经 core 门面与同一把 store 锁 | `bin/flow.mjs`（含 `mcp-serve` 子命令） |
 | `lib/core.mjs` | **契约装配与对外门面**（Phase 1 后 501 行）：gate seeds、`initProject`、只读聚合 `readStoreState`，其余 97 个 API 从各域 import 后原样 re-export；域模块之间不 import core，全部写盘仍经同一把 store 锁 | 工具层、CLI、快照 |
 | `lib/desc.mjs` | **描述台账模型**（纯函数）：`description/` 三族记录的校验、build 回填（哈希/import）、模块图推导（`moduleEdges`）、漂移检查（`checkDescription`）、确定性渲染。**不 import core**（与 `checks.mjs` 同一策略：模型只算，锁内编排与写盘在 core） | core |
+| `lib/ignore.mjs` | 仓库级统一忽略目录（`.worktrees`/`.agents`/`node_modules` 等）单点真源；`lib/desc.mjs` 描述 walk 与 `scripts/module-domain.mjs` 扫描共用（T-20261115195135） | `lib/desc.mjs`、`scripts/module-domain.mjs` |
 | `lib/source-scan.mjs` | 零依赖源码扫描器（仅 import `./util.mjs` 的 `FlowError` 用于非法入参）：JS/TS/JSX 的注释剥离与顶层声明、Python 的 `def`/`class`/顶层赋值/import；产出 `declarations`（含 `identifiers`）供模块归属推导。**不 import 其它 lib 模块**（扫描器不认识项目，只认识文本） | `lib/desc.mjs` |
 | `lib/store/contract.mjs` | **契约与存储路径**（Phase 1）：schema-2 默认值、类型修复/归一、契约读写、记录目录解析（containment）、`assertInitialized`、**唯一的锁入口 `withLock`**。零业务规则 | core |
 | `lib/store/git-root.mjs` | **git 探测与项目根归一**：`gitProbe` / `gitMainWorktree` / `resolveProjectRoot`（只重定向工作树根，普通目录不 spawn git）。契约层与心跳共用一份规则 | core |

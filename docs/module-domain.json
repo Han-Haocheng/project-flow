@@ -575,7 +575,8 @@
       "owns": [
         "lib/description/",
         "lib/desc.mjs",
-        "lib/source-scan.mjs"
+        "lib/source-scan.mjs",
+        "lib/ignore.mjs"
       ],
       "shared": [
         "lib/core.mjs",
