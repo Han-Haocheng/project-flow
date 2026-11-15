@@ -96,3 +96,28 @@ test('D3：死 pid 的 merge.lock 可被自动回收', () => {
   fs.writeFileSync(path.join(root, '.agents/flow/merge.lock'), '999999 host x 2020-01-01T00:00:00+08:00\\n')
   assert.equal(run(root, ['done', card.id, '--test-cmd', 'true', '--json']).code, 0)
 })
+
+test('D4：flow init 后 .gitignore 含运行时目录，脏 .agents 不阻塞 new', () => {
+  const root = repo('d4')
+  fs.rmSync(path.join(root, '.gitignore'), { force: true })
+  const init = run(root, ['init', '--no-gates', '--json'])
+  assert.equal(init.code, 0, init.out + init.err)
+  const ignored = fs.readFileSync(path.join(root, '.gitignore'), 'utf8')
+  assert.match(ignored, /^\.agents\/$/m)
+  assert.match(ignored, /^\.worktrees\/$/m)
+  fs.mkdirSync(path.join(root, '.agents/flow'), { recursive: true })
+  fs.writeFileSync(path.join(root, '.agents/flow/dirty.tmp'), 'x')
+  const card = run(root, ['new', '脏 agents 也能建卡', '--json'])
+  assert.equal(card.code, 0, card.out + card.err)
+})
+
+test('D8：flow.json 损坏时 flow mode 报错且不截断文件', () => {
+  const root = repo('d8')
+  const file = path.join(root, '.agents/flow/flow.json')
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.writeFileSync(file, '{ broken json')
+  const before = fs.readFileSync(file, 'utf8')
+  const res = run(root, ['mode', 'simple', '--json'])
+  assert.notEqual(res.code, 0)
+  assert.equal(fs.readFileSync(file, 'utf8'), before, '失败不得截断/改写 flow.json')
+})
