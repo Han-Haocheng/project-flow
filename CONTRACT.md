@@ -804,6 +804,8 @@ agent **只能提议**：写法是往目标卡 `notes` 追加一行 `[auto-dispa
 `phase:'invoked'`，子卡分支再写 `entered`/`dispatch`/`skip`。真机若完全没有 `settle` 记录，说明
 `subagent/end` 分支条件未成立或 handler 未注册；有 `called` 无 `invoked` 则看 noteWarning/异常。
 
+**分析与实现合并（T-20261115104803-02）**：`contract.dispatch.mergeAnalysisImplementation` > `config.dispatch.mergeAnalysisImplementation`，默认 false。开启后同一张卡的 analyzer 与 implementer 由**同一个 builder 代理**依次承担：analyzer 派工 spawn `builder`，implementer 入口命中同卡 builder 且无 open claim 时用 `deliverPrompt` 复用（不新 spawn）；阶段机与回执不变（仍记 analyzer/implementer，role 字段不改成 builder）。reviewer 始终独立 spawn，且绝不复用同一张卡的 builder。关闭时行为与 per-task 完全一致。
+
 **作用域派工（T-20261114214939-02）**：`contract.dispatch.scoped` > `config.dispatch.scoped`，默认 false（保持 per-task）。开启后 scope 来源：`mount.kind=aspect → aspect:<id>`，`mount.kind=module → layer:<layer>`（layer 来自 `docs/module-domain.json` 的 `layers`，未命中回落 module:<id>）。agent 命名 `role@scope`；工单与 dispatch checkpoint 增加独立 `scope` 字段（taskId 不变）。派工先查同 (role,scope) 且无 open claim 的进程内代理：命中用 `sendMessage` 复用并重述当前卡/写域/验收；同 scope 仍有 open claim → 返回 `{queued:true}`，不 spawn、不写工单，任务留在入口阶段。提示词要求先 claim 再动手。
 
 **agent 命名与互斥（T-20261113205947）**：插件派工的 agent 统一为 `role + ':' + taskId`
