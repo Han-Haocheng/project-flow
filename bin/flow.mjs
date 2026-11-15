@@ -77,7 +77,7 @@ const BOOL_FLAGS = new Set([
   // T-20261113153750：worktree 合流/清理开关
   'skip-gates', 'delete-branch',
   // T-20261113163323：done 无 reviewer 回执时的显式覆盖（必须配 --reason）。
-  'no-dispatch', 'keep',
+  'no-dispatch', 'keep', 'force-unlock',
   // T-20261115110334：`flow instruction list --unread`（inbox 里未归档即未读）。
   'unread',
 ])
@@ -503,6 +503,7 @@ async function dispatch(ctx, parsed) {
       return cmdTrace(ctx, sub)
     case 'mode':
       if (sub === 'simple' || sub === 'full') return writeMode(ctx.root, sub)
+      if (sub !== undefined) throw new CliError('usage', 'flow mode 只接受 simple | full')
       return { mode: modeOf(ctx.root) }
     case 'new':
       return cmdNew(ctx, sub)

@@ -63,8 +63,36 @@ test('simple：测试失败时 done 中止且主线 SHA 不变', () => {
 
 test('simple：full 命令输出已跳过且 exit 0', () => {
   const root = repo('skip')
+  newCard(root)
   const res = run(root, ['task', 'list', '--json'])
   assert.equal(res.code, 0)
   assert.equal(res.json.data.skipped, 'task')
   assert.match(res.json.data.message, /mode=simple 已跳过 task/)
+})
+
+test('D1：无 cards 的旧仓库回落 full（task 不跳过）', () => {
+  const root = repo('legacy')
+  const res = run(root, ['task', 'list', '--json'])
+  assert.equal(res.code, 0)
+  assert.notEqual(res.json.data?.skipped, 'task')
+})
+
+test('D2：新卡 active；提交后 pending-merge；合后 done', () => {
+  const root = repo('state')
+  const card = newCard(root)
+  assert.equal(run(root, ['list', '--json']).json.data[0].state, 'active')
+  fs.writeFileSync(path.join(card.worktree, 's.txt'), 's\\n')
+  spawnSync('git', ['-C', card.worktree, 'add', '.'])
+  spawnSync('git', ['-C', card.worktree, '-c', 'user.email=a@b', '-c', 'user.name=a', 'commit', '-qm', 's'])
+  assert.equal(run(root, ['list', '--json']).json.data[0].state, 'pending-merge')
+  assert.equal(run(root, ['done', card.id, '--test-cmd', 'true', '--json']).code, 0)
+  assert.equal(run(root, ['list', '--json']).json.data[0].state, 'done')
+})
+
+test('D3：死 pid 的 merge.lock 可被自动回收', () => {
+  const root = repo('lock')
+  const card = newCard(root)
+  fs.mkdirSync(path.join(root, '.agents/flow'), { recursive: true })
+  fs.writeFileSync(path.join(root, '.agents/flow/merge.lock'), '999999 host x 2020-01-01T00:00:00+08:00\\n')
+  assert.equal(run(root, ['done', card.id, '--test-cmd', 'true', '--json']).code, 0)
 })
