@@ -1,0 +1,91 @@
+// T-20261115205827 / T-20261115205827-01：三态运行模式（off/single/multi）。
+//
+// 覆盖：resolver 默认与坏值回退、能力矩阵、off 有台账时拒建卡（skipped）、
+// 无台账时 CLI 返回 usage、single 跳过 mount 必填门。
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import test from 'node:test'
+import { fileURLToPath } from 'node:url'
+
+import { addTask, initProject, loadContract } from '../lib/core.mjs'
+import { modeAllows, modeSkipMessage, resolveMode } from '../lib/store/contract.mjs'
+import { assertMountProcessingGate } from '../lib/tasks/records.mjs'
+
+const HERE = path.dirname(fileURLToPath(import.meta.url))
+const BIN = path.resolve(HERE, '..', 'bin', 'flow.mjs')
+const TEMP = []
+
+process.on('exit', () => {
+  for (const dir of TEMP) {
+    try {
+      fs.rmSync(dir, { recursive: true, force: true })
+    } catch {
+      // ignore
+    }
+  }
+})
+
+function freshProject(label) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-modes-' + label + '-'))
+  TEMP.push(root)
+  const init = initProject(root, { name: label })
+  assert.equal(typeof init.root, 'string', 'initProject failed: ' + JSON.stringify(init))
+  const loaded = loadContract(root)
+  return { root, contract: loaded && loaded.contract ? loaded.contract : loaded }
+}
+
+function writeMode(root, mode) {
+  const file = path.join(root, '.agents', 'flow', 'flow.json')
+  const raw = JSON.parse(fs.readFileSync(file, 'utf8'))
+  if (raw.runtime === undefined || raw.runtime === null || typeof raw.runtime !== 'object') raw.runtime = {}
+  raw.runtime.mode = mode
+  fs.writeFileSync(file, JSON.stringify(raw, null, 2))
+  const loaded = loadContract(root)
+  return loaded && loaded.contract ? loaded.contract : loaded
+}
+
+test('resolver：缺省/坏值回退 multi，能力矩阵按模式收窄', () => {
+  assert.deepEqual(resolveMode({}), { mode: 'multi', source: 'default' })
+  assert.deepEqual(resolveMode({ runtime: { mode: 'single' } }), { mode: 'single', source: 'project' })
+  assert.deepEqual(resolveMode({ runtime: { mode: 'nope' } }), { mode: 'multi', source: 'default' })
+  assert.equal(modeAllows('off', 'task'), false)
+  assert.equal(modeAllows('single', 'task'), true)
+  assert.equal(modeAllows('single', 'claims'), false)
+  assert.equal(modeAllows('multi', 'worktree'), true)
+  assert.equal(modeAllows('off', 'gate-run'), true)
+  assert.match(modeSkipMessage('single', 'mount'), /因 mode=single 跳过 mount/)
+})
+
+test('off：有台账时拒建卡（skipped）且不写任务文件', () => {
+  const { root } = freshProject('off')
+  const offContract = writeMode(root, 'off')
+  assert.throws(() => addTask(root, offContract, { title: '不该建卡', type: 'feat' }), (error) => error.code === 'skipped')
+  const taskDir = path.join(root, '.agents', 'tasks')
+  assert.equal(fs.existsSync(taskDir) === false || fs.readdirSync(taskDir).length === 0, true, 'off 不得写任务文件')
+})
+
+test('off：无台账时 CLI 返回 usage（不是 skipped）', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-modes-empty-'))
+  TEMP.push(root)
+  const result = spawnSync(process.execPath, [BIN, '--root', root, 'task', 'add', '--title', '无台账', '--type', 'feat', '--json'], {
+    cwd: root,
+    encoding: 'utf8',
+  })
+  const payload = JSON.parse(result.stdout)
+  assert.equal(payload.ok, false)
+  assert.equal(payload.error.code, 'usage')
+  assert.match(payload.error.message, /flow init/)
+})
+
+test('single：无 mount 主卡可跳过 mount 必填门（warning，不硬拦）', () => {
+  const { root } = freshProject('single')
+  const singleContract = writeMode(root, 'single')
+  const task = addTask(root, singleContract, { title: '单会话卡', type: 'feat' })
+  assert.equal(task.mount ?? null, null)
+  assert.doesNotThrow(() =>
+    assertMountProcessingGate(task, { to: 'implementing', from: 'analyzing' }, root, singleContract),
+  )
+})

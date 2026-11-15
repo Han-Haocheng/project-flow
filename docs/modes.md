@@ -6,14 +6,14 @@
 
 | 维度 | off（未开启） | single（单主会话） | multi（多主会话） |
 |---|---|---|---|
-| 台账 | 无 `.agents/flow` 或 `mode=off` | 有台账，一个主会话写 | 多主会话共享台账 |
+| 台账 | 无 `.agents/flow`（工具报 usage，先 init）或 `runtime.mode=off`（写任务 skipped） | 有台账，一个主会话写 | 多主会话共享台账 |
 | 建卡 | 不建卡也能干活；`flow_task` 写操作返回 `skipped` | 建卡 + 九阶段 | 建卡 + 九阶段 + 子卡聚合 |
 | claim/回执 | 无 | 无（写操作直接生效） | 必须有 open claim，收口要 outcome=ok |
 | mount | 无 | 不要求 | 主卡 →implementing 必须有合法 mount |
 | round/attempt | 无 | 无上限 | 工单轮次/尝试上限生效 |
 | 子卡聚合 | 无 | 不支持 | 支持（children/聚合死锁检查） |
 | worktree | 无 | 不用 | 每线一树、`worktree merge` |
-| 门禁 | 仅手动 `flow gate run` | precommit/tests 必跑 | 全部门禁 + 门 A/门 B |
+| 门禁 | 仅手动 `flow gate run` | 约定跑 precommit/tests（无硬守卫） | 全部门禁 + 门 A/门 B |
 | 决策台账 | 可选/不启用 | 可选（不阻塞） | 决策阻塞收口 |
 | 面板/CLI | 只读面板 + 手动 CLI | 显示 mode=single | 按会话过滤、显示 mode=multi |
 
@@ -40,12 +40,16 @@
 
 | 入口 | off | single | multi |
 |---|---|---|---|
-| `flow task add/update` | 拒绝：`code=skipped`（不建目录） | 允许 | 允许（+claim/mount 门） |
+| `flow task add/update` | 无台账：`code=usage`（run flow init first）；有台账且 `runtime.mode=off`：`code=skipped`，不新建任务文件 | 允许 | 允许（+claim/mount 门） |
 | `flow decision *` | 允许（不阻塞） | 允许 | 允许（收口阻塞） |
 | `flow gate run` | 允许（手动） | 允许 | 允许 |
 | `dispatch` | 拒绝：`skipped` | 允许（单角色，无 claim） | 允许（全量） |
 
-越权错误码：`skipped`（off 下写台账）、`invalid`（single 下显式要求 multi 能力，如 worktree/aggregate）。
+越权错误码：`usage`（无台账，需先 `flow init`）、`skipped`（有台账且 `runtime.mode=off` 时写任务）、`invalid`（single 下显式要求 multi 能力，如 worktree/aggregate）。
+
+> `source` 说明：`flow config explain runtime.mode` 的 `source` 在 CLI 路径恒为 `project`——`sanitizeContract`
+> 会把缺省 `runtime.mode` 补成 `multi`，所以读不到 `default`；`resolveMode()` 对**未经 sanitize 的裸契约**
+> 才会返回 `source=default`。这是实现事实，不打算为显示而改 sanitize（避免把「缺省」和「显式 multi」混为两种状态）。
 
 ## 5. 查看与切换
 

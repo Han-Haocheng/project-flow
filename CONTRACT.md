@@ -1312,8 +1312,11 @@ worktree 即主工作区；失败时用 `git rev-parse --git-common-dir` 推导�
 
 `flow.json` 的 `runtime.mode`：`off|single|multi`（顶层 `mode` 已被 simple/full 占用），解析单点
 `resolveMode(contract)`（`lib/store/contract.mjs`）。缺省/坏值回退 `multi`（旧台账兼容：缺字段视为 multi）。
+注意 `sanitizeContract` 会把缺省 `runtime.mode` 补成 `multi`，所以 CLI `config explain` 的 `source` 恒为
+`project`；`source=default` 只出现在未经 sanitize 的裸契约（`resolveMode()` 单测路径）。
 
-- `off`：无台账或 `mode=off`；`flow task` 写操作抛 `code=skipped`，不建目录；gates 仅手动 run。
+- `off`：**无台账**时工具报 `code=usage`（提示先 `flow init`），不自动建目录；**有台账且 `runtime.mode=off`** 时
+  `flow task` 写操作抛 `code=skipped`，不新建任务文件；gates 仅手动 run。
 - `single`：任务+阶段+门禁；跳过 claim/回执门与 mount 必填门（输出 `因 mode=single 跳过 …` warning）。
 - `multi`：全量（claim/回执、mount、round/attempt、聚合、worktree、决策阻塞）。
 

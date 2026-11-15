@@ -251,6 +251,7 @@
         "test/t-20261114-worktree.test.mjs",
         "lib/units/",
         "test/t-20261114-units.test.mjs",
+        "test/t-20261115-modes.test.mjs",
         "test/t-20261115102534-02-resume-scan.test.mjs",
         "test/t-20261115212959-skills.test.mjs"
       ],

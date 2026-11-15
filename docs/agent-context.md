@@ -45,8 +45,10 @@
 
 `flow.json` 的 `runtime.mode` 决定流程强度（顶层 `mode` 已被 simple/full 占用），解析单点 `resolveMode(contract)`：
 
-- `off`：不建卡也能干活；`flow task` 写操作返回 `code=skipped`，不建目录；gates 仅手动 run。
-- `single`：任务+阶段+门禁；跳过 claim/回执与 mount 必填门（warning 明示「因 mode=single 跳过 …」）。
+- `off`：无台账时工具报 `code=usage`（先 `flow init`）；有台账且 `runtime.mode=off` 时 `flow task` 写操作返回
+  `code=skipped`，不新建任务文件；gates 仅手动 run。
+- `single`：任务+阶段；约定跑 precommit/tests（无硬守卫）；跳过 claim/回执与 mount 必填门
+  （warning 明示「因 mode=single 跳过 …」）。
 - `multi`：全量（claim、mount、round/attempt、聚合、worktree、决策阻塞）。
 
 缺字段的旧台账按 `multi` 处理；切换用 `flow config set runtime.mode <off|single|multi>`，
