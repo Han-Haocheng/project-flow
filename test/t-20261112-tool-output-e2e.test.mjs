@@ -6,8 +6,9 @@
 // 1. 十一条 flow_* 工具线在**真实注册面上**（tasks.js / gates.js / experiments.js /
 //    index.js 的 apply）各自的 `output.render` 必须产出 text 块、首行是中文摘要，
 //    且 `render` **不修改**传入的 value（宿主契约：规范值属于执行侧，render 只产人看的文本）。
-//    依据：`grep "toolOutput('" lib` 命中 8 处（lib/host/tools.mjs 4 处 +
-//    lib/tools/{tasks,experiments,gates,subtasks}.mjs 各 1 处）= 8 条工具线 8 个调用点；
+//    依据：`grep "toolOutput('" lib` 的每个命中对应一条 flow_* 工具线
+//    （lib/host/tools.mjs + lib/tools/{tasks,experiments,gates,subtasks,simple}.mjs 等）；
+//    工具清单以文末 FLOW_TOOL_LINES 为准，不在注释里写死数字，避免新增工具后注释过期。
 //    MCP 包装器（flow_desc/check/doctor/backup/init/orchestrate，见 lib/cli/mcp-server.mjs）
 //    是 CLI 的壳，不共用 toolOutput，不在本文件的断言范围。
 // 2. 派工模型从 `config` 一路走到宿主 `subagents.startActivation` 的 request：
