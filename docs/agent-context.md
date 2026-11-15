@@ -130,6 +130,7 @@ needs: <一句话：要对方做什么；没有写 n/a>
 ### 4.2 共享工作树的 git 纪律
 
 - **禁止**在共享工作树上执行 `git reset --hard`、`git checkout -- .`、`git clean -fd`、`git stash`、`git restore .`。需要恢复单个文件时用 `git cat-file -p <blob> > <path>` 或单文件补丁。
+- **每线一 worktree（默认，D-20261114-02）**：派工在 `line/<name>` + `.worktrees/<name>` 里做，台账（`.agents/**`）只在主树读写；树内不跑 `flow task/decision` 写操作。合流只由 Lead 在主工作区 `flow worktree merge`（--no-ff + 门禁）。冲突顺序：树内 `git rebase main` → 修 → 提交 → 回主树重新 merge；失败线 `flow worktree remove <name> --force --delete-branch` 独立回滚，共享主树仍禁用 reset/stash/checkout。
 - 提交归属：禁止 `git add -A`；`git commit -m "..." -- <自己的文件>` 带 pathspec；只暂存自己写域内的文件，不裹他人改动。
 - `push` 只在中心、且用户当次明确授权；贡献者不 push；发布分支只接收合并，不直接提交、不 cherry-pick、不 force。
 - 不触碰他人未提交的在途文件；发现工作树异常先 `git status` 留证，再上报，不擅自「打扫干净」。
@@ -145,6 +146,7 @@ needs: <一句话：要对方做什么；没有写 n/a>
 - **测试禁止读真实台账**：一律用 `os.tmpdir()` 下的一次性项目 + 固定 fixture（如 20 done + 1 active）断言口径/比例；禁止读本仓库 `.agents/`（并行建卡/取消随时改动，读真实值必然假红）。环境耦合用例应改成 fixture，而不是加 skip 兜底（T-20261114121700）。
 - **禁止整份快照深比较**：比较读路径一致性（如 memo/缓存是否改变结果）前先做稳定投影，排除 `ageSeconds`/`mtime`/`liveness`/`leaseExpiresAt`/`stale` 等读时按挂钟派生的字段；否则同一 HEAD 下也会时绿时红（T-20261114165828）。
 - **策略文件提交必须带决策 trailer**：改 `CONTRACT.md`、`docs/agent-context.md`、`.agents/flow/flow.json`、`.agents/gates/**`、`lib/stage.mjs` 或默认值注册表时，commit message 必须有 `Decision: D-…` 且该决策 `status=answered`；precommit 的 `decision-trailer` 步会拦下并列出 open 决策（merge/revert/chore(deps) 白名单，T-20261114211710-02）。
+- **信封瘦身（T-20261115110732，第 8 条）**：回执信封必填 `task/role/status/verdict/needs`；`sha256` 只写「N 个文件已改，hash 见卡」，不逐文件贴；单封 ≤40 行；不贴完整 diff/日志/测试清单；原始输出仅在 `status: blocked` 时贴且 ≤15 行，其余给结论与 `file:line`。原因：长信封挤占后续派工的上下文预算，换来的信息密度极低。
 - **门禁分 scope**：`global` 门禁是插件模板（不依赖 store，未初始化也能跑），`project` 门禁才落 `.agents/gates/`；项目可增不可减——不能 `rm`/`update` 全局门禁，禁用只能改契约 `gates.disabled.<id>` 写明理由（≥4 字）并 `flow gate rules --record` 留痕（T-20261114161527-02）。
 
 ### 4.4 描述与契约同步

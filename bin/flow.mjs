@@ -33,6 +33,7 @@ import { cmdAspect } from '../lib/cli/aspect.mjs'
 import { cmdBackup, cmdDoctor, cmdInit, cmdStatus, USAGE } from '../lib/cli/misc.mjs'
 import { cmdConfig } from '../lib/cli/config.mjs'
 import { cmdUnit } from '../lib/cli/units.mjs'
+import { cmdWorktree } from '../lib/cli/worktree.mjs'
 
 // A closed downstream pipe (`flow status | head`) must end quietly, not throw.
 process.stdout.on('error', (error) => {
@@ -68,6 +69,8 @@ const BOOL_FLAGS = new Set([
   // 2026-11-12 裁定 3：门禁分结构/行为；门禁运行默认跑完全部步骤，--fail-fast 才首败即停。
   // `gate rules --init/--record` 是规则文件防篡改的写命令（裁定 1），都是纯开关。
   'fail-fast', 'init', 'record', 'purge', 'stale', 'force', 'orphan', 'unset',
+  // T-20261113153750：worktree 合流/清理开关
+  'skip-gates', 'delete-branch',
   // T-20261113163323：done 无 reviewer 回执时的显式覆盖（必须配 --reason）。
   'no-dispatch',
 ])
@@ -93,6 +96,8 @@ const VALUE_FLAGS = new Set([
   'ttl', 'wait', 'aspect',
   // T-20261114105732：配置读写（CAS revision / 审计 / 生效来源）。
   'key', 'value', 'expected-revision', 'settings-json', 'actor', 'no-artifact', 'scope', 'module', 'anchor', 'semantics', 'from', 'to',
+  // T-20261113153750：每线一 worktree（线名走位置参数，这里只登记附属取值）
+  'card', 'base', 'message',
 ])
 const REPEAT_FLAGS = new Set([
   'step', 'allow', 'claim', 'option', 'blocks', 'affects',
@@ -186,6 +191,12 @@ export const SPEC = Object.freeze({
     // 2026-11-12 裁定 1：规则文件校验和的初始化与「改规则必须留痕」。
     rules: { flags: ['init', 'record', 'reason', 'by'] },
   }),
+  worktree: Object.freeze({
+    new: { flags: ['name', 'card', 'base'] },
+    list: { flags: [] },
+    merge: { flags: ['name', 'skip-gates', 'message'] },
+    remove: { flags: ['name', 'force', 'delete-branch'] },
+  }),
   config: Object.freeze({
     get: { flags: ['key'] },
     set: { flags: ['key', 'value', 'unset', 'expected-revision', 'reason', 'actor'] },
@@ -214,6 +225,7 @@ export const SPEC = Object.freeze({
     },
     list: { flags: ['open', 'all', 'scope', 'status'] },
     show: { flags: ['id'] },
+    update: { flags: ['id', 'gate', 'by'] },
     answer: { flags: ['id', 'choice', 'note', 'by', 'gate'] },
     withdraw: { flags: ['id', 'reason', 'by', 'gate'] },
     gc: { flags: ['days', 'dry-run'] },
@@ -447,8 +459,10 @@ async function dispatch(ctx, parsed) {
       return cmdConfig(ctx, sub)
     case 'unit':
       return cmdUnit(ctx, sub)
+    case 'worktree':
+      return cmdWorktree(ctx, sub)
     default:
-      throw new CliError('usage', `未知命令 "${command}"（可用 init|status|exp|task|gate|heartbeat|decision|desc|check|config|unit；-h 查看帮助）`)
+      throw new CliError('usage', `未知命令 "${command}"（可用 init|status|exp|task|gate|heartbeat|decision|desc|check|config|unit|worktree；-h 查看帮助）`)
   }
 }
 
@@ -598,6 +612,18 @@ async function main() {
         throw new CliError('usage', 'value 冲突：位置参数 ' + valueArg + ' 与 --value ' + parsed.flags.value)
       }
       parsed.flags.value = valueArg
+    }
+    extra.length = 0
+  }
+  /* flow worktree <new|merge|remove> <name>：第三段是线名位置参数。 */
+  if (command === 'worktree') {
+    const [nameArg, ...rest] = extra
+    if (rest.length > 0) throw new CliError('usage', '多余的参数：' + rest.join(' '))
+    if (nameArg !== undefined) {
+      if (parsed.flags.name !== undefined && parsed.flags.name !== nameArg) {
+        throw new CliError('usage', 'name 冲突：位置参数 ' + nameArg + ' 与 --name ' + parsed.flags.name)
+      }
+      parsed.flags.name = nameArg
     }
     extra.length = 0
   }

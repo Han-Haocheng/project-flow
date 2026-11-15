@@ -67,6 +67,7 @@ POST `/api/project-flow/init`，仍走同一 `lib/core.mjs`）：实验（含 pa
 | `lib/heartbeats/records.mjs` | **心跳域**（Phase 1）：心跳根归一、存活证据、读写 API、GC 与面板投影。不 import core；任务建卡能力由 `configureHeartbeats` 注入 | core、CLI |
 | `lib/backup.mjs` | 台账本地快照与体检：`createBackup`/`listBackups`（跳过 `worktrees`/`tmp`、按 `keep` 剪枝）、`doctorReport`（契约/目录/git 忽略/快照新鲜度）、`backupHealthWarning`。**不 import core**，供 CLI 与宿主使用 | CLI、`lib/host/session.mjs` |
 | `lib/stage.mjs` | 九阶段状态机（`stage` 表/边/`stage→status` 派生）**唯一真源**；只有数据，不捕获不派工（派工在 `lib/dispatch.mjs`） | core |
+| `lib/worktree.mjs` | 每线一 worktree：`flow worktree new/list/merge/remove`、manifest `.agents/flow/worktrees.json`、派工时的线分配（A1，T-20261113153750） |
 | `lib/dispatch.mjs` | P3b 派工核心：`queued-* → 角色` 映射（analyzer/implementer/reviewer）、角色提示词、派工回执（写 `checkpoints`）、`subagents` 服务取用。**不 import core**（core 由工具层注入），纯函数可单测 | `lib/tools/tasks.mjs` |
 | `lib/capture.mjs` | P1 捕获流水线（**2026-11-11 起默认关闭，`config.capture: true` 才开**）：pre-step 过滤/去重后**立即落盘**（`captureTurnStart`），turn-stopping 的 `captureTurnStop` 只作兜底（pending 空即 no-op）；产出 §9 状态块与栈顶选取。**不 import core**（core 由 `index.js` 注入） | `index.js` |
 | `lib/checks.mjs` | `flow check` 的脚本类检查执行器。**不 import core**（可独立工作） | `bin/flow.mjs`（动态 import） |
@@ -804,6 +805,8 @@ agent **只能提议**：写法是往目标卡 `notes` 追加一行 `[auto-dispa
 `phase:'invoked'`，子卡分支再写 `entered`/`dispatch`/`skip`。真机若完全没有 `settle` 记录，说明
 `subagent/end` 分支条件未成立或 handler 未注册；有 `called` 无 `invoked` 则看 noteWarning/异常。
 
+**派工回执规范（T-20261115110732）**：派工 prompt 默认包含「回执规范」段：必填 `task/role/status/verdict/needs`；`sha256` 只写「N 个文件已改，hash 见卡」；单封 ≤40 行；原始输出仅 `blocked` 时贴且 ≤15 行；不贴完整 diff/日志/测试清单。目的是压缩对话 token，同时保留可验收的最小字段集。
+
 **分析与实现合并（T-20261115104803-02）**：`contract.dispatch.mergeAnalysisImplementation` > `config.dispatch.mergeAnalysisImplementation`，默认 false。开启后同一张卡的 analyzer 与 implementer 由**同一个 builder 代理**依次承担：analyzer 派工 spawn `builder`，implementer 入口命中同卡 builder 且无 open claim 时用 `deliverPrompt` 复用（不新 spawn）；阶段机与回执不变（仍记 analyzer/implementer，role 字段不改成 builder）。reviewer 始终独立 spawn，且绝不复用同一张卡的 builder。关闭时行为与 per-task 完全一致。
 
 **作用域派工（T-20261114214939-02）**：`contract.dispatch.scoped` > `config.dispatch.scoped`，默认 false（保持 per-task）。开启后 scope 来源：`mount.kind=aspect → aspect:<id>`，`mount.kind=module → layer:<layer>`（layer 来自 `docs/module-domain.json` 的 `layers`，未命中回落 module:<id>）。agent 命名 `role@scope`；工单与 dispatch checkpoint 增加独立 `scope` 字段（taskId 不变）。派工先查同 (role,scope) 且无 open claim 的进程内代理：命中用 `sendMessage` 复用并重述当前卡/写域/验收；同 scope 仍有 open claim → 返回 `{queued:true}`，不 spawn、不写工单，任务留在入口阶段。提示词要求先 claim 再动手。
@@ -1370,7 +1373,11 @@ worktree 即主工作区；失败时用 `git rev-parse --git-common-dir` 推导�
   决策必须引用**存在的全局门禁**（`gate: <global-…>`，来自 gate scope 卡）：创建时允许暂缺或写未来 id，
   但 `answer`/`withdraw` 关闭时必须给出有效 `--gate`（或记录里已有有效值），否则 `invalid` 并列出
   可选门禁 id。子代理只能 `ask`（propose），关闭仍由主会话完成；`list/flow_decision list` 支持
-  `--scope`/`--status` 过滤。
+  `--scope`/`--status` 过滤。**全局决策补绑定（T-20261115105613）**：`flow decision update <id> --gate <id>`
+  可给已有 global 决策补/换全局门禁（只允许 global，写 `gateHistory[]` 留痕）；`flow decision answer|withdraw --gate <id>`
+  与面板 `POST /api/project-flow/decision/answer` 的 `gate` 字段都能在关闭时绑定。面板 `decisions.open` 行对
+  「scope=global 且 gate 为空」的记录附 `gateOptions`（来自 global gates 模板），前端据此给下拉；未指定时
+  错误仍列出可选门禁，不会死循环。
 - **校验**：`blocks` 每个 id 必须已存在于 `tasks/`；`blocks` 非空必须声明 `affects`；
   `choice` 至少两个 option、id 匹配 `^[a-z0-9][a-z0-9-]{0,23}$` 且唯一，`recommendation`
   必填并命中 option，`default` 若给出也须命中 option；`approval` 由 core 固定
@@ -1608,6 +1615,18 @@ worktree 即主工作区；失败时用 `git rev-parse --git-common-dir` 推导�
 （Mermaid `graph LR`）+ 每个文件的模块表（模块 / 语义 / 成员），排序统一（文件按 `path`、模块按
 记录顺序、边按 `(from,to)`）。手改生成物会被 `render-stale` 抓出来：生成物是投影，不是第二个真源。
 
+### 3.8 工作树隔离与单一合流点（T-20261113153750，D-20261114-02）
+
+从下一批派工起默认「每线一 worktree」：
+
+- **布局**：工作树在 `<repo>/.worktrees/<name>`，分支 `line/<name>`；`.worktrees/` 与 `.agents/` 都必须 gitignore。
+- **台账仍在主工作区**：`git worktree` 里没有 `.agents` 副本；`resolveProjectRoot` 把 linked worktree 的台账根重定向回主树。树内只做代码编辑、git 提交、本地构建/测试。
+- **manifest**：`.agents/flow/worktrees.json` 记录 `{name, branch, path, card, base, status: active|merged|removed, created_at, merged_at?, merge_commit?, removed_at?}`；CLI 的 `list` 另附实时字段 `present/ahead/dirty`。
+- **CLI**：`flow worktree new <name> [--card T-id] [--base rev]` · `list` · `merge <name> [--skip-gates] [--message]` · `remove <name> [--force] [--delete-branch]`。建树要求主树干净；合流/删除只允许在主工作区执行。
+- **合流（唯一闸门）**：Lead 在主工作区 `worktree merge`；合前依次跑 `flow check description` 与 `flow gate run --phase commit --json`（门禁失败以 `data.ok=false` 表达，必须读 JSON，不能只看退出码），随后 `git merge --no-ff`。冲突时自动 `merge --abort` 并列出冲突文件，主线 HEAD 不动。
+- **回滚**：失败线用 `flow worktree remove <name> --force --delete-branch` 独立丢弃，主线不受影响；已合流线也可 remove 清目录，分支保留（除非显式 `--delete-branch`）。
+- **派工**：`dispatchTask` 会 best-effort 为任务创建/复用它自己的线（`ensureLineWorktree`，线名 = 任务 id 小写），子代理 cwd 指向工作树；非 git 或主树脏时只记 warning、不阻断派工。
+- `scripts/worktree-new.mjs` / `scripts/worktree-merge.mjs` 是旧入口（`../wt-<name>` 布局），保留兼容；新流程以 `flow worktree` 为准。
 ## 4 写入语义
 
 **原子写**：`mkdir -p` → `open(<name>.tmp-<pid>-<seq>, 'wx')` → 写 → `fsyncSync(fd)`
