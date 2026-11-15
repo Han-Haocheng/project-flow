@@ -448,7 +448,10 @@ test('契约形状：每条命令真实 --json 输出都符合登记形状', () 
   git(['-C', path.join(root, '.worktrees', 'w1'), 'add', 'w1.txt'])
   git(['-C', path.join(root, '.worktrees', 'w1'), '-c', 'user.email=contract@test', '-c', 'user.name=contract', 'commit', '-qm', 'w1'])
   expect('worktree.merge', ['worktree', 'merge', 'w1', '--skip-gates'])
-  expect('worktree.remove', ['worktree', 'remove', 'w1', '--delete-branch'])
+  expect('worktree.list', ['worktree', 'list', '--stale'])
+  expect('worktree.config', ['worktree', 'config', '--naming', 'task'])
+  expect('worktree.gc', ['worktree', 'gc', '--dry-run'])
+  expect('worktree.remove', ['worktree', 'remove', 'w1', '--delete-branch', '--force'])
 
   assert.deepEqual(problems, [], '契约形状不符：\n' + problems.join('\n'))
 

@@ -29,8 +29,12 @@ cd .worktrees/feat-x
 
 cd <repo>
 flow worktree list                    # 线名/分支/状态/present/ahead/dirty
+flow worktree list --stale            # 只列「卡已 done 但线仍 active」的未合流线
 flow worktree merge feat-x            # 合前门禁 + git merge --no-ff
+flow worktree gc --dry-run            # 列出可回收线（done+无新提交 / 已合流；跳过 dirty/ahead）
+flow worktree gc                      # 真正回收
 flow worktree remove feat-x --delete-branch   # 清理（失败线独立回滚）
+flow worktree config --naming scope   # 线命名开关：task（默认，一卡一树）| scope（role-scope 共线）
 ```
 
 - `merge --skip-gates` 只用于临时仓库/紧急情况；

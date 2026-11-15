@@ -113,9 +113,11 @@ stderr 只在极少数非契约场景出现（见 §8）。
 | flow trace summary | 对象（必填 total·tools·agents；每行 key·count·failed·failureRate） |
 | flow unit add | 对象（unit·aspects{covered,inherited,verdict,note}·semantics） |
 | flow worktree new | 对象（name·branch·path·status·base·created_at；可选 card/reused） |
-| flow worktree list | 数组（worktree 对象 + present·ahead·dirty） |
+| flow worktree list | 数组（worktree 对象 + present·ahead·dirty·taskStatus；--stale 只列卡已 done 的 active 线） |
 | flow worktree merge | 对象（worktree 对象 + merged_at·merge_commit·ahead·gates[]；合前门禁失败 exit 1） |
 | flow worktree remove | 对象（worktree 对象 + removed·removed_at·branchDeleted） |
+| flow worktree gc | 数组（--dry-run：worktree 对象 + removable·reason；真实回收：name·reason·removed） |
+| flow worktree config | 对象（naming=task|scope · manifest 路径） |
 | flow unit list | 数组<记录 unit>（可选 --file/--module） |
 | flow unit show | 记录 unit |
 | flow unit verify | 对象（ok·units·files·written） |
@@ -315,4 +317,4 @@ claim 追加一条 open 回执 `{kind:'claim', role, agent, session?, from, to, 
 
 | 契约版本 | 日期 | 变更 |
 |---|---|---|
-| 1 | 2026-11-12 | 首次冻结：信封 + schemaVersion + 全部命令（当前 87 条）的 data 形状 + 记录形状 + 退出码表 + 契约测试（T-20261112161101）；同日并入 `state`（前端快照）与 `gate rules`（规则防篡改） |
+| 1 | 2026-11-12 | 首次冻结：信封 + schemaVersion + 全部命令（当前 89 条）的 data 形状 + 记录形状 + 退出码表 + 契约测试（T-20261112161101）；同日并入 `state`（前端快照）与 `gate rules`（规则防篡改） |
