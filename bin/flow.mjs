@@ -77,12 +77,12 @@ const BOOL_FLAGS = new Set([
   // T-20261113153750：worktree 合流/清理开关
   'skip-gates', 'delete-branch',
   // T-20261113163323：done 无 reviewer 回执时的显式覆盖（必须配 --reason）。
-  'no-dispatch', 'force-unlock',
+  'no-dispatch', 'force-unlock', 'verbose',
   // T-20261115110334：`flow instruction list --unread`（inbox 里未归档即未读）。
   'unread',
 ])
 const VALUE_FLAGS = new Set([
-  'root', 'name', 'keep', 'stale-hours',
+  'root', 'name', 'keep', 'stale-hours', 'limit',
   'title', 'hypothesis', 'factor', 'parent', 'expected', 'scale', 'notes',
   'status', 'measured', 'metrics', 'commits',
   'owner', 'goal', 'role', 'outcome',
@@ -149,7 +149,7 @@ export const SPEC = Object.freeze({
     rm: { flags: ['id', 'yes'] },
   }),
   task: Object.freeze({
-    list: { flags: [] },
+    list: { flags: ['verbose', 'limit'] },
     show: { flags: ['id'] },
     add: { flags: ['id', 'title', 'type', 'status', 'owner', 'notes', 'experiment', 'parent', 'stage', 'reason', 'merged-into', 'mount', 'mount-kind'] },
     // `--commits` 与 `flow exp update` 对齐（T-20261113110938 ①）：逗号分隔的短 sha 列表。
@@ -191,7 +191,7 @@ export const SPEC = Object.freeze({
     enable: { flags: ['id'] },
     disable: { flags: ['id'] },
     rm: { flags: ['id', 'yes'] },
-    run: { flags: ['id', 'phase', 'timeout', 'force', 'fail-fast', 'fast', 'scope', 'step'], repeat: ['step'] },
+    run: { flags: ['id', 'phase', 'timeout', 'force', 'fail-fast', 'fast', 'scope', 'step', 'verbose', 'limit'], repeat: ['step'] },
     logs: { flags: ['id', 'limit'] },
     // T-20261113163505：把 commit 阶段门禁绑到 git pre-commit（默认不自动安装）。
     'install-hook': { flags: ['force', 'uninstall', 'phase'] },
@@ -201,7 +201,7 @@ export const SPEC = Object.freeze({
   worktree: Object.freeze({
     new: { flags: ['name', 'card', 'base'] },
     // T-20261115195135-02：--stale 只列「卡已 done 但树还活」的线。
-    list: { flags: ['stale'] },
+    list: { flags: ['stale', 'verbose', 'limit'] },
     merge: { flags: ['name', 'skip-gates', 'message'] },
     remove: { flags: ['name', 'force', 'delete-branch'] },
     // T-20261115195135-02：回收已合流/卡全 done 的树（--dry-run 只列清单）。
@@ -223,7 +223,7 @@ export const SPEC = Object.freeze({
   list: { flags: [] },
   unit: Object.freeze({
     add: { flags: ['file', 'anchor', 'module', 'aspect', 'semantics', 'from', 'to'] },
-    list: { flags: ['file', 'module'] },
+    list: { flags: ['file', 'module', 'verbose', 'limit'] },
     show: { flags: ['id'] },
     verify: { flags: ['check'] },
   }),
@@ -242,7 +242,7 @@ export const SPEC = Object.freeze({
       flags: ['question', 'kind', 'default', 'recommendation', 'rationale', 'supersedes', 'scope', 'gate'],
       repeat: ['option', 'blocks', 'affects'],
     },
-    list: { flags: ['open', 'all', 'scope', 'status'] },
+    list: { flags: ['open', 'all', 'scope', 'status', 'verbose', 'limit'] },
     show: { flags: ['id'] },
     update: { flags: ['id', 'gate', 'by'] },
     answer: { flags: ['id', 'choice', 'note', 'by', 'gate'] },

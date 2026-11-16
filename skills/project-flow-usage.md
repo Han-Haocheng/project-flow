@@ -36,3 +36,5 @@ metadata:
 ## 7 常用只读
 
 `flow status --json` · `flow state --json` · `flow list --json` · `flow task list` · `flow gate list` · `flow check list`。
+
+列表默认精简（每项一行 + `共 N 条`，默认上限 40）；`--limit N` 调条数、`--verbose` 展开全量，`--json` 字段始终是全量契约。
