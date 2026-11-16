@@ -93,9 +93,20 @@ async function disposeMounts() {
 async function mount(roots, config = {}) {
   await disposeMounts()
   const routes = new Map()
+  const presetRows = [
+    { id: 'core', name: 'dsh-agent-core' },
+    { id: 'bash', name: 'dsh-tool-bash' },
+    { id: 'bash-persistent', name: 'dsh-tool-bash-persistent' },
+    { id: 'ptc', name: 'dsh-tool-executor-ptc' },
+    { id: 'ops', name: 'dsh-ops' },
+    { id: 'fs', name: 'dsh-tool-fs', config: { applyPatch: false } },
+    { id: 'fs-search', name: 'dsh-tool-fs-search', config: { sampleOverCapGlobResults: false } },
+  ]
+  const presetLoader = { tree: { entries: () => [{ options: { name: '@deepseek-ai/dsh-agent-preset', config: { id: 'standard', plugins: presetRows } } }] } }
   const presets = { calls: [], async compositionInventory() { return [{ rows: [{ moduleName: 'dsh-agent-core' }, { moduleName: 'dsh-tool-bash' }, { moduleName: 'dsh-tool-bash-persistent' }, { moduleName: 'dsh-tool-executor-ptc' }, { moduleName: 'dsh-ops' }, { moduleName: 'dsh-tool-fs' }, { moduleName: 'dsh-tool-fs-search' }] }] }, async register(definition) { this.calls.push(definition); return async () => {} } }
   const services = {
     agentPresets: presets,
+    loader: presetLoader,
     webServer: {
       getOrigin: () => ORIGIN,
       register(route) {

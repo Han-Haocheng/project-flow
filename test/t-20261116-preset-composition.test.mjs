@@ -1,69 +1,91 @@
-// T-20261116：预设组成从标准行继承 config；不得有重复模块。
+// T-20261116：预设组成从标准行继承 config，只做排除/只读化/按 id 去重。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
 
-import { buildInventoryPlugins, buildPresetPlugins, duplicateModuleNames, filterPresetPlugins, findStandardPresetRows } from '../lib/host/presets.mjs'
+import {
+  buildPresetPlugins,
+  duplicateRowKeys,
+  findStandardPresetRows,
+  parseStandardPresetDocument,
+  readDiskStandardPlugins,
+  resolvePresetRows,
+} from '../lib/host/presets.mjs'
 
-const STANDARD_ROWS = [
-  { id: 'persona', name: '@deepseek-ai/dsh-persona', config: { prefix: 'You are a coding agent.' } },
-  { id: 'agent-instructions', name: '@deepseek-ai/dsh-agent-instructions', config: { maxBytes: 65536 } },
-  { id: 'tool-bash', name: '@deepseek-ai/dsh-tool-bash' },
-  { id: 'tool-pwsh', name: '@deepseek-ai/dsh-tool-pwsh' },
-  { id: 'tool-bash-persistent', name: '@deepseek-ai/dsh-tool-bash-persistent' },
-  { id: 'tool-pwsh-persistent', name: '@deepseek-ai/dsh-tool-pwsh-persistent' },
-  { id: 'tool-fs', name: '@deepseek-ai/dsh-tool-fs', config: { applyPatch: false } },
-  { id: 'tool-fs-search', name: '@deepseek-ai/dsh-tool-fs-search', config: { sampleOverCapGlobResults: false } },
-  { id: 'tool-todo', name: '@deepseek-ai/dsh-tool-todo', config: { allowParallelInProgress: false } },
-  { id: 'tool-subagent', name: '@deepseek-ai/dsh-tool-subagent', config: { provider: 'spawn' } },
-  { id: 'workflow-ptc', name: '@deepseek-ai/dsh-tool-executor-ptc' },
-  { name: '@deepseek-ai/dsh-ops' },
-  {
-    id: 'planning', name: 'cordis:group', group: true, config: [
-      { id: 'plan-mode', name: '@deepseek-ai/dsh-plan-mode', config: { section: 'Plan first.' } },
-    ],
-  },
-]
+const HERE = path.dirname(new URL(import.meta.url).pathname)
+const FIXTURE = JSON.parse(fs.readFileSync(path.join(HERE, 'fixtures/standard-preset-plugins.json'), 'utf8'))
+const YAML_FIXTURE = path.join(HERE, 'fixtures/standard.patch.yml')
 
-test('组合测试：每行保留必需 config，禁止模块被移除，fs 只读，无重复模块', () => {
-  const built = buildPresetPlugins(STANDARD_ROWS)
+function flat(rows) {
+  const out = []
+  for (const row of rows) {
+    if (row.group === true) { out.push(...flat(row.config ?? [])); continue }
+    out.push(row)
+  }
+  return out
+}
+
+test('真实 standard 快照：必需 config 保留、家族排除、fs 只读、subagent 双行都保留', () => {
+  const built = buildPresetPlugins(FIXTURE)
   assert.ok(built)
   for (const plugins of [built.worker, built.lead]) {
-    const byName = new Map(plugins.filter((row) => row.group !== true).map((row) => [row.name, row]))
-    assert.deepEqual(byName.get('@deepseek-ai/dsh-persona').config, { prefix: 'You are a coding agent.' })
-    assert.deepEqual(byName.get('@deepseek-ai/dsh-agent-instructions').config, { maxBytes: 65536 })
-    assert.deepEqual(byName.get('@deepseek-ai/dsh-tool-fs-search').config, { sampleOverCapGlobResults: false })
-    assert.deepEqual(byName.get('@deepseek-ai/dsh-tool-todo').config, { allowParallelInProgress: false })
-    assert.deepEqual(byName.get('@deepseek-ai/dsh-tool-subagent').config, { provider: 'spawn' })
+    const rows = flat(plugins)
+    const byName = new Map(rows.map((row) => [row.name, row]))
+    assert.deepEqual(byName.get('@deepseek-ai/dsh-persona').config, { prefix: 'You are a coding agent powered by the {{model}} model.' })
+    assert.equal(byName.get('@deepseek-ai/dsh-agent-instructions').config.maxBytes, 65536)
+    assert.equal(byName.get('@deepseek-ai/dsh-tool-fs-search').config.sampleOverCapGlobResults, false)
+    assert.equal(byName.get('@deepseek-ai/dsh-tool-todo').config.allowParallelInProgress, true)
+    assert.equal(byName.get('@deepseek-ai/dsh-plan-mode').config.section.length > 0, true)
     assert.deepEqual(byName.get('@deepseek-ai/dsh-tool-fs').config, { applyPatch: false, read: true, readImage: true, write: false, edit: false })
-    const group = plugins.find((row) => row.name === 'cordis:group')
-    assert.deepEqual(group.config[0].config, { section: 'Plan first.' }, 'group 子行 config 必须保留')
-    const names = plugins.flatMap((row) => row.group === true ? row.config.map((child) => child.name) : [row.name])
-    assert.equal(names.some((name) => /dsh-tool-bash|dsh-tool-pwsh|dsh-tool-executor-ptc|dsh-ops/.test(name)), false)
-    assert.deepEqual(duplicateModuleNames(plugins), [], '组合内不得有重复模块名')
+    const subagents = rows.filter((row) => row.name === '@deepseek-ai/dsh-tool-subagent')
+    assert.deepEqual(subagents.map((row) => row.id).sort(), ['tool-subagent', 'tool-subagent-fork'], 'spawn/fork 两行都必须保留')
+    const names = rows.map((row) => row.name)
+    assert.equal(names.some((name) => /dsh-tool-(bash|pwsh)|dsh-tool-executor|dsh-(tool-)?workflow|dsh-plugin-(manager|market)|dsh-ops/.test(name)), false)
+    assert.deepEqual(duplicateRowKeys(plugins), [], '按 id 判重必须为空')
   }
 })
 
-test('组合测试：无 loader 时 findStandardPresetRows 返回 null，不注册残缺预设', () => {
-  assert.equal(findStandardPresetRows({ get: () => undefined }), null)
-  assert.equal(buildPresetPlugins(null), null)
+test('去重键按行 id：同模块双行合法；同 id 才判重', () => {
+  const rows = [
+    { id: 'a', name: 'm', config: { x: 1 } },
+    { id: 'b', name: 'm', config: { x: 2 } },
+    { id: 'c', name: 'm' },
+  ]
+  const built = buildPresetPlugins(rows)
+  assert.equal(flat(built.worker).length, 3)
+  assert.deepEqual(duplicateRowKeys(built.worker), [])
+  assert.deepEqual(duplicateRowKeys([{ id: 'dup', name: 'm' }, { id: 'dup', name: 'n' }]).length, 1, '同 id 必须判重')
+  assert.equal(flat(buildPresetPlugins([{ id: 'dup', name: 'm' }, { id: 'dup', name: 'n' }]).worker).length, 1, '同 id 只保留一行')
 })
 
-test('组合测试：从 loader 的 dsh-agent-preset 行读取 plugins（保留 config）', () => {
-  const entry = { options: { name: '@deepseek-ai/dsh-agent-preset', config: { id: 'standard', plugins: STANDARD_ROWS } } }
-  const loader = { tree: { entries: () => [entry] } }
+test('多候选 loader：只选 standard，不选 ptc/minimal', () => {
+  const entry = (id, plugins) => ({ options: { name: '@deepseek-ai/dsh-agent-preset', config: { id, plugins } } })
+  const loader = { tree: { entries: () => [entry('ptc', [{ id: 'p', name: 'ptc-only' }]), entry('standard', [{ id: 's', name: 'standard-only' }]), entry('minimal', [{ id: 'm', name: 'minimal-only' }])] } }
   const rows = findStandardPresetRows({ get: (name) => (name === 'loader' ? loader : undefined) })
-  assert.equal(rows.length, STANDARD_ROWS.length)
-  assert.deepEqual(rows[0].config, { prefix: 'You are a coding agent.' })
+  assert.deepEqual(rows.map((row) => row.name), ['standard-only'])
 })
 
-test('降级回退：无 loader 时 roster 名字保底，仍过滤 bash/ptc/ops 并只读化 fs', () => {
-  const built = buildInventoryPlugins([
-    { moduleName: 'dsh-agent-core' },
-    { moduleName: 'dsh-tool-bash' },
-    { moduleName: 'dsh-tool-executor-ptc' },
-    { moduleName: 'dsh-tool-fs' },
-    { moduleName: 'dsh-tool-fs-search' },
-  ])
-  assert.deepEqual(built.worker.map((row) => row.name), ['dsh-agent-core', 'dsh-tool-fs', 'dsh-tool-fs-search'])
-  assert.deepEqual(built.worker.find((row) => row.name === 'dsh-tool-fs').config, { read: true, readImage: true, write: false, edit: false, applyPatch: false })
+test('边界：loader 行缺 config 时原样保留，不臆造默认值', () => {
+  const built = buildPresetPlugins([{ id: 'bare', name: 'some-plugin' }])
+  assert.equal(Object.prototype.hasOwnProperty.call(flat(built.worker)[0], 'config'), false)
+})
+
+test('三条路径：loader 优先 / loader 缺失用磁盘 fixture / 两者皆无返回 null', () => {
+  const loaderCtx = { get: (name) => (name === 'loader' ? { tree: { entries: () => [{ options: { name: '@deepseek-ai/dsh-agent-preset', config: { id: 'standard', plugins: [{ id: 'x', name: 'from-loader' }] } } }] } } : undefined) }
+  assert.equal(resolvePresetRows(loaderCtx).source, 'loader')
+  const noLoader = { get: () => undefined }
+  const disk = resolvePresetRows(noLoader, YAML_FIXTURE)
+  assert.equal(disk.source, 'disk')
+  assert.equal(disk.rows.length, FIXTURE.length)
+  assert.equal(flat(disk.rows).filter((row) => row.name === '@deepseek-ai/dsh-tool-subagent').length, 2)
+  assert.equal(resolvePresetRows(noLoader, path.join(HERE, 'fixtures/missing.yml')), null)
+})
+
+test('磁盘定义容错：坏 YAML / 不存在文件都返回 null', () => {
+  assert.equal(readDiskStandardPlugins(path.join(HERE, 'fixtures/missing.yml')), null)
+  assert.equal(parseStandardPresetDocument('not: [valid'), null)
+  const parsed = parseStandardPresetDocument(fs.readFileSync(YAML_FIXTURE, 'utf8'))
+  assert.equal(Array.isArray(parsed), true)
+  assert.equal(parsed.length, FIXTURE.length)
 })

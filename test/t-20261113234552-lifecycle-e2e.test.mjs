@@ -36,6 +36,7 @@ function makeHarness(root) {
     { moduleName: 'dsh-tool-executor-ptc' },
     { moduleName: 'dsh-tool-fs' },
   ]
+  const presetLoader = { tree: { entries: () => [{ options: { name: '@deepseek-ai/dsh-agent-preset', config: { id: 'standard', plugins: [...rosterRows.map((row, index) => ({ id: 'r' + index, name: row.moduleName }))] } } }] } }
   const presetDefs = new Map()
   const agentPresets = {
     async compositionInventory() {
@@ -61,6 +62,7 @@ function makeHarness(root) {
       if (name === 'subagents') return service
       if (name === 'agents') return agents
       if (name === 'agentPresets') return agentPresets
+      if (name === 'loader') return presetLoader
       if (name === 'sessions') return { get: () => undefined, list: () => [] }
       if (name === 'workingDirectory') return { get: () => root }
       if (name === 'webServer') return { register: () => () => {}, getOrigin: () => 'http://127.0.0.1:0' }

@@ -157,7 +157,7 @@ import {
   ROOT_SESSION_HEARTBEAT_ONLY,
 } from './lib/host/session.mjs'
 import { registerToolTrace } from './lib/host/tool-trace.mjs'
-import { buildInventoryPlugins, buildPresetPlugins, findStandardPresetRows } from './lib/host/presets.mjs'
+import { buildPresetPlugins, resolvePresetRows } from './lib/host/presets.mjs'
 import { registerResumeScan } from './lib/host/resume.mjs'
 import { handleConfig, handleDecisionAnswer, handleGate, handleInit, handleInstruction, handleInstructionAck } from './lib/host/routes.mjs'
 import { applyTeamBoard, rememberTeamCaller, teamStatusFor } from './lib/host/team.mjs'
@@ -726,18 +726,10 @@ export function apply(ctx, config) {
           /* T-20261116：从标准预设的**行**继承 config，只做排除/只读化，不重建裸行。
              旧实现只复制模块名，导致 persona/agent-instructions/fs-search/todo/plan-mode/subagent 缺必需 config，
              两个预设整包加载失败；同时 pwsh 被重复带入。 */
-          const standardRows = findStandardPresetRows(ctx)
-          let built = buildPresetPlugins(standardRows)
+          const resolved = resolvePresetRows(ctx)
+          const built = buildPresetPlugins(resolved === null ? null : resolved.rows)
           if (built === null) {
-            /* 降级：宿主不暴露 loader 时用 roster 名字保底注册，至少让 preset 可解析
-               （工具面不 unknown）；缺 config 的风险由 mount warning 明示。 */
-            const inventory = typeof presetRegistry.compositionInventory === 'function' ? await presetRegistry.compositionInventory() : []
-            const rosterRows = (Array.isArray(inventory) ? inventory : []).flatMap((item) => (Array.isArray(item?.rows) ? item.rows : []))
-            built = buildInventoryPlugins(rosterRows)
-            if (built !== null) warnMount('pf-worker/pf-lead: 无 loader 行，降级为 roster 名字组合（config 可能缺失）', ctx)
-          }
-          if (built === null) {
-            warnMount('pf-worker/pf-lead skipped: 读不到标准预设行（不改写用户配置，也不注册残缺预设）', ctx)
+            warnMount('pf-worker/pf-lead skipped: 未找到标准预设定义（loader/disk 均不可用），已跳过注册', ctx)
             return
           }
           dispose = await presetRegistry.register({

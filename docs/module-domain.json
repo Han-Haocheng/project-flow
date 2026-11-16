@@ -254,6 +254,8 @@
         "test/t-20261115-modes.test.mjs",
         "test/t-20261115102534-02-resume-scan.test.mjs",
         "test/t-20261116-preset-composition.test.mjs",
+        "test/fixtures/standard-preset-plugins.json",
+        "test/fixtures/standard.patch.yml",
         "test/t-20261115212959-skills.test.mjs"
       ],
       "shared": [
