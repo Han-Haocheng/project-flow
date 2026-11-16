@@ -105,6 +105,8 @@ const VALUE_FLAGS = new Set([
   'key', 'value', 'expected-revision', 'settings-json', 'actor', 'no-artifact', 'scope', 'module', 'anchor', 'semantics', 'from', 'to', 'since',
   // T-20261113153750：每线一 worktree（线名走位置参数，这里只登记附属取值）
   'card', 'base', 'message', 'goal', 'acceptance', 'test-cmd', 'naming', 'paths',
+  // T-20261116：seed-migrate 按步骤 id 定向刷新（必须配 --force）。
+  'refresh-step',
 ])
 const REPEAT_FLAGS = new Set([
   'step', 'allow', 'claim', 'option', 'blocks', 'affects',
@@ -201,7 +203,7 @@ export const SPEC = Object.freeze({
     // 2026-11-12 裁定 1：规则文件校验和的初始化与「改规则必须留痕」。
     rules: { flags: ['init', 'record', 'reason', 'by', 'paths'], repeat: ['paths'] },
     'card-format': { flags: ['warn-only'] },
-    'seed-migrate': { flags: [] },
+    'seed-migrate': { flags: ['refresh-step', 'force'] },
   }),
   worktree: Object.freeze({
     new: { flags: ['name', 'card', 'base'] },

@@ -336,7 +336,10 @@ test('契约形状：每条命令真实 --json 输出都符合登记形状', () 
   expect('exp.update', ['exp', 'update', expId, '--status', 'confirmed', '--measured', 'm', '--metrics', '{"x":1}'])
   expect('exp.cleanup', ['exp', 'cleanup', expId, '--flag', 'f1'])
 
-  const taskAdded = expect('task.add', ['task', 'add', '--title', 'TK', '--type', 'feat', '--stage', 'implementing'])
+  const taskAdded = expect('task.add', ['task', 'add', '--title', 'TK', '--type', 'feat', '--stage', 'implementing', '--mount-kind', 'module', '--mount', 'core'])
+  const cardId = taskAdded.json.data.id
+  expect('task.analysis', ['task', 'analysis', 'set', cardId, '--text', '契约测试分析', '--author', 'analyzer-1'])
+  expect('task.review', ['task', 'review', 'set', cardId, '--text', '契约测试审查', '--author', 'reviewer-1', '--verdict', 'accept'])
   const taskId = idOf(taskAdded)
   expect('task.list', ['task', 'list'])
   expect('task.show', ['task', 'show', taskId])

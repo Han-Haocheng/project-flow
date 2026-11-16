@@ -522,7 +522,8 @@
         "test/t-20261115220100-amend-guard.test.mjs",
         "test/t-20261116001000-gate-step-logs.test.mjs",
         "test/t-20261115194843-cli-compact.test.mjs",
-        "test/t-20261116140000-card-format.test.mjs"
+        "test/t-20261116140000-card-format.test.mjs",
+        "test/t-20261116160000-gate-seed-migrate.test.mjs"
       ],
       "shared": [
         "lib/core.mjs",
