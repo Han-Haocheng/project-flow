@@ -382,6 +382,8 @@ test('契约形状：每条命令真实 --json 输出都符合登记形状', () 
   expect('gate.logs', ['gate', 'logs', 'g1'])
   expect('gate.install-hook', ['gate', 'install-hook'])
   expect('gate.install-hook', ['gate', 'install-hook', '--uninstall'])
+  expect('gate.card-format', ['gate', 'card-format', '--warn-only'])
+  expect('gate.seed-migrate', ['gate', 'seed-migrate'])
   expect('gate.disable', ['gate', 'disable', 'g1'])
   expect('gate.rm', ['gate', 'rm', 'g1', '--yes'])
 
