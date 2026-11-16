@@ -157,6 +157,7 @@ import {
   ROOT_SESSION_HEARTBEAT_ONLY,
 } from './lib/host/session.mjs'
 import { registerToolTrace } from './lib/host/tool-trace.mjs'
+import { buildPresetPlugins, findStandardPresetRows } from './lib/host/presets.mjs'
 import { registerResumeScan } from './lib/host/resume.mjs'
 import { handleConfig, handleDecisionAnswer, handleGate, handleInit, handleInstruction, handleInstructionAck } from './lib/host/routes.mjs'
 import { applyTeamBoard, rememberTeamCaller, teamStatusFor } from './lib/host/team.mjs'
@@ -722,40 +723,21 @@ export function apply(ctx, config) {
       let dispose
       ;(async () => {
         try {
-          const inventory = typeof presetRegistry.compositionInventory === 'function'
-            ? await presetRegistry.compositionInventory()
-            : []
-          const rows = (Array.isArray(inventory) ? inventory : []).flatMap((item) =>
-            Array.isArray(item && item.rows) ? item.rows : [],
-          )
-          const names = []
-          for (const row of rows) {
-            if (row === null || typeof row !== 'object' || typeof row.moduleName !== 'string') continue
-            /* T-20261114214939：实现者只读、按单元改、跑测试、看 git。
-               - bash/持久 bash：无宿主 shell；
-               - executor-ptc：无 run_code（否则 ops_* 以 SDK 绑定绕过）；
-               - dsh-ops：ops 写入口（ops_write_file/ops_edit_file/ops_remove）在无 fs 包时仍注册，整包排除；
-               - dsh-tool-fs：保留包但关闭 write/edit/applyPatch，只留 read/read_image。 */
-            if (/dsh-tool-bash|dsh-tool-executor-ptc/.test(row.moduleName)) continue
-            if (/dsh-ops/.test(row.moduleName)) continue
-            if (names.includes(row.moduleName)) continue
-            names.push(row.moduleName)
-          }
-          if (names.length === 0) {
-            warnMount('pf-worker preset skipped: agentPresets roster has no readable rows', ctx)
+          /* T-20261116：从标准预设的**行**继承 config，只做排除/只读化，不重建裸行。
+             旧实现只复制模块名，导致 persona/agent-instructions/fs-search/todo/plan-mode/subagent 缺必需 config，
+             两个预设整包加载失败；同时 pwsh 被重复带入。 */
+          const standardRows = findStandardPresetRows(ctx)
+          const built = buildPresetPlugins(standardRows)
+          if (built === null) {
+            warnMount('pf-worker/pf-lead skipped: 读不到标准预设行（不改写用户配置，也不注册残缺预设）', ctx)
             return
           }
-          const plugins = names.map((name) => (/dsh-tool-fs$/.test(name)
-            ? { name, config: { read: true, readImage: true, write: false, edit: false, applyPatch: false } }
-            : { name }))
-          /* T-20261115212101：pf-lead = 只建卡/调度/看状态。与 pf-worker 共用同一套过滤：
-             无 bash、无持久 bash、无 executor-ptc（run_code）、无 dsh-ops，fs 只读。 */
           dispose = await presetRegistry.register({
             id: 'pf-worker',
             name: 'Project Flow Worker',
             description: 'project-flow implementer preset: read + edit_unit + tests + git_read; no bash/run_code/ops-write/fs-write',
             order: 90,
-            plugins,
+            plugins: built.worker,
           })
           let leadDispose
           try {
@@ -764,10 +746,10 @@ export function apply(ctx, config) {
               name: 'Project Flow Lead',
               description: 'project-flow lead preset: flow_* + agent messaging + read-only inspection; no bash/run_code/ops-write/fs-write',
               order: 91,
-              plugins,
+              plugins: built.lead,
             })
           } catch (error) {
-            warnMount(`pf-lead preset registration failed: ${brief(error)}`, ctx)
+            warnMount('pf-lead preset registration failed: ' + brief(error), ctx)
           }
           const workerDispose = dispose
           dispose = () => {

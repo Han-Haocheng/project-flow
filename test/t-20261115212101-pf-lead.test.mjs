@@ -20,11 +20,20 @@ function fakeHost() {
     },
     async register(spec) { registered.push(spec); return () => {} },
   }
+  const standardPlugins = [
+    { id: 'persona', name: '@deepseek-ai/dsh-persona', config: { prefix: 'p' } },
+    { id: 'tool-bash', name: '@deepseek-ai/dsh-tool-bash' },
+    { id: 'tool-fs', name: '@deepseek-ai/dsh-tool-fs' },
+    { id: 'tool-fs-search', name: '@deepseek-ai/dsh-tool-fs-search', config: { sampleOverCapGlobResults: false } },
+    { id: 'tool-todo', name: '@deepseek-ai/dsh-tool-todo', config: { allowParallelInProgress: false } },
+  ]
+  const loader = { tree: { entries: () => [{ options: { name: '@deepseek-ai/dsh-agent-preset', config: { id: 'standard', plugins: standardPlugins } } }] } }
   const tools = { register() { return () => {} }, guard() { return () => {} }, get() { return undefined } }
   const ctx = {
     get(name) {
       if (name === 'tools') return tools
       if (name === 'agentPresets') return presetRegistry
+      if (name === 'loader') return loader
       if (name === 'workingDirectory') return { get: () => '/tmp/pf-lead-test' }
       return undefined
     },

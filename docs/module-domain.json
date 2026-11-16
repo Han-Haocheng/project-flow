@@ -253,6 +253,7 @@
         "test/t-20261114-units.test.mjs",
         "test/t-20261115-modes.test.mjs",
         "test/t-20261115102534-02-resume-scan.test.mjs",
+        "test/t-20261116-preset-composition.test.mjs",
         "test/t-20261115212959-skills.test.mjs"
       ],
       "shared": [
@@ -515,7 +516,8 @@
         "test/t-20261114211710-decision-trailer.test.mjs",
         "test/t-20261115214400-rule-guard-hint.test.mjs",
         "test/t-20261115220100-amend-guard.test.mjs",
-        "test/t-20261116001000-gate-step-logs.test.mjs"
+        "test/t-20261116001000-gate-step-logs.test.mjs",
+        "test/t-20261115194843-cli-compact.test.mjs"
       ],
       "shared": [
         "lib/core.mjs",
