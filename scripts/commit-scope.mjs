@@ -27,6 +27,7 @@
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import process from 'node:process'
+import { checkWriteScope, readScopeSuggestions } from '../lib/gates/card-format.mjs'
 
 /** 台账（store）路径前缀：`.agents/flow/` 下的一切。 */
 const STORE_PREFIX = '.agents/flow/'
@@ -66,6 +67,8 @@ function stagedFiles() {
 function main(argv) {
   const list = argv.includes('--list')
   const fromStdin = argv.includes('--stdin')
+  const cardIndex = argv.indexOf('--card')
+  const cardPath = cardIndex >= 0 ? argv[cardIndex + 1] : undefined
 
   let files
   if (fromStdin) {
@@ -111,6 +114,33 @@ function main(argv) {
 
   if (files.length === 0) {
     process.stdout.write('commit-scope: 暂存区为空，跳过\n')
+    return 0
+  }
+
+  // 卡 scope：write/deny 强制；read 只提示，不阻断。
+  if (cardPath !== undefined) {
+    let card
+    try {
+      card = JSON.parse(fs.readFileSync(cardPath, 'utf8'))
+    } catch (error) {
+      process.stderr.write('commit-scope: 读不到卡文件 ' + cardPath + '：' + error.message + '\n')
+      return 2
+    }
+    const violations = checkWriteScope(card, files)
+    const suggestions = readScopeSuggestions(card, files)
+    if (suggestions.length > 0) {
+      process.stdout.write('commit-scope: ⚠ scope.read 建议外路径（不阻断）：' + suggestions.slice(0, 5).join(', ') + '\n')
+    }
+    if (violations.length > 0) {
+      process.stdout.write('commit-scope: ✗ 路径越出卡 scope.write/deny\n')
+      for (const item of violations.slice(0, 10)) {
+        process.stdout.write('  ' + item.path + '  ' + item.reason + '（scope.deny 命中或不在 scope.write 允许清单）\n')
+      }
+      process.stdout.write('  该路径不在 write 域：补 scope.write 声明，或从本次提交移除该路径。\n')
+      process.stdout.write('  修法：flow task show ' + (card.id ?? '<id>') + ' --json（改 scope.write）后重新暂存；read 域不参与阻断。\n')
+      return 1
+    }
+    process.stdout.write('commit-scope: ✓ 卡 scope.write 内（read 仅建议）\n')
     return 0
   }
 

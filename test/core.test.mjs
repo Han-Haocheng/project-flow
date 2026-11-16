@@ -850,7 +850,7 @@ test('init 种子：precommit 第三步是 tasks-archive，契约带 archiveAfte
   const precommit = listGates(root, contract).find((gate) => gate.id === 'precommit')
   assert.ok(precommit, 'precommit 应被种子化')
   // 描述漂移步追加在末尾（T-20261108 D3）：前两步的索引与语义不变。
-  assert.deepEqual(precommit.steps.map((step) => step.id), ['whitespace', 'decisions', 'tasks-archive', 'description', 'decision-trailer'])
+  assert.deepEqual(precommit.steps.map((step) => step.id), ['whitespace', 'decisions', 'tasks-archive', 'description', 'card-format', 'decision-trailer'])
   assert.match(precommit.steps[2].run, /task archive\s*$/)
   assert.equal(precommit.steps[2].expect, 'exit 0')
   assert.match(precommit.steps[3].run, /check description\s*$/)

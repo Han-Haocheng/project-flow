@@ -88,7 +88,7 @@ const VALUE_FLAGS = new Set([
   'owner', 'goal', 'role', 'outcome',
   'id', 'phase', 'step', 'enabled', 'timeout', 'limit',
   'allow', 'marker', 'threshold', 'file', 'type', 'type-map', 'stage', 'team', 'summary', 'merged-into', 'mount', 'mount-kind', 'requester',
-  'session', 'agent', 'claim', 'note', 'task',
+  'session', 'agent', 'claim', 'note', 'task', 'text', 'author', 'verdict',
   'question', 'kind', 'option', 'default', 'recommendation', 'rationale',
   'blocks', 'affects', 'supersedes', 'choice', 'reason', 'by', 'days',
   'older-than', 'older-than-hours',
@@ -154,6 +154,9 @@ export const SPEC = Object.freeze({
     add: { flags: ['id', 'title', 'type', 'status', 'owner', 'notes', 'experiment', 'parent', 'stage', 'reason', 'merged-into', 'mount', 'mount-kind'] },
     // `--commits` 与 `flow exp update` 对齐（T-20261113110938 ①）：逗号分隔的短 sha 列表。
     update: { flags: ['id', 'title', 'type', 'status', 'owner', 'notes', 'experiment', 'parent', 'stage', 'commits', 'no-dispatch', 'no-artifact', 'reason', 'merged-into', 'mount', 'mount-kind'] },
+    // T-20261116-card-schema：分析/审查结果 append-only。
+    analysis: { flags: ['id', 'text', 'author'] },
+    review: { flags: ['id', 'text', 'author', 'role', 'verdict'] },
     // T-20261113163323：派工回执原语（claim 开放 → release 闭合）。
     claim: { flags: ['id', 'agent', 'role', 'session', 'reason'] },
     release: { flags: ['id', 'agent', 'outcome', 'reason', 'role', 'summary', 'file'] },
@@ -197,6 +200,7 @@ export const SPEC = Object.freeze({
     'install-hook': { flags: ['force', 'uninstall', 'phase'] },
     // 2026-11-12 裁定 1：规则文件校验和的初始化与「改规则必须留痕」。
     rules: { flags: ['init', 'record', 'reason', 'by', 'paths'], repeat: ['paths'] },
+    'card-format': { flags: [] },
   }),
   worktree: Object.freeze({
     new: { flags: ['name', 'card', 'base'] },
@@ -647,6 +651,14 @@ async function main() {
   // show/update/rm/run/logs 允许把 id 作为位置参数：flow exp show E-xxx
   const [command, action, ...extra] = parsed.positional
   /* flow config get|explain <key> / set <key> <value>：key/value 是位置参数（也可用 --key/--value）。 */
+  /* flow task analysis|review set <id>：第二段是 set，第三段才是 id。 */
+  if (command === 'task' && (action === 'analysis' || action === 'review')) {
+    const verb = extra.shift()
+    if (verb !== 'set') throw new Error('用法: flow task ' + action + ' set <id> …')
+    const idArg = extra.shift()
+    if (idArg !== undefined && parsed.flags.id === undefined) parsed.flags.id = idArg
+    extra.length = 0
+  }
   /* flow unit add <file>：第三段是文件路径，不是 id。 */
   if (command === 'unit' && action === 'add') {
     const fileArg = extra.shift()

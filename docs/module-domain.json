@@ -252,6 +252,8 @@
         "lib/units/",
         "test/t-20261114-units.test.mjs",
         "test/t-20261115-modes.test.mjs",
+        "test/t-20261116-card-schema.test.mjs",
+        "scripts/migrate-card-fields.mjs",
         "test/t-20261115102534-02-resume-scan.test.mjs",
         "test/t-20261116-preset-composition.test.mjs",
         "test/fixtures/standard-preset-plugins.json",
@@ -519,7 +521,8 @@
         "test/t-20261115214400-rule-guard-hint.test.mjs",
         "test/t-20261115220100-amend-guard.test.mjs",
         "test/t-20261116001000-gate-step-logs.test.mjs",
-        "test/t-20261115194843-cli-compact.test.mjs"
+        "test/t-20261115194843-cli-compact.test.mjs",
+        "test/t-20261116140000-card-format.test.mjs"
       ],
       "shared": [
         "lib/core.mjs",
