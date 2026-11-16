@@ -99,13 +99,30 @@ test('慢步骤并行：两个 0.6s 的秒级步骤并发，总时延由最慢�
     { id: 'description', run: 'node -e "setTimeout(()=>{},600)"', expect: 'exit 0' },
     { id: 'commit-scope', run: 'node -e "setTimeout(()=>{},600)"', expect: 'exit 0' },
   ])
-  const started = Date.now()
-  const run = runGate(root, 'precommit', [])
-  const elapsed = Date.now() - started
-  assert.equal(run.code, 0, run.stdout + run.stderr)
-  assert.equal(run.json.data.ok, true)
-  assert.ok(elapsed < 1150, '并行总时延应 <1.15s（串行会 ≥1.2s），实际 ' + elapsed + 'ms')
-  assert.equal(run.json.data.slowestSteps.length, 2)
+  // 相对判据：用 --fail-fast 强制串行（failFast 时 runGate 不并行）取同机同负载的串行基线，
+  // 并行耗时应显著短于串行。不用绝对毫秒——CI/高负载下绝对阈值会产生假红。
+  // 稳定性：timing-sensitive，一次重试；两次都超过比值才判失败（真退化不会靠重试掩盖）。
+  const THRESHOLD = 0.8
+  const measure = () => {
+    const serialStarted = Date.now()
+    const serialRun = runGate(root, 'precommit', ['--fail-fast'])
+    const serial = Date.now() - serialStarted
+    const parallelStarted = Date.now()
+    const run = runGate(root, 'precommit', [])
+    const parallel = Date.now() - parallelStarted
+    return { serial, parallel, ratio: serial <= 0 ? 1 : parallel / serial, run, serialRun }
+  }
+  let result = measure()
+  if (result.ratio >= THRESHOLD) result = measure()
+  assert.equal(result.run.code, 0, result.run.stdout + result.run.stderr)
+  assert.equal(result.run.json.data.ok, true)
+  assert.equal(result.serialRun.json.data.ok, true)
+  assert.ok(
+    result.ratio < THRESHOLD,
+    '并行/串行 = ' + result.parallel + 'ms/' + result.serial + 'ms = ' + result.ratio.toFixed(2) +
+      '（阈值 ' + THRESHOLD + '；已重试一次）。串行基线 ' + result.serial + 'ms，并行 ' + result.parallel + 'ms',
+  )
+  assert.equal(result.run.json.data.slowestSteps.length, 2)
 })
 
 test('超时：挂起用例按 --test-timeout 失败并报出用例名；human 输出给单步重跑命令', () => {
