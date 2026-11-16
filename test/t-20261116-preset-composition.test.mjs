@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
+import { createHash } from 'node:crypto'
 
 import {
   buildPresetPlugins,
@@ -64,6 +65,9 @@ test('多候选 loader：只选 standard，不选 ptc/minimal', () => {
   const loader = { tree: { entries: () => [entry('ptc', [{ id: 'p', name: 'ptc-only' }]), entry('standard', [{ id: 's', name: 'standard-only' }]), entry('minimal', [{ id: 'm', name: 'minimal-only' }])] } }
   const rows = findStandardPresetRows({ get: (name) => (name === 'loader' ? loader : undefined) })
   assert.deepEqual(rows.map((row) => row.name), ['standard-only'])
+  const noStandard = { tree: { entries: () => [entry('ptc', [{ id: 'p', name: 'ptc-only' }])] } }
+  assert.equal(findStandardPresetRows({ get: () => noStandard }), null, '无 standard 时不得退到 ptc')
+  assert.equal(resolvePresetRows({ get: () => noStandard }, YAML_FIXTURE).source, 'disk', '无 standard 时应走磁盘 standard')
 })
 
 test('边界：loader 行缺 config 时原样保留，不臆造默认值', () => {
@@ -80,6 +84,9 @@ test('三条路径：loader 优先 / loader 缺失用磁盘 fixture / 两者皆�
   assert.equal(disk.rows.length, FIXTURE.length)
   assert.equal(flat(disk.rows).filter((row) => row.name === '@deepseek-ai/dsh-tool-subagent').length, 2)
   assert.equal(resolvePresetRows(noLoader, path.join(HERE, 'fixtures/missing.yml')), null)
+  const diskDetail = readDiskStandardPlugins(YAML_FIXTURE)
+  assert.equal(JSON.stringify(diskDetail.rows).includes('!!js'), false, '磁盘行 config 不得残留 !!js')
+  assert.ok(diskDetail.warnings.length >= 1, '无法求值的 !!js 必须显式 warn 并删键')
 })
 
 test('磁盘定义容错：坏 YAML / 不存在文件都返回 null', () => {
@@ -88,4 +95,14 @@ test('磁盘定义容错：坏 YAML / 不存在文件都返回 null', () => {
   const parsed = parseStandardPresetDocument(fs.readFileSync(YAML_FIXTURE, 'utf8'))
   assert.equal(Array.isArray(parsed), true)
   assert.equal(parsed.length, FIXTURE.length)
+})
+
+test('fixture 与宿主真实 standard.patch.yml 同步（宿主不存在时显式 skip）', (t) => {
+  const installed = '/usr/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-web-app/presets/standard.patch.yml'
+  if (fs.existsSync(installed) === false) {
+    t.skip('本机无宿主 standard.patch.yml，无法比对；刷新步骤见 docs/simple-mode.md')
+    return
+  }
+  const sha = (file) => createHash('sha256').update(fs.readFileSync(file)).digest('hex')
+  assert.equal(sha(YAML_FIXTURE), sha(installed), 'fixture 已过期：按 docs/simple-mode.md 刷新')
 })

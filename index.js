@@ -157,7 +157,7 @@ import {
   ROOT_SESSION_HEARTBEAT_ONLY,
 } from './lib/host/session.mjs'
 import { registerToolTrace } from './lib/host/tool-trace.mjs'
-import { buildPresetPlugins, resolvePresetRows } from './lib/host/presets.mjs'
+import { buildPresetPlugins, presetMeta, resolvePresetRows } from './lib/host/presets.mjs'
 import { registerResumeScan } from './lib/host/resume.mjs'
 import { handleConfig, handleDecisionAnswer, handleGate, handleInit, handleInstruction, handleInstructionAck } from './lib/host/routes.mjs'
 import { applyTeamBoard, rememberTeamCaller, teamStatusFor } from './lib/host/team.mjs'
@@ -728,6 +728,24 @@ export function apply(ctx, config) {
              两个预设整包加载失败；同时 pwsh 被重复带入。 */
           const resolved = resolvePresetRows(ctx)
           const built = buildPresetPlugins(resolved === null ? null : resolved.rows)
+          if (built !== null) {
+            const line = resolved.source === 'disk'
+              ? 'preset source=disk file=' + resolved.file
+              : 'preset source=loader'
+            try { if (typeof ctx.logger?.info === 'function') ctx.logger.info(line) } catch { /* logging is best-effort */ }
+            for (const warning of resolved.warnings ?? []) warnMount(warning, ctx)
+            try {
+              const dir = ctx.get('workingDirectory')
+              const root = typeof dir?.get === 'function' ? dir.get() : undefined
+              if (typeof root === 'string' && root !== '') {
+                const file = root + '/.agents/flow/preset-source.json'
+                const payload = { source: resolved.source, file: resolved.file ?? null, at: new Date().toISOString() }
+                if (resolved.warnings?.length) payload.warnings = resolved.warnings
+                fs.mkdirSync(root + '/.agents/flow', { recursive: true })
+                fs.writeFileSync(file, JSON.stringify(payload, null, 2) + '\n')
+              }
+            } catch { /* evidence file is best-effort */ }
+          }
           if (built === null) {
             warnMount('pf-worker/pf-lead skipped: 未找到标准预设定义（loader/disk 均不可用），已跳过注册', ctx)
             return
