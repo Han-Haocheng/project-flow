@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { buildPresetPlugins, duplicateModuleNames, filterPresetPlugins, findStandardPresetRows } from '../lib/host/presets.mjs'
+import { buildInventoryPlugins, buildPresetPlugins, duplicateModuleNames, filterPresetPlugins, findStandardPresetRows } from '../lib/host/presets.mjs'
 
 const STANDARD_ROWS = [
   { id: 'persona', name: '@deepseek-ai/dsh-persona', config: { prefix: 'You are a coding agent.' } },
@@ -54,4 +54,16 @@ test('组合测试：从 loader 的 dsh-agent-preset 行读取 plugins（保留 
   const rows = findStandardPresetRows({ get: (name) => (name === 'loader' ? loader : undefined) })
   assert.equal(rows.length, STANDARD_ROWS.length)
   assert.deepEqual(rows[0].config, { prefix: 'You are a coding agent.' })
+})
+
+test('降级回退：无 loader 时 roster 名字保底，仍过滤 bash/ptc/ops 并只读化 fs', () => {
+  const built = buildInventoryPlugins([
+    { moduleName: 'dsh-agent-core' },
+    { moduleName: 'dsh-tool-bash' },
+    { moduleName: 'dsh-tool-executor-ptc' },
+    { moduleName: 'dsh-tool-fs' },
+    { moduleName: 'dsh-tool-fs-search' },
+  ])
+  assert.deepEqual(built.worker.map((row) => row.name), ['dsh-agent-core', 'dsh-tool-fs', 'dsh-tool-fs-search'])
+  assert.deepEqual(built.worker.find((row) => row.name === 'dsh-tool-fs').config, { read: true, readImage: true, write: false, edit: false, applyPatch: false })
 })
