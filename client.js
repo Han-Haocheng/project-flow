@@ -93,6 +93,8 @@ window.__ModuleLoader__.load({
     /** Panel instruction delivery; body `{ root, text, cardId? }`. */
     const INSTRUCTION_ENDPOINT = 'api/project-flow/instruction';
     const POLL_MS = 2500;
+    /* T-20261118130000: ledger dir mtime unchanged across two polls → poll less often. */
+    const POLL_IDLE_MS = 10000;
     const CLOCK_MS = 1000;
     const MAX_TREE_ROWS = 300;
     const MAX_TREE_DEPTH = 12;
@@ -245,6 +247,9 @@ window.__ModuleLoader__.load({
       'tasks.flow.completed': '完成 {n}',
       'tasks.flow.completedTitle': '已过该阶段，{n} 条',
       'tasks.stageEmpty': '任务台账里还没有任务。',
+      'tasks.noCards': '无卡',
+      'tasks.stageDerived': '派生',
+      'tasks.stageConflict': '状态冲突：台账与派生不一致',
       'tasks.teamLine': '团队 {members} 成员 · {tasks} 张共享任务 · {orphaned} 条未关联',
       'tasks.controlFold': '历史控制词 {n} 条（遗留，不再新增）',
       'tasks.trendSummary': '近 {days} 天 · 新增 {created} · 完成 {done} · 归档 {archived}',
@@ -538,6 +543,9 @@ window.__ModuleLoader__.load({
       'tasks.flow.completed': 'Completed {n}',
       'tasks.flow.completedTitle': '{n} cards have passed this stage',
       'tasks.stageEmpty': 'The task ledger has no tasks yet.',
+      'tasks.noCards': 'No cards',
+      'tasks.stageDerived': 'derived',
+      'tasks.stageConflict': 'Stage conflict: ledger and derived disagree',
       'tasks.teamLine': 'Team {members} members · {tasks} shared tasks · {orphaned} unlinked',
       'tasks.controlFold': 'Legacy control words: {n} (no longer recorded)',
       'tasks.trendSummary': 'Last {days}d · {created} new · {done} done · {archived} archived',
@@ -1260,6 +1268,11 @@ window.__ModuleLoader__.load({
         depth: asNumber(task.depth, 0),
         /* 2026-11-09（审计项 11）：15th row key——捕获分支来源；缺失/空串 → null（不出徽标）。 */
         branch: asText(task.branch) || null,
+        /* T-20261118130000：派生状态四键（宿主 ledger-records 接口）。缺省 = 未派生/手填。 */
+        derivedStage: asText(task.derivedStage) || null,
+        stageConflict: task.stageConflict === true,
+        stageSource: asText(task.stageSource) || 'manual',
+        stageEvidence: asText(task.stageEvidence) || null,
         /* 16th row key (optional): the card's dispatch work order; absent = no badge. */
         dispatch: normalizeTaskDispatch(task.dispatch),
         /* Optional stage history; completion is never inferred from notes. */
@@ -1693,6 +1706,8 @@ window.__ModuleLoader__.load({
         },
         tasks: {
           total: asNumber(tasksSrc.total, 0),
+          /* T-20261118130000：显式空域标记（旧 payload 没有 → 按 total 兜底）。 */
+          empty: tasksSrc.empty === true || asNumber(tasksSrc.total, 0) === 0,
           counts: {
             draft: asNumber(taskCountsSrc.draft, 0),
             active: asNumber(taskCountsSrc.active, 0),
@@ -1958,6 +1973,12 @@ window.__ModuleLoader__.load({
       const stageLabel =
         stage === '' ? '' : STAGE_LABEL_KEYS[stage] ? t(STAGE_LABEL_KEYS[stage]) : t('tasks.stage.' + stage);
       const stageClosed = stage === 'done' || stage === 'archived';
+      /* T-20261118130000：派生 stage 与台账 stage 不一致时**同时显示两者**并标红，
+         不许静默取其一；没有派生值（接口未落地）时行为与旧面板完全一致。 */
+      const derivedStage = asText(task.derivedStage);
+      const derivedStageLabel =
+        derivedStage === '' ? '' : STAGE_LABEL_KEYS[derivedStage] ? t(STAGE_LABEL_KEYS[derivedStage]) : t('tasks.stage.' + derivedStage);
+      const stageConflict = task.stageConflict === true && derivedStage !== '' && derivedStage !== stage;
       const meta = taskMetaText(task, props.now, t);
       const gate = asText(task.gate);
       const mark = gate === 'pass' ? '\u2714' : gate === 'fail' ? '\u2718' : '';
@@ -2039,14 +2060,23 @@ window.__ModuleLoader__.load({
              take the secondary tone so finished work does not compete for the eye. */
           stageLabel === ''
             ? null
-            : React.createElement(
-                'span',
-                {
-                  className: 'project-flow-taskStage' + (stageClosed ? ' project-flow-taskStage--closed' : ''),
-                  title: stage,
-                },
-                stageLabel
-              ),
+            : stageConflict
+              ? React.createElement(
+                  'span',
+                  {
+                    className: 'project-flow-taskStage project-flow-taskStage--conflict',
+                    title: joinParts([t('tasks.stageConflict'), stage + ' \u2192 ' + derivedStage, asText(task.stageEvidence)]),
+                  },
+                  stageLabel + ' \u2192 ' + derivedStageLabel
+                )
+              : React.createElement(
+                  'span',
+                  {
+                    className: 'project-flow-taskStage' + (stageClosed ? ' project-flow-taskStage--closed' : ''),
+                    title: stage,
+                  },
+                  stageLabel
+                ),
           /* 2026-11-09（审计项 11）：任务卡的分支来源徽标。只有捕获建卡才有
              `source.branch`；手写/旧记录为 null，不渲染（不占位）。 */
           branch
@@ -2970,7 +3000,11 @@ window.__ModuleLoader__.load({
            review), plus cancelled only when the display switch asks for it. Done
            and archived rows only appear inside a folded completed tier. */
         visibleGroups.map((group) => renderGroup(group)),
-        allRows.length === 0 ? React.createElement(EmptyLine, null, t('tasks.stageEmpty')) : null,
+        tasks.empty === true
+          ? React.createElement(EmptyLine, null, t('tasks.noCards'))
+          : allRows.length === 0
+            ? React.createElement(EmptyLine, null, t('tasks.stageEmpty'))
+            : null,
         /* task-77: control-word captures are folded into one muted line — they
            are recorded but never occupy the queue, so they get no rows. */
         tasks.control && tasks.control.count > 0
@@ -5844,13 +5878,16 @@ window.__ModuleLoader__.load({
         };
 
         /* Arm the next poll, measured from the moment this one settled. */
-        const schedule = () => {
+        /* T-20261118130000：ledgerMtime 连续未变时退避到 POLL_IDLE_MS，变化即恢复 POLL_MS。 */
+        let lastLedgerMtime = null;
+        let nextDelay = POLL_MS;
+        const schedule = (delay = POLL_MS) => {
           if (disposed) return;
           clearTimer();
           timer = window.setTimeout(() => {
             timer = null;
             void poll(false);
-          }, POLL_MS);
+          }, delay);
         };
 
         const poll = async (manual) => {
@@ -5899,6 +5936,11 @@ window.__ModuleLoader__.load({
               failure.code = (hostError && asText(hostError.code)) || 'http-' + response.status;
               throw failure;
             }
+            /* mtime 未变 → 降频轮询；payload 仍应用（心跳/时间仍要动），只是不再每 2.5s 一次。 */
+            const ledgerMtime = typeof payload.ledgerMtime === 'number' ? payload.ledgerMtime : null;
+            const unchanged = manual !== true && ledgerMtime !== null && lastLedgerMtime !== null && ledgerMtime === lastLedgerMtime;
+            lastLedgerMtime = ledgerMtime;
+            nextDelay = unchanged ? POLL_IDLE_MS : POLL_MS;
             setData(payload);
             setErrorInfo(null);
             setLastOkAt(Date.now());
@@ -5925,7 +5967,8 @@ window.__ModuleLoader__.load({
                 queuedRefresh = false;
                 void poll(true);
               } else {
-                schedule();
+                schedule(nextDelay);
+                nextDelay = POLL_MS;
               }
             }
           }
@@ -6412,6 +6455,7 @@ window.__ModuleLoader__.load({
 .project-flow-teamLine{margin-top:6px;font-size:11px;}
 .project-flow-taskStage{flex:none;max-width:30%;overflow:hidden;text-overflow:ellipsis;padding:0 4px;border-radius:4px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font-size:10px;line-height:1.6;white-space:nowrap;}
 .project-flow-taskStage--closed{color:var(--dsw-alias-label-secondary);}
+.project-flow-taskStage--conflict{color:var(--project-flow-error-text);font-weight:600;}
 .project-flow-taskMeta{flex:none;max-width:35%;overflow:hidden;text-overflow:ellipsis;color:var(--dsw-alias-label-secondary);font-size:10.5px;font-variant-numeric:tabular-nums;white-space:nowrap;}
 .project-flow-taskSignature{flex:none;margin-left:auto;max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-secondary);font-size:10.5px;}
 .project-flow-taskDetailSlot{min-width:0;}

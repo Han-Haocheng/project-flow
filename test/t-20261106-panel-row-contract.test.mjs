@@ -37,6 +37,7 @@ function readLibSource() {
 const ROW_KEYS = [
   'id', 'type', 'title', 'status', 'owner', 'notes', 'scope',
   'acceptance', 'commits', 'created_at', 'updated_at', 'parent', 'depth', 'stage', 'branch',
+  'derivedStage', 'stageConflict', 'stageSource', 'stageEvidence',
 ]
 
 /** §9.1.5：有工单时追加的第 16 键（dispatch 11 键，顺序即契约）。 */
@@ -134,7 +135,7 @@ test('P2-2 A4：host2-tools 的 15 键 + 工单 11 键与 §9.1.5 一致', () =>
   assert.ok(flat.includes(rowText), `§9.1.5 未按顺序写出 15 键；期望含：${rowText}`)
   const dispatchText = DISPATCH_KEYS.join(', ')
   assert.ok(flat.includes(dispatchText), `§9.1.5 未按顺序写出 dispatch 11 键；期望含：${dispatchText}`)
-  assert.ok(/有工单时追加第 16 键\s*`dispatch`/.test(flat), '§9.1.5 应写明「有工单时追加第 16 键 dispatch」')
+  assert.ok(/有工单时追加第 20 键\s*`dispatch`/.test(flat), '§9.1.5 应写明「有工单时追加第 20 键 dispatch」')
   assert.ok(/`gate` 在 `dispatch` 之后/.test(flat), '§9.1.5 应写明 recentDone 的 gate 在 dispatch 之后')
 })
 

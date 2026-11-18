@@ -216,6 +216,9 @@ function assertPayloadShape(payload, root, reference = null) {
   }
   // 降级态没有数据：计数必须是 0（不是 undefined/NaN），可读原因另行断言。
   assert.equal(payload.heartbeatsHidden, 0, 'heartbeatsHidden must be an explicit 0, not a missing key')
+  // T-20261118130000：降级域显式空，且 mtime 信号不存在（不冒充可刷新）。
+  assert.equal(payload.tasks.empty, true)
+  assert.equal(payload.ledgerMtime, null)
   assert.equal(payload.tasks.total, 0)
   for (const [key, value] of Object.entries(payload.tasks.counts)) {
     assert.equal(value, 0, `tasks.counts.${key} must be 0 in the degraded payload`)

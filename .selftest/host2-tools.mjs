@@ -83,6 +83,10 @@ const TASK_ROW_KEYS = [
   'depth',
   'stage',
   'branch',
+  'derivedStage',
+  'stageConflict',
+  'stageSource',
+  'stageEvidence',
 ]
 
 // 工单投影（90086d8 起）：有工单的行在第 16 键位置多出固定 11 键的 `dispatch`。

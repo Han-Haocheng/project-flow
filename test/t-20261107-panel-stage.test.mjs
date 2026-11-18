@@ -9,13 +9,14 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { addTask, initProject, loadContract } from '../lib/core.mjs'
-import { buildSnapshot } from '../lib/state-snapshot.mjs'
+import { buildSnapshot, stageProjectionOf } from '../lib/state-snapshot.mjs'
 import { contractRevision } from '../lib/store/contract.mjs'
 import { STAGE_IDS, legacyStageFromStatus } from '../lib/stage.mjs'
 
 const ROW_KEYS = [
   'id', 'type', 'title', 'status', 'owner', 'notes', 'scope',
   'acceptance', 'commits', 'created_at', 'updated_at', 'parent', 'depth', 'stage', 'branch',
+  'derivedStage', 'stageConflict', 'stageSource', 'stageEvidence',
 ]
 
 const TEMP_ROOTS = []
@@ -42,12 +43,19 @@ function stripStage(root, id) {
 test('行形状：stage 与 branch 是两个投影键，现代记录原样保留', async () => {
   const { root, contract } = freshProject('row')
   const task = addTask(root, contract, { type: 'feat', title: '实现中', stage: 'implementing' })
-  const { tasks } = await snapshotOf(root)
+  const { tasks, ledgerMtime } = await snapshotOf(root)
+  assert.equal(tasks.empty, false)
+  assert.equal(typeof ledgerMtime, 'number', 'ledgerMtime 是轮询的廉价变化信号')
   const row = tasks.stages.implementing.find((entry) => entry.id === task.id)
   assert.ok(row, 'the implementing bucket must hold the row')
   assert.deepEqual(Object.keys(row), ROW_KEYS, 'the panel row is the 15-key contract, order included')
   assert.equal(row.stage, 'implementing')
   assert.equal(row.branch, null, '手写任务没有捕获分支 → null（面板不渲染徽标）')
+  // T-20261118130000：无派生输入时显式报 manual/null，绝不臆造派生 stage。
+  assert.equal(row.derivedStage, null)
+  assert.equal(row.stageConflict, false)
+  assert.equal(row.stageSource, 'manual')
+  assert.equal(row.stageEvidence, null)
   assert.equal(row.status, 'active')
   // 四态 counts 保留，阶段计数单独成字段（done/archived 与阶段 id 同名）。
   for (const key of ['draft', 'active', 'done', 'archived', 'cancelled', 'other']) {
@@ -108,10 +116,31 @@ test('旧记录（无 stage）：按 legacyStageFromStatus 投影，done 不会�
   assert.equal(tasks.stageCounts.done, 1)
 })
 
+test('派生状态投影：derived 与台账不一致时两者同报、source/evidence 透传（T-20261118130000）', async () => {
+  const record = { id: 'T-1', stage: 'implementing', status: 'active' }
+  const conflict = stageProjectionOf(record, { 'T-1': { stage: 'done', source: 'dispatch', evidence: 'git: feat/x@abc123' } })
+  assert.equal(conflict.derivedStage, 'done')
+  assert.equal(conflict.stageConflict, true, '派生 done vs 台账 implementing 必须标冲突')
+  assert.equal(conflict.stageSource, 'dispatch')
+  assert.equal(conflict.stageEvidence, 'git: feat/x@abc123')
+
+  // 一致时不标红；来源仍是派生/派工。
+  const agree = stageProjectionOf(record, { 'T-1': { stage: 'implementing', source: 'dispatch' } })
+  assert.equal(agree.stageConflict, false)
+
+  // 没有接口 / 非法 stage / 无该 id：显式 manual + null，绝不臆造。
+  const fallback = { derivedStage: null, stageConflict: false, stageSource: 'manual', stageEvidence: null }
+  assert.deepEqual(stageProjectionOf(record, null), fallback)
+  assert.deepEqual(stageProjectionOf(record, { 'T-1': { stage: 'bogus' } }), fallback)
+  assert.deepEqual(stageProjectionOf(record, { 'T-2': { stage: 'done' } }), fallback)
+})
+
 test('零任务：九个桶为空、九键为 0，不崩', async () => {
   const { root } = freshProject('empty')
   const { tasks } = await snapshotOf(root)
   assert.equal(tasks.total, 0)
+  // T-20261118130000：空域必须显式 empty=true（面板据此渲染「无卡」，不留旧值/空白）。
+  assert.equal(tasks.empty, true)
   assert.deepEqual(Object.keys(tasks.stageCounts), [...STAGE_IDS])
   for (const stage of STAGE_IDS) {
     assert.equal(tasks.stageCounts[stage], 0)
@@ -132,7 +161,7 @@ test('行形状：捕获卡的 source.branch 投影到第 15 键，非法/缺失
   const row = tasks.stages['queued-analysis'].find((entry) => entry.id === tagged.id)
   assert.ok(row)
   assert.equal(row.branch, 'feat/panel-badge')
-  assert.equal(Object.keys(row).at(-1), 'branch', 'branch 是第 15 键')
+  assert.equal(Object.keys(row).at(-1), 'stageEvidence', 'stageEvidence 是第 19 键（15 键之后追加派生四键）')
 
   // 手工把记录里的 branch 改成非字符串：投影仍须是 null，不能把对象丢给面板。
   const file = path.join(root, '.agents', 'tasks', `${tagged.id}.json`)
