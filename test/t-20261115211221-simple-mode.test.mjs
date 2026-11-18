@@ -61,13 +61,18 @@ test('simple：测试失败时 done 中止且主线 SHA 不变', () => {
   assert.equal(after, before, '失败不得改 main')
 })
 
-test('simple：full 命令在新三模里仍可执行（canWrite=true）', () => {
+test('simple：canWrite 可跑，canGate/canDispatch 必须被拒', () => {
   const root = repo('skip')
   newCard(root)
   const res = run(root, ['task', 'list', '--json'])
   assert.equal(res.code, 0)
-  assert.equal(res.json.data.skipped, undefined)
   assert.equal(Array.isArray(res.json.data), true)
+  const gate = run(root, ['gate', 'list', '--json'])
+  assert.equal(gate.json.ok, false)
+  assert.equal(gate.json.error.code, 'mode-denied')
+  const dispatch = run(root, ['task', 'dispatch', 'T-x', '--role', 'analyzer', '--json'])
+  assert.equal(dispatch.json.ok, false)
+  assert.equal(dispatch.json.error.code, 'mode-denied')
 })
 
 test('D1：无 cards 的旧仓库回落 full（task 不跳过）', () => {
