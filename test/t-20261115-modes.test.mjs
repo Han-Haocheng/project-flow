@@ -89,3 +89,54 @@ test('single：无 mount 主卡可跳过 mount 必填门（warning，不硬拦�
     assertMountProcessingGate(task, { to: 'implementing', from: 'analyzing' }, root, singleContract),
   )
 })
+
+/* ---------------------------------------------------------------- T-20261118-modes */
+import { applyInitMode, resolvePluginMode, setPluginMode } from '../lib/modes/index.mjs'
+
+function runMode(root, args) {
+  const result = spawnSync(process.execPath, [BIN, '--root', root, ...args, '--json'], { cwd: root, encoding: 'utf8' })
+  return { code: result.status, json: JSON.parse(result.stdout), stderr: result.stderr }
+}
+
+test('resolvePluginMode：三种未初始化形态各给可执行提示', () => {
+  const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-modes-u1-'))
+  TEMP.push(empty)
+  assert.equal(resolvePluginMode({ root: empty }).source, 'no-store')
+  assert.match(resolvePluginMode({ root: empty }).reason, /flow init/)
+  fs.mkdirSync(path.join(empty, '.agents'))
+  assert.equal(resolvePluginMode({ root: empty }).source, 'no-flow-json')
+  fs.mkdirSync(path.join(empty, '.agents', 'flow'), { recursive: true })
+  fs.writeFileSync(path.join(empty, '.agents', 'flow', 'flow.json'), '{bad')
+  const corrupt = resolvePluginMode({ root: empty })
+  assert.equal(corrupt.source, 'corrupt')
+  assert.match(corrupt.reason, /flow init --force/)
+  assert.equal(corrupt.capabilities.canWrite, false)
+})
+
+test('init 默认 simple、--multi 落 multi，mode CLI 可读可切', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-modes-init-'))
+  TEMP.push(root)
+  assert.equal(runMode(root, ['init']).json.data.mode, 'simple')
+  assert.equal(runMode(root, ['mode']).json.data.capabilities.toolSurface, 'simple')
+  assert.equal(runMode(root, ['mode', 'set', 'multi']).json.data.mode, 'multi')
+  const root2 = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-modes-init2-'))
+  TEMP.push(root2)
+  assert.equal(runMode(root2, ['init', '--multi']).json.data.mode, 'multi')
+})
+
+test('旧 runtime.mode 只读别名 + 迁移写 flowMode；未初始化不可 set', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-modes-legacy-'))
+  TEMP.push(root)
+  fs.mkdirSync(path.join(root, '.agents', 'flow'), { recursive: true })
+  fs.writeFileSync(path.join(root, '.agents', 'flow', 'flow.json'), JSON.stringify({ schema: 1, runtime: { mode: 'single' } }))
+  const legacy = resolvePluginMode({ root })
+  assert.equal(legacy.mode, 'simple')
+  assert.equal(legacy.source, 'legacy')
+  assert.match(legacy.reason, /已废弃/)
+  setPluginMode(root, 'multi')
+  const raw = JSON.parse(fs.readFileSync(path.join(root, '.agents', 'flow', 'flow.json'), 'utf8'))
+  assert.equal(raw.flowMode, 'multi')
+  assert.equal(raw.runtime, undefined, '写新值必须清旧键')
+  assert.throws(() => setPluginMode(fs.mkdtempSync(path.join(os.tmpdir(), 'pf-modes-uninit-')), 'simple'), /未初始化/)
+})
+

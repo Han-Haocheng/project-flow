@@ -33,6 +33,7 @@ import { cmdCheck } from '../lib/cli/check.mjs'
 import { cmdAspect } from '../lib/cli/aspect.mjs'
 import { cmdBackup, cmdDoctor, cmdInit, cmdStatus, USAGE } from '../lib/cli/misc.mjs'
 import { cmdConfig } from '../lib/cli/config.mjs'
+import { cmdMode } from '../lib/cli/mode.mjs'
 import { cmdTrace } from '../lib/cli/trace.mjs'
 import { cmdDone, cmdList, cmdNew } from '../lib/cli/simple.mjs'
 import { modeOf, writeMode } from '../lib/simple/cards.mjs'
@@ -73,7 +74,7 @@ const BOOL_FLAGS = new Set([
   'allow-unknown-expect',
   // 2026-11-12 裁定 3：门禁分结构/行为；门禁运行默认跑完全部步骤，--fail-fast 才首败即停。
   // `gate rules --init/--record` 是规则文件防篡改的写命令（裁定 1），都是纯开关。
-  'fail-fast', 'init', 'record', 'purge', 'stale', 'force', 'orphan', 'unset', 'fast',
+  'fail-fast', 'init', 'record', 'purge', 'stale', 'force', 'orphan', 'unset', 'fast', 'multi',
   // T-20261113153750：worktree 合流/清理开关
   'skip-gates', 'delete-branch',
   // T-20261113163323：done 无 reviewer 回执时的显式覆盖（必须配 --reason）。
@@ -203,6 +204,7 @@ export const SPEC = Object.freeze({
     // 2026-11-12 裁定 1：规则文件校验和的初始化与「改规则必须留痕」。
     rules: { flags: ['init', 'record', 'reason', 'by', 'paths'], repeat: ['paths'] },
     'card-format': { flags: ['warn-only'] },
+    'docs-sync': { flags: ['warn-only'] },
     'seed-migrate': { flags: ['refresh-step', 'force'] },
   }),
   worktree: Object.freeze({
@@ -224,7 +226,8 @@ export const SPEC = Object.freeze({
     summary: { flags: ['since'] },
   }),
   // mode=simple：三个命令（T-simple），不引入 stage/claim。
-  mode: { flags: [] },
+  mode: { flags: [], set: { flags: [] } },
+  init: { flags: ['name', 'force', 'no-gates', 'multi'] },
   new: { flags: ['goal', 'acceptance'] },
   done: { flags: ['test-cmd', 'keep'] },
   list: { flags: [] },
@@ -509,9 +512,7 @@ async function dispatch(ctx, parsed) {
     case 'trace':
       return cmdTrace(ctx, sub)
     case 'mode':
-      if (sub === 'simple' || sub === 'full') return writeMode(ctx.root, sub)
-      if (sub !== undefined) throw new CliError('usage', 'flow mode 只接受 simple | full')
-      return { mode: modeOf(ctx.root) }
+      return cmdMode(ctx, sub, parsed.positional.slice(2))
     case 'new':
       return cmdNew(ctx, sub)
     case 'done':
@@ -704,6 +705,18 @@ async function main() {
       throw new CliError('usage', '用法: flow task art <put|list|show> <id> [options]')
     }
     ctx.artAction = verb
+  }
+  /* flow mode [set] simple|multi：action=set 时第三段是模式值，其余是旧式别名。 */
+  if (command === 'mode') {
+    const [value, ...rest] = extra
+    if (rest.length > 0) throw new CliError('usage', '多余的参数：' + rest.join(' '))
+    if (action === 'set' && (value === undefined || ['simple', 'multi', 'single', 'simple', 'full'].includes(value) === false)) {
+      throw new CliError('usage', '用法: flow mode set simple|multi')
+    }
+    if (action !== undefined && action !== 'set' && action !== 'simple' && action !== 'full') {
+      throw new CliError('usage', '用法: flow mode | flow mode set simple|multi')
+    }
+    extra.length = 0
   }
   if (extra.length > 1) {
     throw new CliError('usage', `多余的参数：${extra.slice(1).join(' ')}`)
