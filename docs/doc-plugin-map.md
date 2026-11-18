@@ -2,7 +2,7 @@
 
 > 用途：把「文档声称」与「插件实际」逐条对齐，标出过时与实现缺失；本表是文档修复的依据，也是后续建卡的输入。
 > 真源：CLI = `lib/cli/**` + `bin/flow.mjs`；工具 = `lib/tools/**` + `lib/host/tools.mjs` 的注册名；
-> 门禁 = `lib/gates/**` + `.agents/flow/gates/precommit.json` 种子；模式 = 冻结接口 `lib/modes/index.mjs`（⚠ 尚未落地）。
+> 门禁 = `lib/gates/**` + `.agents/flow/gates/precommit.json` 种子（步骤数以 `node bin/flow.mjs gate show precommit --json` 为准、模块数以 `node scripts/module-domain.mjs verify` 输出为准）；模式 = **唯一真源** `lib/modes/index.mjs`（已落地，a826709）。
 > 复跑口径（不要抄数字）：命令条数 `node -e "import('./lib/cli/contract.mjs').then(m=>console.log(m.commandKeys().length))"`；
 > 门禁步骤 `node bin/flow.mjs gate show precommit --json`；工具名 `grep -rho "name: 'flow_[a-z_]*'" lib/tools/*.mjs lib/host/tools.mjs | sort -u`；
 > 阶段集 `node -e "import('./lib/stage.mjs').then(m=>console.log(m.STAGE_IDS.join(',')))"`；计数 `node scripts/doc-counts.mjs`。
