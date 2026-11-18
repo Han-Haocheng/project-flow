@@ -29,7 +29,8 @@ function freshProject(label) {
 }
 
 function snapshotOf(root) {
-  return buildSnapshot({ root, realRoot: root, entry: { path: root, name: path.basename(root) }, hostWarnings: [], now: new Date('2026-11-07T10:00:00+08:00') })
+  /* buildSnapshot 只认毫秒数；传 Date 会被忽略并回退真实挂钟（墙钟耦合）。 */
+  return buildSnapshot({ root, realRoot: root, entry: { path: root, name: path.basename(root) }, hostWarnings: [], now: DISPATCH_NOW })
 }
 
 /** Strip `stage` from a persisted task record: the pre-P2.5 legacy shape. */

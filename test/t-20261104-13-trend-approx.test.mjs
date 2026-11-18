@@ -146,7 +146,9 @@ test('GET state 集成：buildSnapshot 的 tasks.trend.estimatedFrom 不再是 n
     realRoot: root,
     entry: { path: root, name: 'payload' },
     hostWarnings: [],
-    now: new Date(BASE_NOW),
+    /* buildSnapshot 只认有限数值（ms）：传 Date 会被忽略、回退真实挂钟，
+       固定基准就失效了（本用例在真实日期滑出 14 天窗口后由绿转红）。 */
+    now: BASE_NOW,
   })
   assert.equal(payload.ok, true, JSON.stringify(payload.error ?? payload.warnings ?? null))
   assert.equal(payload.tasks.trend.estimatedFrom, localDayKey(at(-2)), '趋势窗口相对固定基准，不随真实日期滑出')
