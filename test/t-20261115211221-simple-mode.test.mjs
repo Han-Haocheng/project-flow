@@ -61,13 +61,13 @@ test('simple：测试失败时 done 中止且主线 SHA 不变', () => {
   assert.equal(after, before, '失败不得改 main')
 })
 
-test('simple：full 命令输出已跳过且 exit 0', () => {
+test('simple：full 命令在新三模里仍可执行（canWrite=true）', () => {
   const root = repo('skip')
   newCard(root)
   const res = run(root, ['task', 'list', '--json'])
   assert.equal(res.code, 0)
-  assert.equal(res.json.data.skipped, 'task')
-  assert.match(res.json.data.message, /mode=simple 已跳过 task/)
+  assert.equal(res.json.data.skipped, undefined)
+  assert.equal(Array.isArray(res.json.data), true)
 })
 
 test('D1：无 cards 的旧仓库回落 full（task 不跳过）', () => {

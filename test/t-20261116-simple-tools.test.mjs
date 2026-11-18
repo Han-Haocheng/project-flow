@@ -23,6 +23,7 @@ function repo(label, mode) {
   if (mode !== undefined) {
     spawnSync(process.execPath, [path.resolve('bin/flow.mjs'), 'init', '--no-gates'], { cwd: root })
     if (mode === 'simple') spawnSync(process.execPath, [path.resolve('bin/flow.mjs'), 'mode', 'simple'], { cwd: root })
+    else spawnSync(process.execPath, [path.resolve('bin/flow.mjs'), 'mode', 'set', 'multi'], { cwd: root })
   }
   return root
 }
