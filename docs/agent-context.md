@@ -41,18 +41,15 @@
 - ack 会把文件移到 `inbox/archive/`，审计写入 `instruction-audit.jsonl`（delivery=ack，CLI 的 actor=cli、HTTP 的 actor=panel）；两条入口共用 `lib/instructions.mjs` 的同一归档实现。
 - 面板仍有 `POST /api/project-flow/instruction/ack`（id 或 all:true）作为宿主侧逃生口；CLI 是会话/脚本的消费面，不要求会话直连 HTTP。
 
-## 1.2 运行模式（off / single / multi）
+## 1.2 运行模式（三模；旧 runtime.mode 已废弃）
 
-`flow.json` 的 `runtime.mode` 决定流程强度（顶层 `mode` 已被 simple/full 占用），解析单点 `resolveMode(contract)`：
+模式由 `lib/modes/index.mjs` 的 `resolvePluginMode({root})` 判定，三模：`uninitialized` / `simple` / `multi`（详见 `docs/modes.md`）。
 
-- `off`：无台账时工具报 `code=usage`（先 `flow init`）；有台账且 `runtime.mode=off` 时 `flow task` 写操作返回
-  `code=skipped`，不新建任务文件；gates 仅手动 run。
-- `single`：任务+阶段；约定跑 precommit/tests（无硬守卫）；跳过 claim/回执与 mount 必填门
-  （warning 明示「因 mode=single 跳过 …」）。
-- `multi`：全量（claim、mount、round/attempt、聚合、worktree、决策阻塞）。
+旧 `flow.json` 的 `runtime.mode`（off/single/multi）**已废弃**，只作只读别名映射：`off → uninitialized`（只读）、`single → simple`、`multi → multi`；缺字段按 `multi`。
 
-缺字段的旧台账按 `multi` 处理；切换用 `flow config set runtime.mode <off|single|multi>`，
-详见 `docs/modes.md` 与 CONTRACT §3.5.2。
+- 查看：`flow mode`（输出 mode / source / reason / capabilities）。
+- 切换：`flow mode set simple|multi`（`uninitialized` 先 `flow init`）；不要再用 `flow config set runtime.mode`。
+- 能力差异、失败提示与回退见 `docs/modes.md`。
 
 ## 2 门禁与基线
 
@@ -62,7 +59,7 @@
 
 | 门禁 | 阶段 | 用途 |
 |---|---|---|
-| `precommit` | commit | 提交前检查，共 10 步：whitespace / decisions / tasks-archive / tasks-format / description / commit-scope / module-domain / tests / selftest / rules |
+| `precommit` | commit | 提交前检查；步骤以 `flow gate show precommit --json` 为准（当前 11 步，含 `card-format (warn)`） |
 | `tests` | commit | 单测：`node --test test/`（等价于 precommit 的 tests 步） |
 | `verify` | manual | 全流程验证 5 步：tests / description / module-domain / doc-counts / e2e-pipeline |
 | `session-open` | manual | 会话心跳检查 |

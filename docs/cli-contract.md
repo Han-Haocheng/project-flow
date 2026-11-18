@@ -336,6 +336,6 @@ simple 三命令另有同构插件工具 `flow_new` / `flow_done` / `flow_list`�
 
 | 契约版本 | 日期 | 变更 |
 |---|---|---|
-| 1 | 2026-11-16 | 登记 `flow gate card-format`（卡结构 warn 模式）与 `flow gate seed-migrate`（card-format 步骤增量迁移，--refresh-step 收敛错误 run）；当前 99 条 |
+| 1 | 2026-11-16 | 登记 `flow gate card-format`（卡结构 warn 模式）与 `flow gate seed-migrate`（card-format 步骤增量迁移，--refresh-step 收敛错误 run）；条数以 `node -e "import('./lib/cli/contract.mjs').then(m=>console.log(m.commandKeys().length))"` 输出为准 |
 | 1 | 2026-11-15 | 两线合并：T-20261115195135-02 新增 `flow worktree gc`（回收已合流/卡全 done 的树，`--dry-run` 只列清单）与 `flow worktree list --stale`，worktree 形状追加 cards/unmerged/cardDone；T-20261115110334 新增 `flow instruction list/ack`（与 HTTP ack 共用 `lib/instructions.mjs`，审计 actor=cli/panel）。纯增命令与字段，schemaVersion 不变；当前 95 条 |
 | 1 | 2026-11-12 | 首次冻结：信封 + schemaVersion + 全部命令（当前 91 条）的 data 形状 + 记录形状 + 退出码表 + 契约测试（T-20261112161101）；同日并入 `state`（前端快照）与 `gate rules`（规则防篡改） |

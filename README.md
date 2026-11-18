@@ -37,17 +37,27 @@ node bin/flow.mjs --root <项目根> init [--name 名称]
   flow/
     flow.json               契约（schema 2）
     logs/<gateId>/<时间>.json 门禁运行记录
+    gate-logs/              tests 步逐用例日志
+    worktrees.json          工作树索引（有 worktree 时）
+    inbox/                  会话指令收件箱
   experiments/<id>.json     实验（E-YYYYMMDD-NN，parent 指向父实验）
-  tasks/<id>.json           任务（T-YYYYMMDD-NN）
+  tasks/<id>.json           任务（T-YYYYMMDD-HHMMSS，旧 T-YYYYMMDD-NN 可读）
   gates/<id>.json           门禁定义（步骤 + 期望 + 超时）
   description/              项目描述台账（project.json / files/ / tasks/，见「项目描述」）
+  cards/                    simple 卡（<id>.md）
 ```
 
-`flow/` 只放契约与门禁日志；其余记录目录与它平级。
+`flow/` 放契约、门禁日志与运行期索引；其余记录目录与它平级。精确内容以 `ls .agents/flow` 为准。
+
+运行模式（uninitialized / simple / multi）判定见 `docs/modes.md`；simple 项目只需 `flow new` 起步。
 
 ## 常用 CLI
 
 ```text
+flow new "标题" --goal "目标" --acceptance "验收"   # simple：建卡 + worktree + 分支
+flow done <id> [--test-cmd "node --test test/"] [--keep]  # simple：rebase→测试→merge --no-ff→写回 sha→删树
+flow list                                     # simple：进行中 / 待合流 / 已完成
+flow mode                                     # 查看运行模式（uninitialized/simple/multi，见 docs/modes.md）
 flow status                     # 项目名/契约/计数/最近记录
 flow exp list|show <id>|tree    # 实验列表、详情、谱系树（可选功能，默认关闭）
 flow exp add --title T --direction '降低 tie 率' --expected E --primary-metric M \
@@ -288,9 +298,9 @@ web 端「项目流」标签页与 TUI 面板读的是同一个工作区的同�
 `.selftest/` 与 `test/` 是可重跑的回归资产：
 
 ```text
-node --test test/                        # core + CLI + check：1441 用例（120 个文件）
+node --test test/                        # core + CLI + check：1443 用例（120 个文件）
 node .selftest/harness.mjs               # Host 只读端点：store 投影 / 未初始化空态
-node .selftest/host2-tools.mjs           # Host store 模式、6 工具、3 技能
+node .selftest/host2-tools.mjs           # Host store 模式：工具/技能注册检查（数量以输出为准）
 node .selftest/client-registration.mjs   # Client 座位注册 / locale
 node .selftest/client-render.mjs         # Client 渲染 + 真实 payload 回放
 node .selftest/client-poll.mjs           # Client 轮询 / 取消 / 可见性

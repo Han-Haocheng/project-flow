@@ -7,10 +7,13 @@ metadata:
 
 ## 起步先选模式
 
+模式由项目台账决定，三模：**uninitialized（只读）/ simple / multi**（详见 `docs/modes.md`）。
+
+- **uninitialized**：没有 `.agents/flow/flow.json`；先 `flow init`，或直接按 simple 起步。
 - **simple（默认推荐）**：不做阶段机、不做 claim。日常只有三条命令：
   `flow new "标题" --goal ... --acceptance ...` → 在 `.agents/cards/<id>.md` 建卡并建 worktree/分支；干活并提交在 `.worktrees/<id>`；`flow done <id>` 自动 rebase→测试→merge --no-ff→写回 sha→删树；`flow list` 显示进行中/待合流/已完成。
-- **full（旧流程）**：`flow init` 建立实验/任务/门禁台账，使用 `flow task`、`flow gate`、`flow decision`。已有 full 台账可继续；simple 下 full 命令会输出 `mode=simple 已跳过 X`（exit 0）。
-- 切换：`flow mode simple|full`。full 台账不会删。
+- **multi（旧 full 流程）**：`flow init` 建立实验/任务/门禁台账，使用 `flow task`、`flow gate`、`flow decision`。已有 full 台账可继续；simple 下 full 命令会输出 `mode=simple 已跳过 X`（exit 0）。
+- 查看/切换：`flow mode` / `flow mode set simple|multi`（旧 `simple|full` 是兼容别名）。台账不会删。
 
 ## 建台账（full）
 

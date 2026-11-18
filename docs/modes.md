@@ -1,64 +1,88 @@
-# 三种运行模式（off / single / multi）
+# 运行模式（三模）：uninitialized / simple / multi
 
-> 卡：T-20261115205827。模式是**流程强度**开关，不是权限系统；同一份台账可以在模式间切换，既有字段保留、不删。
+> 唯一真源：`lib/modes/index.mjs`。
+> `MODES = ['uninitialized','simple','multi']`；
+> `resolvePluginMode({ root }) -> { mode, source, reason, capabilities }`；
+> `setPluginMode(root, mode, { init })` 写模式，`applyInitMode(root, { multi })` 在 init 后落默认模式。
+> 模式是**项目级流程强度**，与会话权限（agentPreset：`pf-lead`/`pf-worker`）正交。
 
-## 1. 三态定义与真实差异
+## 1 判定条件（按优先级，实现见 `resolvePluginMode`）
 
-| 维度 | off（未开启） | single（单主会话） | multi（多主会话） |
+| 优先级 | 条件（`source`） | mode | `reason` |
 |---|---|---|---|
-| 台账 | 无 `.agents/flow`（工具报 usage，先 init）或 `runtime.mode=off`（写任务 skipped） | 有台账，一个主会话写 | 多主会话共享台账 |
-| 建卡 | 不建卡也能干活；`flow_task` 写操作返回 `skipped` | 建卡 + 九阶段 | 建卡 + 九阶段 + 子卡聚合 |
-| claim/回执 | 无 | 无（写操作直接生效） | 必须有 open claim，收口要 outcome=ok |
-| mount | 无 | 不要求 | 主卡 →implementing 必须有合法 mount |
-| round/attempt | 无 | 无上限 | 工单轮次/尝试上限生效 |
-| 子卡聚合 | 无 | 不支持 | 支持（children/聚合死锁检查） |
-| worktree | 无 | 不用 | 每线一树、`worktree merge` |
-| 门禁 | 仅手动 `flow gate run` | 约定跑 precommit/tests（无硬守卫） | 全部门禁 + 门 A/门 B |
-| 决策台账 | 可选/不启用 | 可选（不阻塞） | 决策阻塞收口 |
-| 面板/CLI | 只读面板 + 手动 CLI | 显示 mode=single | 按会话过滤、显示 mode=multi |
+| 1 | 无 `.agents/`（`no-store`） | `uninitialized` | 先运行 `flow init`（或 `flow init --multi`） |
+| 1 | 有 `.agents/` 但无 `flow/flow.json`（`no-flow-json`） | `uninitialized` | 运行 `flow init` |
+| 1 | `flow.json` 解析失败（`corrupt`） | `uninitialized` | 修 JSON 或备份后 `flow init --force` |
+| 1 | 旧值别名（`legacy`） | 见 §5 映射 | 提示「旧值 … 已废弃，改用 `flow mode set simple|multi`」 |
+| 2 | `flowMode=simple` | `simple` | 已初始化且 flowMode=simple |
+| 3 | `flowMode=full`（旧命名）或未设置（`default`） | `multi` | 等价 multi |
 
-## 2. 什么时候用哪一种
+## 2 capabilities（随 mode 固定返回）
 
-- **off**：试用、一次性脚本、只想看面板；不需要审计与门禁。
-- **single**：一个人 + 一个主会话推进项目；要卡与门禁，但不需要 claim/mount/worktree。
-- **multi**：多个会话/子代理并行、需要写域互斥、worktree 隔离、决策阻塞和完整审计。
-
-## 3. 状态与 schema
-
-`flow.json` 字段（顶层 `mode` 已被 simple/full 占用，三态用 `runtime.mode`）：
-
-```json
-{ "schema": 1, "runtime": { "mode": "single" } }
-```
-
-- `runtime.mode` ∈ `off|single|multi`；坏值在 `sanitizeContract` 记 `manifest-invalid` 并回退 `multi`。
-- **解析单点**：`resolveMode(contract)`（`lib/store/contract.mjs`）→ `{mode, source}`；`source=project|default`。
-- **向后兼容**：旧 `flow.json` 没有 `runtime.mode` → 视为 `multi`（保持既有门禁行为，不静默放宽）。
-- **迁移**：只加字段，不删既有 `claims/mount/dispatch` 段；切回 multi 立即恢复全部门禁。
-
-## 4. 权限后果与错误码
-
-| 入口 | off | single | multi |
+| capability | uninitialized | simple | multi |
 |---|---|---|---|
-| `flow task add/update` | 无台账：`code=usage`（run flow init first）；有台账且 `runtime.mode=off`：`code=skipped`，不新建任务文件 | 允许 | 允许（+claim/mount 门） |
-| `flow decision *` | 允许（不阻塞） | 允许 | 允许（收口阻塞） |
-| `flow gate run` | 允许（手动） | 允许 | 允许 |
-| `dispatch` | 拒绝：`skipped` | 允许（单角色，无 claim） | 允许（全量） |
+| `canWrite` | false | true | true |
+| `canGate` | false | false | true |
+| `canDispatch` | false | false | true |
+| `toolSurface` | `minimal` | `simple` | `full` |
 
-越权错误码：`usage`（无台账，需先 `flow init`）、`skipped`（有台账且 `runtime.mode=off` 时写任务）、`invalid`（single 下显式要求 multi 能力，如 worktree/aggregate）。
+`capabilities` 是工具/CLI 面裁剪的契约；插件注册面当前仍是全量 `flow_*`（见 §4 与 `docs/doc-plugin-map.md`）。
 
-> `source` 说明：`flow config explain runtime.mode` 的 `source` 在 CLI 路径恒为 `project`——`sanitizeContract`
-> 会把缺省 `runtime.mode` 补成 `multi`，所以读不到 `default`；`resolveMode()` 对**未经 sanitize 的裸契约**
-> 才会返回 `source=default`。这是实现事实，不打算为显示而改 sanitize（避免把「缺省」和「显式 multi」混为两种状态）。
+## 3 三模各自的可用面
 
-## 5. 查看与切换
+### uninitialized（未初始化）
+
+- **能力**：`canWrite=false`、`canGate=false`、`canDispatch=false`，`toolSurface=minimal`。
+- **工具**：只读面（状态/检查类）；写台账、门禁、派工不可用。
+- **CLI**：只读命令（`flow status`/`flow state`/`flow doctor`/`flow check list`）；写命令报 `usage` 并提示先 `flow init`。
+- **门禁**：不跑；要门禁先 `flow init` 进入 multi。
+
+### simple（单会话简单）
+
+- **能力**：可写，不可门禁、不可派工，`toolSurface=simple`。
+- **工具**：`flow_new` / `flow_done` / `flow_list`；`flow_done` 必须 `confirm:true`，只跑固定测试命令，不接受任意 shell。
+- **CLI**：`flow new` / `flow done` / `flow list`（`flow done` 支持 `--test-cmd` / `--keep`）；状态由 git 推导（无 sha=进行中；已合=done；未合=pending-merge）。
+- **门禁**：`canGate=false`——不要求 `flow gate`；`flow done` 内部的 rebase→测试→`git diff --check`→`merge --no-ff` 是收口步骤，不是门禁。
+- **不提供**：stage 机、claim/回执、mount 门、派工、worktree 编排。
+
+### multi（多会话复杂）
+
+- **能力**：可写、可门禁、可派工，`toolSurface=full`。
+- **工具**：全量 `flow_*`。当前注册面（复跑：`grep -rho "name: 'flow_[a-z_]*'" lib/tools/*.mjs lib/host/tools.mjs | sort -u`）：
+  `flow_decision / flow_done / flow_exp / flow_gate / flow_heartbeat / flow_list / flow_new / flow_status / flow_subtask / flow_task / flow_veto`。
+- **CLI**：全量命令。条数以 `node -e "import('./lib/cli/contract.mjs').then(m=>console.log(m.commandKeys().length))"` 为准（不手写数字）。
+- **门禁**：`canGate=true`；`precommit`/`verify` 全量可跑；步骤以 `flow gate show precommit --json` 为准。
+
+## 4 查看与切换
 
 ```bash
-flow config get runtime.mode
-flow config explain runtime.mode   # {value, source=project|default}
-flow config set runtime.mode single
+flow mode                      # 状态 + source + reason + capabilities
+flow mode set simple|multi    # 写模式（等价旧写法 flow mode simple|multi）
+flow init                      # 新项目：默认 simple
+flow init --multi              # 新项目：直接 multi
 ```
 
-## 6. 本卡范围
+- `uninitialized` **不可 set**：必须先 `flow init`（`setPluginMode` 会报错）。
+- `setPluginMode` 写 `flow.json` 的 `flowMode`，并清掉旧键 `mode` 与 `runtime.mode`（原子写）。
+- 写成功返回 `{ mode, changed, previous }` 并附新状态；模式是项目级设置，**不需要新开会话**。
+- 当前为 `full` 命名兼容：读 `flowMode=full` 等价 `multi`，切换后写成 `multi`。
 
-只做模式判定 + 读写守卫 + 显示；**不做**多主会话的并发合并算法（另开卡）。
+## 5 旧值别名映射（只读兼容）
+
+| 旧值 | 新 mode | 说明 |
+|---|---|---|
+| `runtime.mode = off` | `uninitialized` | 只读语义 |
+| `runtime.mode = single` | `simple` | 单会话 |
+| `runtime.mode = multi` | `multi` | 多会话 |
+| 顶层 `mode = simple` | `simple` | simple/full 旧口径 |
+| 顶层 `mode = full` | `multi` | 等价 multi |
+
+- 命中旧值时 `source='legacy'`，`reason` 明确提示「已废弃，改用 `flow mode set simple|multi`」。
+- 新写入只写 `flowMode`，不再写旧键；旧值保留可读，不需要迁移脚本。
+
+## 6 如何回退
+
+1. **multi → simple**：`flow mode set simple`；full 台账与门禁定义保留，只是不再强制。
+2. **simple → multi**：`flow mode set multi`；立即恢复 claim/mount/派工/门禁。
+3. **回到 uninitialized**：放弃台账——先 `flow backup`，再移走 `.agents/flow/flow.json`（或整个 `.agents/`）；不要手删 `.agents/` 里的卡/报告/心跳。
+4. 回退后复核：`flow mode`（看 mode/source/reason）+ `flow status`。

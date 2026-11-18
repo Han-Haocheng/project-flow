@@ -24,7 +24,7 @@
 | `framework` | Host 装配：`apply`、路由、工具/技能/提示注册、权限面、子插件入口、清单；`lib/host/*`、`scripts/*`、`docs/` |
 | `store` | 存储基础：契约骨架、记录原语、锁、原子写、路径 containment、进程树 |
 | `backend` | 后端单一 API 层（`lib/backend/`）：adapter 唯一入口，按命名空间薄转发 core（锁/校验仍在 core） |
-| `tasks` | 任务 CRUD、九阶段状态机、捕获流水线、子任务、P3b 派工、团队板对账 |
+| `tasks` | 任务 CRUD、阶段机（阶段集见 `lib/stage.mjs` 的 `STAGE_IDS`）、捕获流水线、子任务、P3b 派工、团队板对账 |
 | `decisions` | 决策台账、否决、命令解析、会话隔离 |
 | `heartbeats` | 心跳存活判定、自动开关、面板行 |
 | `gates` | 门禁定义/运行、`flow check` 检查器、规则文件监视 |
@@ -79,7 +79,7 @@
 
 | aspect | 一句话语义 | 复核角色 | 代表文件 |
 |---|---|---|---|
-| `state-machine` | 任务只能沿九阶段的合法边迁移；任何写 stage 的路径都必须过同一处校验。 | `tasks-owner` | `lib/stage.mjs`、`lib/tasks/records.mjs`、`CONTRACT.md`、`client.js` |
+| `state-machine` | 任务只能沿阶段表（`STAGE_IDS`）的合法边迁移；任何写 stage 的路径都必须过同一处校验。 | `tasks-owner` | `lib/stage.mjs`、`lib/tasks/records.mjs`、`CONTRACT.md`、`client.js` |
 | `liveness` | 心跳存活判定决定面板、任务与 claims 的「活」与「死」，只有一套口径。 | `heartbeats-owner` | `lib/heartbeats/records.mjs`、`lib/host/session.mjs`、`lib/state-snapshot.mjs` |
 | `contract-text` | 契约正文、README、技能文档与写域文档是同一套口径，改一处必须同步另一处。 | `docs-owner` | `CONTRACT.md`、`README.md`、`docs/`、`skills/` |
 | `concurrency` | 所有写盘走同一把锁与原子写；CAS / 补偿不得绕过这一层。 | `store-owner` | `lib/lock.mjs`、`lib/atomic.mjs`、`lib/store/*`、`lib/backup.mjs` |
