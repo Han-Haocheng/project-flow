@@ -799,7 +799,8 @@
       "sections": {},
       "tests": [
         "test/t-20261115-modes.test.mjs",
-        "test/t-20261118-mode-surface.test.mjs"
+        "test/t-20261118-mode-surface.test.mjs",
+        "test/t-20261118-preset-spawn-e2e.test.mjs"
       ],
       "semantics": "三模判定与能力面：uninitialized 只读、simple 轻量、multi 全功能。"
     },
