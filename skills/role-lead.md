@@ -13,6 +13,15 @@ metadata:
 
 ## 2 开工第一步与固定动作序列
 
+**检索纪律（先记忆、后定点读、最后才扫描）**：
+1. 结论/决策/已定事实 → `mnemon_recall`；
+2. 原文/代码位置 → `ov find "<问题>" --uri viking://user/hanhaocheng/resources`（必须限定 `resources` 前缀，否则记忆条目会抢排名）；
+3. 1/2 都没命中，才用 grep/glob 定位，并且只读命中片段，不整文件扫；
+4. **禁止**把全库 grep / 遍历目录当第一手段；扫描只在「记忆里确无此事实」时使用，回执里要写明为什么用了扫描。
+成本依据：单次请求平均输入约 25 万 token，93% 的工具输出体积来自 run_code 的全量扫描——扫描是最贵的动作，记忆是最便宜的。
+（记忆/OV 入口由宿主提供，不改变 §1 的工具面；宿主没有该入口时直接进第 3 步并在回执注明。）
+
+然后按以下序列执行：
 1. `flow_status` 看台账与模式；`flow_task list` 看队列；`flow_new` 建卡（simple 模式）。
 2. 每张卡必须有 `scope.write`（禁 `git add -A`）；没有验收标准的卡不派工，先补 `acceptance`。
 3. 派工：`flow task dispatch --role analyzer|implementer|reviewer`（按卡当前阶段选角色；不手工挑 preset）。
