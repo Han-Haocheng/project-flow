@@ -23,7 +23,7 @@ metadata:
 派工前先 `mnemon_recall` 召回同类分析：命中且未过期 → 直接把结论/依据转发实现者，**不重复派同类分析**；未命中才派 analyzer。
 4. 收到回执后只看结论 + 证据路径/sha；红则按域打回同一实现者；同一处连续两轮红或跨域冲突才升级用户。
 5. 阶段推进以台账为准：created/queued-analysis→analyzer；queued-implementation→implementer；queued-review→reviewer。
-6. 收口前检查「该分析的结论是否已入记忆」：看 analyzer 回执里的 `mnemon_remember` 回执（id/ok）与失效条件；缺记忆回执 → 打回同一 analyzer 补写，不进入实现/审查。
+6. 收口前检查两件事：①「该分析的结论是否已入记忆」——看 analyzer 回执里的 `mnemon_remember` 回执（id/ok）与失效条件，缺则打回同一 analyzer 补写；②「是否有 open 决策阻塞该卡」——`flow_decision list` 或卡上「等待 D-xxx」，有则**不得放行**，也不得代填答案（推荐项不是答案，关闭由用户或 lead 决定）。
 
 ## 3 产出物写到哪
 

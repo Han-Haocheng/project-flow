@@ -25,7 +25,11 @@ metadata:
 3. 只读定位：先 `grep` 命中点，再 `read` 片段；引用文件:行作为证据。
 4. 产出：最小改动清单（文件 → 改动 → 理由）、风险、验证命令（可复跑）。
 5. `flow task analysis set <id> --text … --author <自己>` 写入；同卡多次追加，不覆盖历史。
-6. `flow_subtask` 拆出实现子卡（每张一个写域），再交回 lead 派工。
+6. **决策前置判定（写 `analysis` 之后、推进阶段之前）**：只有「会堵塞整个处理流程、且分析者无权代替用户拍板」的才算需决策；其余分析者自行决定并在 `analysis` 写一句理由。
+   - 需决策 → 建 `flow decision ask` 记录：task 级绑当前卡（`--blocks <卡>`）；涉及全仓库运行时/git/worktree 策略用 global 级，**必须带 `--gate global-runtime|global-git|global-worktree`**；正文含问题一句话、2 个以上互斥选项及各自影响、推荐项（推荐只是提议不是答案）；对话/回执带 `[D-<id>]`。
+   - **决策未答期间不得把卡推进到 queued-implementation**：卡停在 `analyzing`，并写明「等待 D-xxx」。
+   - 分析者只能 `ask`，**不能 `answer`**（关闭由 lead 或用户做，不得代填）。
+7. `flow_subtask` 拆出实现子卡（每张一个写域），再交回 lead 派工。
 
 ## 2.5 收工必须写记忆
 
@@ -55,10 +59,11 @@ metadata:
 改动清单: <文件:行 → 动作>（≤5 条）
 风险/未知: <…>
 验证: <可复跑命令>
+决策: <none | D-xxx（等待中，卡停在 analyzing）>
 下一步: 交 lead 派 implementer（子卡 id: …）
 ```
 
 ## 5 交接与停手
 
 - 交接：分析完成后交回 lead；实现细节只写清单，不代做。
-- 停手条件：卡缺 scope/验收；需要写代码或跑命令；同一问题两次只读仍无结论（回报 lead 并建议升级）；用户叫停。
+- 停手条件：存在 open 决策（等 D-xxx）；卡缺 scope/验收；需要写代码或跑命令；同一问题两次只读仍无结论（回报 lead 并建议升级）；用户叫停。

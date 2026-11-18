@@ -109,6 +109,13 @@
 
 - 结论摘要 → mnemon（空间按记忆路由）；大段原文/长清单 → OV（`viking://user/hanhaocheng/resources/...` 前缀）；两边不重复灌。
 - 分析者的固定模板与 lead 的收口校验见 §1.5。
+## 1.7 决策门（analysis 收尾前）
+
+- **判定标准**：只有「会堵塞整个处理流程、且分析者无权代替用户拍板」的才算需决策；其余分析者自行决定并在 `analysis` 写一句理由。
+- **需要决策时**：建 `flow decision ask` 记录——task 级绑当前卡（`--blocks <卡>`）；涉及全仓库运行时/git/worktree 策略用 global 级，**必须带 `--gate global-runtime|global-git|global-worktree`**；正文含问题一句话、2 个以上互斥选项及各自影响、推荐项（推荐只是提议不是答案）；对话/回执带 `[D-<id>]`。
+- **未答期间**：卡停在 `analyzing` 并写「等待 D-xxx」，**不得推进到 queued-implementation**。
+- **权限**：analyzer 只能 `ask`，不能 `answer`；关闭由 lead 或用户做，任何人不得代填答案。
+- **lead 收口**：有 open 决策阻塞该卡 → 不放行、不代填；把它作为阻塞项写进回执。
 ## 2 门禁与基线
 
 ### 2.1 门禁定义与命令
