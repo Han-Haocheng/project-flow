@@ -676,8 +676,12 @@ export function apply(ctx, config) {
   }
   /* T-20261118：三态模式唯一真源（lib/modes/index.mjs）→ 工具面清单。 */
   const modeRoot = safeResolve('mode root', () => {
-    const dir = ctx.get('workingDirectory')
-    return typeof dir?.get === 'function' ? dir.get() : process.cwd()
+    try {
+      const dir = ctx.get('workingDirectory')
+      const value = typeof dir?.get === 'function' ? dir.get() : undefined
+      if (typeof value === 'string' && value !== '') return value
+    } catch { /* host get(session) needs an argument */ }
+    return typeof ctx.agent?.session?.cwd === 'string' && ctx.agent.session.cwd !== '' ? ctx.agent.session.cwd : process.cwd()
   }, process.cwd())
   settings.pluginMode = safeResolve('plugin mode', () => resolvePluginMode({ root: modeRoot }), { mode: 'multi', source: 'fallback', capabilities: { canWrite: true, canGate: true, canDispatch: true, toolSurface: 'full' } })
   settings.toolSurface = surfaceOf(settings.pluginMode)
