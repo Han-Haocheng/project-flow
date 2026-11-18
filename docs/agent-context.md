@@ -73,7 +73,7 @@
 
 | 门禁 | 阶段 | 用途 |
 |---|---|---|
-| `precommit` | commit | 提交前检查；步骤以 `flow gate show precommit --json` 为准（当前 11 步，含 `card-format (warn)`） |
+| `precommit` | commit | 提交前检查；步骤以 `flow gate show precommit --json` 为准（当前 12 步，含 `card-format (warn)` 与 `docs-sync (warn)`） |
 | `tests` | commit | 单测：`node --test test/`（等价于 precommit 的 tests 步） |
 | `verify` | manual | 全流程验证 5 步：tests / description / module-domain / doc-counts / e2e-pipeline |
 | `session-open` | manual | 会话心跳检查 |

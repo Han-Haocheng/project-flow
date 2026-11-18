@@ -13,15 +13,15 @@
 |---|---|---|---|---|---|
 | 1 | `docs/modes.md`（旧全文） | 三种运行模式 off/single/multi，读 `runtime.mode`，`resolveMode(contract)` | `lib/modes/index.mjs` 已落地（a826709）：MODES/resolvePluginMode/setPluginMode/applyInitMode；旧值为只读别名 | 文档过时 | 已按实现重写（判定/capabilities/三模面/别名/回退） |
 | 2 | `docs/agent-context.md:44-55` | 运行模式 off/single/multi，用 `flow config set runtime.mode` 切换 | 旧三态 = 只读别名（source=legacy）；新真源 `resolvePluginMode` | 文档过时 | 改为三模 + 别名映射，指向 §modes |
-| 3 | `docs/agent-context.md:65` | precommit「共 10 步」并列出步骤 | `gate show precommit --json` = 11 步，含 `card-format (warn)` | 文档过时 | 改为「以 gate show 为准（当前 11 步）」并补 card-format |
+| 3 | `docs/agent-context.md:65` | precommit 固定步数并列出步骤（旧文写死数字） | `gate show precommit --json` = 12 步，含 `card-format (warn)` 与 `docs-sync (warn)` | 文档过时 | 已改为「以 gate show 为准（当前 12 步）」并补两步 |
 | 4 | `docs/cli-contract.md:339` | 「当前 99 条」命令 | `commandKeys().length` = 99（会随三模/新命令变化） | 文档过时（硬编码） | 改为「以 commandKeys() 输出为准」+ 命令 |
 | 5 | `README.md:291` | 用例数声明 | 由 `node scripts/doc-counts.mjs` 校验（勿手写，漂移用 `--fix`） | 一致（自动同步例外） | 保留声明行，只经脚本同步 |
 | 6 | `README.md:293` | selftest「6 工具、3 技能」 | 工具/技能数量以注册面输出为准（复跑命令见开头） | 文档过时（硬编码） | 去掉数字，改为「工具/技能注册检查」 |
 | 7 | `README.md:37-46` | `.agents/flow/` 只放 flow.json 与 logs | 实际还有 `gate-logs/`、`inbox/`、`rule-guard.json`、`tool-trace.jsonl`、`worktrees.json`、审计日志 | 文档过时 | 补全 flow/ 内容；布局以 `ls .agents/flow` 为准 |
 | 8 | `README.md:50-73` 常用 CLI | 只列 full 命令，无 simple/new/done/list/mode/config/aspect/trace/unit/worktree/art | 命令面含这些（`commandKeys()`） | 文档过时（不全） | 补 simple 三命令与 `flow mode`；其余给「以 `flow --help`/cli-contract 为准」 |
-| 9 | `docs/simple-mode.md:1-19` | 「mode=simple」，切换 `flow mode simple|full`，simple 下 full 命令输出「已跳过」 | 当前 CLI 确实 simple/full；三模落地后 simple 是模式之一，切换命令可能变 | 文档过时（部分） | 标注「当前行为；三模落地后以 modes.md 为准」 |
+| 9 | `docs/simple-mode.md:1-19` | 「mode=simple」；旧文档在 simple/full 间切换 | 三模为 uninitialized/simple/multi；`full` 只是旧 flowMode 命名（等价 multi），不是模式名 | 文档过时（部分） | 已改为三模口径 + 别名说明 |
 | 10 | `skills/project-flow-init.md:8-12` | 「simple 与 full 两种模式」 | 目标三模 uninitialized/simple/multi；当前实现 simple/full | 文档过时 | 改为三模口径 + 旧别名说明 |
-| 11 | `skills/project-flow-usage.md:8-12` | 「两种模式」；切换 `flow mode simple|full` | 同上 | 文档过时 | 同上 |
+| 11 | `skills/project-flow-usage.md:8-12` | 「两种模式」；旧切换写法 | 三模 + 旧命名别名 | 文档过时 | 已改三模口径 |
 | 12 | `docs/card-schema.md:11` | full 是「九阶段」 | `STAGE_IDS` 当前 10 个（含 `cancelled`） | 文档过时（硬编码） | 改为「阶段集以 `STAGE_IDS` 为准」+ 复跑命令 |
 | 13 | `docs/card-schema.md`（模式段缺失） | 未说明卡在 uninitialized/simple/multi 下的行为 | simple 有 `flow_new/done/list`；uninitialized 不可写 | 文档过时（缺） | 新增「模式与卡」小节，指向 modes.md |
 | 14 | `docs/module-boundaries.md:27,82` | 「九阶段状态机」 | `STAGE_IDS` 10 个 | 文档过时 | 改为「阶段机（`STAGE_IDS`）」 |

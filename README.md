@@ -298,7 +298,7 @@ web 端「项目流」标签页与 TUI 面板读的是同一个工作区的同�
 `.selftest/` 与 `test/` 是可重跑的回归资产：
 
 ```text
-node --test test/                        # core + CLI + check：1443 用例（120 个文件）
+node --test test/                        # core + CLI + check：1454 用例（122 个文件）
 node .selftest/harness.mjs               # Host 只读端点：store 投影 / 未初始化空态
 node .selftest/host2-tools.mjs           # Host store 模式：工具/技能注册检查（数量以输出为准）
 node .selftest/client-registration.mjs   # Client 座位注册 / locale
