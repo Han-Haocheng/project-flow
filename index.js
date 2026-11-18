@@ -749,8 +749,7 @@ export function apply(ctx, config) {
   const registerPresets = (presetCtx) => {
     const presetRegistry = presetCtx !== null && typeof presetCtx.get === 'function' ? presetCtx.get('agentPresets') : undefined
     if (presetRegistry === null || presetRegistry === undefined || typeof presetRegistry.register !== 'function') {
-      warnMount('pf-worker/pf-lead skipped: agentPresets 服务不可用', presetCtx)
-      writePresetEvidence({ source: null, file: null, reason: 'agentPresets unavailable' }, presetCtx)
+      /* 可选服务缺失（纯测试宿主 / 无预设宿主）不是故障：不 warn、不写证据，避免污染心跳等正常路径。 */
       return
     }
     presetCtx.effect(() => {

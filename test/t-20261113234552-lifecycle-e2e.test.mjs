@@ -130,9 +130,9 @@ test('生命周期：真实 subagent/end → close(ok)；异常结束 → close(
   assert.equal(implReceipt?.preset, 'pf-worker', 'dispatch checkpoint 必须记录 preset')
   assert.equal(implReceipt?.surfaceSource, 'registry', '工具面必须来自已注册 preset 定义')
   assert.equal(implReceipt?.runCodeDeclared, false, 'pf-worker 声明无 run_code（由已注册组合推导）')
-  assert.equal(implReceipt?.sdkHasWriteShellDeclared, false, 'pf-worker 声明无 bash（由已注册组合推导）')
+  assert.equal(implReceipt?.sdkHasWriteShellDeclared, true, 'pf-worker=implementer 别名应声明 bash（由已注册组合推导）')
   assert.ok(Array.isArray(implReceipt?.tools) && implReceipt.tools.includes('dsh-tool-fs'), '回执要记录工具清单摘要')
-  assert.equal(implReceipt.tools.some((name) => /dsh-tool-bash|dsh-tool-executor-ptc|dsh-ops/.test(name)), false, '实现者工具清单不得含 bash/PTC/ops')
+  assert.equal(implReceipt.tools.some((name) => /dsh-tool-executor-ptc|dsh-ops/.test(name)), false, '实现者工具清单不得含 PTC/ops（bash 按四角色契约允许）')
   // T-20261114160213：settle 子卡分支必须留下持久化诊断（真机可据此定位差异）。
   assert.ok(after.checkpoints.some((x) => x.kind === 'settle' && x.phase === 'called'), '缺 settle called 诊断（hook 未调用）')
   assert.ok(after.checkpoints.some((x) => x.kind === 'settle' && x.phase === 'invoked'), '缺 settle invoked 诊断（settle 早退）')
