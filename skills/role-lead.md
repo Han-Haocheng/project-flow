@@ -25,8 +25,10 @@ metadata:
 1. `flow_status` 看台账与模式；`flow_task list` 看队列；`flow_new` 建卡（simple 模式）。
 2. 每张卡必须有 `scope.write`（禁 `git add -A`）；没有验收标准的卡不派工，先补 `acceptance`。
 3. 派工：`flow task dispatch --role analyzer|implementer|reviewer`（按卡当前阶段选角色；不手工挑 preset）。
+派工前先 `mnemon_recall` 召回同类分析：命中且未过期 → 直接把结论/依据转发实现者，**不重复派同类分析**；未命中才派 analyzer。
 4. 收到回执后只看结论 + 证据路径/sha；红则按域打回同一实现者；同一处连续两轮红或跨域冲突才升级用户。
 5. 阶段推进以台账为准：created/queued-analysis→analyzer；queued-implementation→implementer；queued-review→reviewer。
+6. 收口前检查「该分析的结论是否已入记忆」：看 analyzer 回执里的 `mnemon_remember` 回执（id/ok）与失效条件；缺记忆回执 → 打回同一 analyzer 补写，不进入实现/审查。
 
 ## 3 产出物写到哪
 
