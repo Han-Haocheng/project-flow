@@ -105,3 +105,52 @@ test('最小权限：lead/analyzer/reviewer 禁 terminal/bash，implementer 允�
   assert.equal(roleSurfaceReason(exec('pf-implementer', 'terminal_open')), undefined)
   assert.equal(roleSurfaceReason(exec('pf-worker', 'bash')), undefined)
 })
+
+test('mode root 回退链：workingDirectory 失败 → agents.list() 主会话 cwd → multi', async () => {
+  const root = project('fallback', 'multi')
+  const order = []
+  const names = []
+  const tools = { register(d) { if (d?.name) names.push(d.name); return () => {} }, guard() { return () => {} }, get() { return undefined } }
+  const ctx = {
+    get(n) {
+      if (n === 'tools') return tools
+      if (n === 'agentPresets') return { async register() { return () => {} }, async compositionInventory() { return [] } }
+      if (n === 'workingDirectory') return { get() { order.push('workingDirectory'); throw new Error('get needs session') } }
+      if (n === 'agents') return { list() { order.push('agents'); return [{ id: 'main', session: { cwd: root, header: { origin: 'main' } } }] } }
+      return undefined
+    },
+    effect(fn) { const d = fn(); return () => { if (typeof d === 'function') d() } },
+    on() { return () => {} }, logger: { warn() {}, info() {} },
+    inject(deps, cb) { if (deps.includes('tools') || deps.includes('agentPresets')) cb(ctx); return () => {} },
+  }
+  apply(ctx, {})
+  await wait(() => names.includes('flow_status'))
+  assert.ok(order.includes('workingDirectory') && order.includes('agents'), '两段回退都必须实际尝试：' + order.join(','))
+  assert.ok(order.indexOf('workingDirectory') < order.indexOf('agents'), '必须先 workingDirectory 再 agents.list：' + order.join(','))
+  assert.equal(names.includes('flow_memory_recall'), true, '回退到会话 cwd 后应解析为 multi（full surface），而不是 minimal；实际=' + [...names].sort().join(','))
+})
+
+test('mode root 全链不可用：回落 uninitialized，工具面 minimal', async () => {
+  const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-mode-empty-'))
+  const cwd = process.cwd()
+  process.chdir(empty)
+  const names = []
+  const tools = { register(d) { if (d?.name) names.push(d.name); return () => {} }, guard() { return () => {} }, get() { return undefined } }
+  const ctx = {
+    get(n) {
+      if (n === 'tools') return tools
+      if (n === 'agentPresets') return { async register() { return () => {} }, async compositionInventory() { return [] } }
+      if (n === 'workingDirectory') return { get() { return '' } }
+      if (n === 'agents') return { list() { return [] } }
+      return undefined
+    },
+    effect(fn) { const d = fn(); return () => { if (typeof d === 'function') d() } },
+    on() { return () => {} }, logger: { warn() {}, info() {} },
+    inject(deps, cb) { if (deps.includes('tools') || deps.includes('agentPresets')) cb(ctx); return () => {} },
+  }
+  try {
+    apply(ctx, {})
+    await wait(() => names.includes('flow_status'))
+    assert.deepEqual([...names].sort(), ['flow_status'], '全链不可用应只剩 minimal 工具面')
+  } finally { process.chdir(cwd) }
+})

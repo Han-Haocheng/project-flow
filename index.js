@@ -680,14 +680,16 @@ export function apply(ctx, config) {
       const dir = ctx.get('workingDirectory')
       const value = typeof dir?.get === 'function' ? dir.get() : undefined
       if (typeof value === 'string' && value !== '') return value
+    } catch { /* host get(session) needs an argument */ }
+    try {
       const agents = ctx.get('agents')
       const list = typeof agents?.list === 'function' ? agents.list() : []
       for (const agent of Array.isArray(list) ? list : []) {
         const cwd = agent?.session?.cwd
         if (typeof cwd === 'string' && cwd !== '') return cwd
       }
-    } catch { /* host get(session) needs an argument */ }
-    return typeof ctx.agent?.session?.cwd === 'string' && ctx.agent.session.cwd !== '' ? ctx.agent.session.cwd : process.cwd()
+    } catch { /* no agents service */ }
+    return process.cwd()
   }, process.cwd())
   settings.pluginMode = safeResolve('plugin mode', () => resolvePluginMode({ root: modeRoot }), { mode: 'multi', source: 'fallback', capabilities: { canWrite: true, canGate: true, canDispatch: true, toolSurface: 'full' } })
   settings.toolSurface = surfaceOf(settings.pluginMode)
