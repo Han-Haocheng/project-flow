@@ -26,7 +26,7 @@ metadata:
 4. 产出：最小改动清单（文件 → 改动 → 理由）、风险、验证命令（可复跑）。
 5. `flow task analysis set <id> --text … --author <自己>` 写入；同卡多次追加，不覆盖历史。
 6. **决策前置判定（写 `analysis` 之后、推进阶段之前）**：只有「会堵塞整个处理流程、且分析者无权代替用户拍板」的才算需决策；其余分析者自行决定并在 `analysis` 写一句理由。
-   - 需决策 → 建 `flow decision ask` 记录：task 级绑当前卡（`--blocks <卡>`）；涉及全仓库运行时/git/worktree 策略用 global 级，**必须带 `--gate global-runtime|global-git|global-worktree`**；正文含问题一句话、2 个以上互斥选项及各自影响、推荐项（推荐只是提议不是答案）；对话/回执带 `[D-<id>]`。
+   - 需决策 → 建 `flow decision ask` 记录：task 级绑当前卡（`--blocks <卡>`）；涉及全仓库运行时/git/worktree 策略用 global 级，**必须带 `--gate global-runtime|global-git|global-worktree`**；正文含问题一句话、2 个以上互斥选项及各自影响、推荐项（推荐只是提议不是答案）；对话/回执带 `[D-<id>]`。**建决策前先想退路**：可能被新事实推翻的用 `kind=approval`（approve/reject 天然有出口），不要用 `choice` 硬编三个选项；`choice` 自动带 `withdraw` 出口（关闭时可选它并写 reason）。
    - **决策未答期间不得把卡推进到 queued-implementation**：卡停在 `analyzing`，并写明「等待 D-xxx」。
    - 分析者只能 `ask`，**不能 `answer`**（关闭由 lead 或用户做，不得代填）。
 7. `flow_subtask` 拆出实现子卡（每张一个写域），再交回 lead 派工。

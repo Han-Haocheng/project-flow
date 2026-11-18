@@ -27,7 +27,7 @@ metadata:
 
 ## 3 产出物写到哪
 
-- 决策：`flow_decision`（ask/answer 成对，答案不代填）。
+- 决策：`flow_decision`（ask/answer 成对，答案不代填）；建决策沿用 §1.7 退路规则——可能被推翻用 `kind=approval`，`choice` 自带 `withdraw` 出口。
 - 卡与派工：`flow_task` / `flow_subtask`；子卡聚合只建不改实现内容。
 - 收口：把门禁原始输出与 `git log -1`/`git status` 结论转发给用户；不代写分析/审查字段。
 
