@@ -156,7 +156,7 @@ export const SPEC = Object.freeze({
     show: { flags: ['id'] },
     add: { flags: ['id', 'title', 'type', 'status', 'owner', 'notes', 'experiment', 'parent', 'stage', 'reason', 'merged-into', 'mount', 'mount-kind'] },
     // `--commits` 与 `flow exp update` 对齐（T-20261113110938 ①）：逗号分隔的短 sha 列表。
-    update: { flags: ['id', 'title', 'type', 'status', 'owner', 'notes', 'experiment', 'parent', 'stage', 'commits', 'no-dispatch', 'no-artifact', 'reason', 'merged-into', 'mount', 'mount-kind'] },
+    update: { flags: ['id', 'title', 'type', 'status', 'owner', 'notes', 'experiment', 'parent', 'stage', 'commits', 'no-dispatch', 'no-artifact', 'reason', 'merged-into', 'mount', 'mount-kind', 'role'] },
     // T-20261116-card-schema：分析/审查结果 append-only。
     analysis: { flags: ['id', 'text', 'author'] },
     review: { flags: ['id', 'text', 'author', 'role', 'verdict'] },
@@ -180,6 +180,7 @@ export const SPEC = Object.freeze({
     'dispatch-ack': { flags: ['id', 'agent', 'session', 'requester'] },
     'dispatch-close': { flags: ['id', 'outcome', 'reason', 'force'] },
     'dispatch-list': { flags: ['stale', 'orphan', 'session', 'agent'] },
+    dispatch: { flags: ['id', 'role', 'owner', 'session', 'summary', 'file'] },
   }),
   gate: Object.freeze({
     list: { flags: [] },
@@ -738,7 +739,7 @@ async function main() {
         // T-20261113170144：`flow task art put|list|show <id>`
         'art',
         // T-20261113155234：`flow task dispatch-queue|ack|close <id>`
-        'dispatch-queue', 'dispatch-ack', 'dispatch-close',
+        'dispatch-queue', 'dispatch-ack', 'dispatch-close', 'dispatch',
         // T-20261115110334：`flow instruction ack <I-id>`（--id 仍可用）。
         'ack',
       ].includes(action) &&

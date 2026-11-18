@@ -140,3 +140,45 @@ test('旧 runtime.mode 只读别名 + 迁移写 flowMode；未初始化不可 se
   assert.throws(() => setPluginMode(fs.mkdtempSync(path.join(os.tmpdir(), 'pf-modes-uninit-')), 'simple'), /未初始化/)
 })
 
+/* ---------------------------------------------------------------- T-20261118-roles */
+test('角色边界：analyzer 正常推进，越权派工被拒并提示该找谁', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-roles-a-'))
+  TEMP.push(root)
+  runMode(root, ['init'])
+  runMode(root, ['mode', 'set', 'multi'])
+  const added = runMode(root, ['task', 'add', '--title', '角色卡', '--type', 'feat'])
+  const id = added.json.data.id
+  assert.equal(runMode(root, ['task', 'dispatch', id, '--role', 'analyzer', '--session', 's1']).json.data.stage, 'queued-analysis')
+  assert.equal(runMode(root, ['task', 'dispatch', id, '--role', 'analyzer', '--session', 's1']).json.data.stage, 'analyzing')
+  const wrong = runMode(root, ['task', 'dispatch', id, '--role', 'implementer'])
+  assert.equal(wrong.json.ok, false)
+  assert.match(wrong.json.error.message, /应找 analyzer/)
+})
+
+test('角色边界：三角色可走到 done；lead 越级无 reason 拒绝、带 reason 放行', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-roles-b-'))
+  TEMP.push(root)
+  runMode(root, ['init'])
+  runMode(root, ['mode', 'set', 'multi'])
+  const id = runMode(root, ['task', 'add', '--title', '三角色', '--type', 'feat', '--mount-kind', 'module', '--mount', 'framework']).json.data.id
+  runMode(root, ['task', 'dispatch', id, '--role', 'analyzer', '--session', 's1'])
+  runMode(root, ['task', 'dispatch', id, '--role', 'analyzer', '--session', 's1'])
+  runMode(root, ['task', 'update', id, '--stage', 'queued-implementation', '--role', 'analyzer', '--no-artifact', '角色测试跳过交接产物'])
+  assert.equal(runMode(root, ['task', 'dispatch', id, '--role', 'implementer', '--session', 's2']).json.data.stage, 'implementing')
+  runMode(root, ['task', 'release', id, '--agent', 's2', '--outcome', 'ok'])
+  runMode(root, ['task', 'update', id, '--stage', 'queued-review', '--role', 'implementer'])
+  assert.equal(runMode(root, ['task', 'dispatch', id, '--role', 'reviewer', '--session', 's3']).json.data.stage, 'reviewing')
+  const done = runMode(root, ['task', 'update', id, '--stage', 'done', '--role', 'reviewer', '--no-artifact', '角色测试跳过审查产物', '--no-dispatch', '--reason', '审查通过'])
+  assert.equal(done.json.ok, true, done.json?.error?.message)
+
+  const id2 = runMode(root, ['task', 'add', '--title', '越级', '--type', 'feat']).json.data.id
+  runMode(root, ['task', 'dispatch', id2, '--role', 'analyzer', '--session', 's9'])
+  runMode(root, ['task', 'dispatch', id2, '--role', 'analyzer', '--session', 's9'])
+  const noReason = runMode(root, ['task', 'update', id2, '--stage', 'done', '--role', 'lead'])
+  assert.equal(noReason.json.ok, false)
+  assert.match(noReason.json.error.message, /必须给 --reason/)
+  const withReason = runMode(root, ['task', 'update', id2, '--stage', 'done', '--role', 'lead', '--reason', 'lead 收口'])
+  assert.equal(withReason.json.ok, true, withReason.json?.error?.message)
+})
+
+
