@@ -76,9 +76,21 @@ test('三模工具面：uninitialized 仅 flow_status；simple 四件套；multi
 test('preset 注册成功且组合显式含 tool-subagent-control（send_message 面）', async () => {
   const host = hostFor(project('p', 'multi'))
   apply(host.ctx, {})
-  await wait(() => host.presets.length >= 2)
-  assert.deepEqual(host.presets.map((spec) => spec.id).sort(), ['pf-lead', 'pf-worker'])
+  await wait(() => host.presets.length >= 5)
+  assert.deepEqual(host.presets.map((spec) => spec.id).sort(), ['pf-analyzer', 'pf-implementer', 'pf-lead', 'pf-reviewer', 'pf-worker'])
   for (const spec of host.presets) {
-    assert.equal(spec.plugins.some((row) => row.name === '@deepseek-ai/dsh-tool-subagent-control'), true, spec.id + ' 缺 subagent-control')
+    const names = spec.plugins.map((row) => row.name)
+    assert.equal(names.includes('@deepseek-ai/dsh-tool-subagent-control'), true, spec.id + ' 缺 subagent-control')
+    const fsRow = spec.plugins.find((row) => /dsh-tool-fs$/.test(row.name))
+    const bash = names.some((name) => /dsh-tool-bash$/.test(name))
+    if (spec.id === 'pf-implementer' || spec.id === 'pf-worker') {
+      assert.equal(bash, true, spec.id + ' 应有 bash')
+      assert.equal(fsRow.config.write, true, spec.id + ' 应可写')
+    } else {
+      assert.equal(bash, false, spec.id + ' 不得有 bash')
+      assert.equal(fsRow.config.write, false, spec.id + ' fs 应只读')
+    }
+    const skill = spec.plugins.find((row) => row.name === '@deepseek-ai/dsh-skill-filesystem')
+    if (skill !== undefined) assert.ok(String(skill.config.customSkillDirs?.[0] ?? '').endsWith('/skills'), spec.id + ' 技能源应指向仓库 skills/')
   }
 })

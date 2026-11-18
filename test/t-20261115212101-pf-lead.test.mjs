@@ -66,5 +66,5 @@ test('pf-lead：agentPresets 延迟就绪也能注册（不再静默跳过）', 
   assert.equal(registered.length, 0, '服务未就绪时不得注册')
   activate()
   for (let i = 0; i < 50 && registered.length < 2; i++) await new Promise((resolve) => setTimeout(resolve, 5))
-  assert.deepEqual(registered.map((spec) => spec.id).sort(), ['pf-lead', 'pf-worker'])
+  assert.deepEqual(registered.map((spec) => spec.id).sort(), ['pf-analyzer', 'pf-implementer', 'pf-lead', 'pf-reviewer', 'pf-worker'])
 })

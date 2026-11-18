@@ -37,7 +37,9 @@
 // request. The host assembles no payload and performs no store filesystem call.
 
 import { execFile, fork } from 'node:child_process'
+import fs from 'node:fs'
 import { existsSync, readFileSync } from 'node:fs'
+import path from 'node:path'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
@@ -157,7 +159,7 @@ import {
   ROOT_SESSION_HEARTBEAT_ONLY,
 } from './lib/host/session.mjs'
 import { registerToolTrace } from './lib/host/tool-trace.mjs'
-import { buildPresetPlugins, resolvePresetRowsAsync } from './lib/host/presets.mjs'
+import { buildRolePresets, resolvePresetRowsAsync } from './lib/host/presets.mjs'
 import { resolvePluginMode } from './lib/modes/index.mjs'
 import { filterToolsBySurface, surfaceOf } from './lib/host/surface.mjs'
 import { registerResumeScan } from './lib/host/resume.mjs'
@@ -751,9 +753,10 @@ export function apply(ctx, config) {
       ;(async () => {
         try {
           const resolved = await resolvePresetRowsAsync(presetCtx, presetRegistry)
-          const built = buildPresetPlugins(resolved === null ? null : resolved.rows)
-          if (built === null) {
-            warnMount('pf-worker/pf-lead skipped: 未找到标准预设定义（loader/disk 均不可用），已跳过注册', presetCtx)
+          const skillsDir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'skills')
+          const rolePresets = buildRolePresets(resolved === null ? null : resolved.rows, skillsDir)
+          if (rolePresets === null) {
+            warnMount('pf-* presets skipped: 未找到标准预设定义（loader/registry/disk 均不可用），已跳过注册', presetCtx)
             writePresetEvidence({ source: null, file: null, reason: 'standard preset rows unavailable' }, presetCtx)
             return
           }
@@ -765,26 +768,24 @@ export function apply(ctx, config) {
           try { if (typeof presetCtx.logger?.info === 'function') presetCtx.logger.info(line) } catch { /* best-effort */ }
           for (const warning of resolved.warnings ?? []) warnMount(warning, presetCtx)
           writePresetEvidence({ source: resolved.source, file: resolved.file ?? null, warnings: resolved.warnings?.length ? resolved.warnings : undefined }, presetCtx)
-          dispose = await presetRegistry.register({
-            id: 'pf-worker',
-            name: 'Project Flow Worker',
-            description: 'project-flow implementer preset: read + edit_unit + tests + git_read; no bash/run_code/ops-write/fs-write',
-            order: 90,
-            plugins: built.worker,
-          })
-          let leadDispose
-          try {
-            leadDispose = await presetRegistry.register({
-              id: 'pf-lead',
-              name: 'Project Flow Lead',
-              description: 'project-flow lead preset: flow_* + agent messaging + read-only inspection; no bash/run_code/ops-write/fs-write',
-              order: 91,
-              plugins: built.lead,
-            })
-          } catch (error) {
-            warnMount('pf-lead preset registration failed: ' + brief(error), presetCtx)
+          const ROLE_META = {
+            'pf-lead': ['Project Flow Lead', 90, 'lead: 建卡/派工/裁决/收口；无 bash/run_code/写'],
+            'pf-analyzer': ['Project Flow Analyzer', 91, 'analyzer: 只读分析；无写/无 shell/无 gate'],
+            'pf-implementer': ['Project Flow Implementer', 92, 'implementer: 读写+测试；禁 push、禁 flow_decision'],
+            'pf-reviewer': ['Project Flow Reviewer', 93, 'reviewer: 只读审查；无写/无 shell/无 gate'],
+            'pf-worker': ['Project Flow Worker (alias)', 94, 'pf-implementer 的别名，保留一个版本周期'],
           }
-          const workerDispose = dispose
+          const disposers = []
+          for (const [id, [name, order, description]] of Object.entries(ROLE_META)) {
+            try {
+              const disposeOne = await presetRegistry.register({ id, name, description, order, plugins: rolePresets[id] })
+              if (typeof disposeOne === 'function') disposers.push(disposeOne)
+            } catch (error) {
+              warnMount(id + ' preset registration failed: ' + brief(error), presetCtx)
+            }
+          }
+          dispose = () => { for (const item of disposers) { try { if (typeof item === 'function') Promise.resolve(item()).catch(() => {}) } catch { /* unload-safe */ } } }
+
           dispose = () => {
             if (typeof workerDispose === 'function') Promise.resolve(workerDispose()).catch(() => {})
             if (typeof leadDispose === 'function') Promise.resolve(leadDispose()).catch(() => {})

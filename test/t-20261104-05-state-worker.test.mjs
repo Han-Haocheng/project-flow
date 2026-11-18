@@ -581,20 +581,20 @@ test('假死期间事件循环不被阻塞：state-timeout + 主线程同步 fs 
   )
 })
 
-test('index 接线：pf-worker 只读组合（无 bash/ptc/ops，fs 保留 read 关闭 write/edit）', async () => {
+test('index 接线：pf-worker 别名=implementer（可 bash/写，无 ptc/ops）', async () => {
   const root = makeProject('preset-register')
   const { presets } = await mount([root])
   await new Promise((resolve) => setTimeout(resolve, 20))
   const definition = presets.calls.find((item) => item.id === 'pf-worker')
   assert.ok(definition, '必须程序化注册 pf-worker：' + JSON.stringify(presets.calls.map((item) => item.id)))
   const names = definition.plugins.map((row) => row.name)
-  assert.deepEqual(names.filter((name) => name !== '@deepseek-ai/dsh-tool-subagent-control'), ['dsh-agent-core', 'dsh-tool-fs', 'dsh-tool-fs-search'], 'bash/executor-ptc/ops 不得进入 preset')
   assert.equal(names.includes('@deepseek-ai/dsh-tool-subagent-control'), true, '必须显式保留 subagent-control（send_message 面）')
+  assert.equal(names.some((name) => /dsh-tool-bash$/.test(name)), true, 'pf-worker=implementer 别名应可 bash')
   const fsRow = definition.plugins.find((row) => row.name === 'dsh-tool-fs')
-  assert.equal(fsRow.config.write, false, 'fs 包必须关闭 write')
-  assert.equal(fsRow.config.edit, false, 'fs 包必须关闭 edit')
+  assert.equal(fsRow.config.write, true, 'implementer fs 可写')
+  assert.equal(fsRow.config.edit, true, 'implementer fs 可编辑')
   assert.equal(fsRow.config.read, true, 'fs 包必须保留 read')
-  assert.equal(names.some((name) => /dsh-ops|bash|executor-ptc/.test(name)), false)
+  assert.equal(names.some((name) => /dsh-ops|executor-ptc/.test(name)), false)
 })
 
 test('index 接线：mountSettings.autoDispatch 进 payload（契约无键→settings；契约有键仍 project）', async () => {
