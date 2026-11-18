@@ -250,6 +250,7 @@
         "scripts/worktree-merge.mjs",
         "test/t-20261114-worktree.test.mjs",
         "lib/units/",
+        "lib/modes/",
         "test/t-20261114-units.test.mjs",
         "test/t-20261115-modes.test.mjs",
         "test/t-20261116-card-schema.test.mjs",
