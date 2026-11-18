@@ -278,8 +278,11 @@ test('flow init 种入的 precommit 保留原两步并追加 tasks-archive（arc
   assert.ok(created.seededGates.includes('precommit'))
 
   const gate = readJson(path.join(root, '.agents', 'gates', 'precommit.json'))
-  // T-20261108 D3：描述漂移步再追加一条，前四步的顺序与语义都不动。
-  assert.equal(gate.steps.length, 6, JSON.stringify(gate.steps))
+  // 前四步的顺序与语义不动；后续 warn 步骤（card-format/docs-sync 等）允许追加，不写死总数。
+  assert.ok(gate.steps.length >= 4, JSON.stringify(gate.steps))
+  for (const id of ['card-format (warn)', 'docs-sync (warn)']) {
+    assert.ok(gate.steps.some((step) => step.id === id), '缺少种子步骤 ' + id + '：' + JSON.stringify(gate.steps.map((s) => s.id)))
+  }
   assert.equal(gate.steps[0].id, 'whitespace')
   assert.equal(gate.steps[0].run, 'git diff --cached --check')
   assert.equal(gate.steps[1].id, 'decisions')

@@ -481,6 +481,10 @@ async function dispatch(ctx, parsed) {
     ctx.skipped = command
     return { skipped: command, mode: 'simple', message }
   }
+  /* T-20261118-modes：simple 的 canGate=false —— gate 命令必须被拒，而不是照常执行。 */
+  if (command === 'gate' && modeOf(ctx.root) === 'simple') {
+    throw new CliError('mode-denied', 'mode=simple 下 canGate=false：gate 命令不可用；flow mode set multi 后重试')
+  }
   switch (command) {
     case 'init':
       return cmdInit(ctx)
@@ -772,6 +776,9 @@ async function main() {
   drainCoreWarnings()
   if (jsonMode) emitJson({ ok: true, data, warnings: pendingWarnings })
   else printWarnings()
+  // gate run 失败必须体现在进程退出码：CI/脚本只看 exit code 时不能“假绿”。
+  // JSON 信封仍带 data.ok=false；--step/--scope/--phase 都走同一返回。
+  if (command === 'gate' && action === 'run' && data !== null && typeof data === 'object' && data.ok === false) return 1
   return 0
 }
 

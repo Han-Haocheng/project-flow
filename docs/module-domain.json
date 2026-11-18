@@ -785,7 +785,8 @@
         "test/t-20261114212916-e2e-real.test.mjs",
         "test/t-20261113153750-worktree.test.mjs",
         "test/t-20261115195135-worktree-lifecycle.test.mjs",
-        "test/t-20261115211300-precommit-perf.test.mjs"
+        "test/t-20261115211300-precommit-perf.test.mjs",
+        "test/t-20261118-gate-exit-code.test.mjs"
       ],
       "semantics": "CLI 与 MCP：唯一可执行是 flow（mcp-serve 子命令承载 MCP，bin/mcp.mjs 仅为已弃用的兼容别名），负责参数面、命令分发、输出契约与完整工作流编排。"
     },
