@@ -9,6 +9,7 @@ import { apply } from '../index.js'
 import { apply as applyTasks } from '../tasks.js'
 import { apply as applyGates } from '../gates.js'
 import { apply as applyExperiments } from '../experiments.js'
+import { roleSurfaceReason } from '../lib/host/enforce.mjs'
 
 function project(label, flowMode) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-mode-' + label + '-'))
@@ -93,4 +94,14 @@ test('preset 注册成功且组合显式含 tool-subagent-control（send_message
     const skill = spec.plugins.find((row) => row.name === '@deepseek-ai/dsh-skill-filesystem')
     if (skill !== undefined) assert.ok(String(skill.config.customSkillDirs?.[0] ?? '').endsWith('/skills'), spec.id + ' 技能源应指向仓库 skills/')
   }
+})
+
+test('最小权限：lead/analyzer/reviewer 禁 terminal/bash，implementer 允许', () => {
+  const exec = (preset, name) => ({ name, agent: { session: { header: { agentPreset: preset } } } })
+  for (const preset of ['pf-lead', 'pf-analyzer', 'pf-reviewer']) {
+    assert.match(String(roleSurfaceReason(exec(preset, 'terminal_open'))), /不提供终端/)
+    assert.match(String(roleSurfaceReason(exec(preset, 'bash'))), /不提供终端/)
+  }
+  assert.equal(roleSurfaceReason(exec('pf-implementer', 'terminal_open')), undefined)
+  assert.equal(roleSurfaceReason(exec('pf-worker', 'bash')), undefined)
 })
