@@ -2607,10 +2607,11 @@ check('TasksCard: an unknown task status bucket still renders', () => {
   assert.equal(collect(card, 'project-flow-taskRow').length, 0);
 });
 
-check('TasksCard: empty tasks render the generic ledger copy', () => {
+check('TasksCard: empty tasks render the explicit no-cards copy', () => {
   const card = probe.TasksCard({ tasks: probe.normalize({}).tasks, t, now: NOW });
   const body = JSON.stringify(card);
-  assert.ok(body.includes('任务台账里还没有任务。'), 'empty stage copy missing');
+  // T-20261118130000: an empty domain now says 无卡, not the generic ledger copy.
+  assert.ok(body.includes('无卡'), 'empty domain copy missing');
   assert.ok(!body.includes('JSON'), 'empty copy still names a JSON ledger');
   assert.equal(collect(card, 'project-flow-taskRow').length, 0);
 });
