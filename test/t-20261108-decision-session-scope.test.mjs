@@ -182,6 +182,7 @@ test('flow_decision：子会话只能 ask（propose），answer 仍被拒；主�
   const { root, contract } = freshProject('tool-role')
   const decisionTool = harness.toolDefs.get('flow_decision')
   assert.ok(decisionTool, 'flow_decision 必须注册')
+  assert.ok(decisionTool.parameters.properties.task, 'flow_decision list 必须暴露 task 过滤参数（与 CLI --task 对齐）')
   const mainAgent = harness.addRoot('session-main', root)
   const subAgent = { id: 'session-child', session: { cwd: root, header: { origin: 'subagent', delegationDepth: 1, parentSession: 'session-main' } } }
   const subExec = { agent: subAgent }
