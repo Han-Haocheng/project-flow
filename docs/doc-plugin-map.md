@@ -51,9 +51,9 @@
 | 38 | `skills/*.md` 的 gate 段落 | `--fast/--scope/--step` 语法 | `bin/flow.mjs` gate.run flags 含 fast/scope/step | 一致 | 不改 |
 | 39 | `skills/usage §4` decision | `flow decision update <id> --gate` | `commandKeys()` 含 `decision.update`；SPEC 含 gate | 一致 | 不改 |
 | 40 | `skills/usage §5` unit | `flow unit list|show|verify|add <file> --anchor` | `commandKeys()` 含 unit.* | 一致 | 不改 |
-| 41 | `docs/agent-context.md` §1.3 / `skills/role-*.md` | 四角色四预设（pf-lead/analyzer/implementer/reviewer），pf-worker 为别名 | `index.js` 当前只注册 `pf-worker`/`pf-lead`；三个新预设未注册 | 实现缺失 | 文档按冻结写；host-runtime 落地后复核 |
+| 41 | `docs/agent-context.md` §1.3 / `skills/role-*.md` | 四角色四预设（pf-lead/analyzer/implementer/reviewer），pf-worker 为别名 | `index.js:774-777` 已注册 `pf-analyzer`/`pf-implementer`/`pf-reviewer` 与别名 `pf-worker`（另有 `pf-lead`） | 一致 | 不改 |
 | 42 | 角色技能挂载 | 四份 `skills/role-*.md` 由预设技能源提供 | `lib/host/skills.mjs` 的 `SKILL_META` 仍是两个内嵌技能，新文件不会自动挂载 | 实现缺失 | 文件已建；host-runtime 补注册名 |
-| 43 | `flow task dispatch --role …` | 按阶段自动选 preset（dispatch.presets.analyzer/implementer/reviewer） | 现有命令是 `task dispatch-queue --role` 等四段，没有 `task dispatch` 汇总入口 | 实现缺失 | 文档按冻结接口写；cli/host 落地后复核 |
+| 43 | `flow task dispatch --role …` | 按阶段自动选 preset（dispatch.presets.analyzer/implementer/reviewer） | `task dispatch` 已进 CLI 分发表（`bin/flow.mjs:744`），契约形状尚未登记（DATA_SHAPES 只有 dispatch-queue/ack/close/list） | 实现缺失（在途） | 文档按冻结接口写；契约登记后复核 |
 | 44 | `pf-worker` 别名 | 别名保留一个版本周期，指向 pf-implementer | 代码仍以 `pf-worker` 注册；`dispatch.presets.implementer` 可继续指向它 | 一致（过渡期） | 不改；别名退役时再更新 |
 | 45 | `docs/lead-mode.md:38` 组合来源 | 与 analyzer/implementer/reviewer 同一机制，pf-worker 为别名 | 注册机制一致（排除法组合），当前实际注册两个 | 一致 | 已改写措辞；数量随第 41 行落地 |
 
