@@ -11,7 +11,8 @@
     "foundation": {
       "title": "基础层（框架与共享语义）",
       "modules": [
-        "framework"
+        "framework",
+        "units"
       ]
     },
     "ledger": {
@@ -41,7 +42,8 @@
       "title": "交互层（面板/CLI）",
       "modules": [
         "panel",
-        "cli"
+        "cli",
+        "modes"
       ]
     },
     "support": {
@@ -241,7 +243,6 @@
         "cordis.patch.yml",
         "package.json",
         "scripts/module-domain.mjs",
-        "docs/",
         "scripts/commit-scope.mjs",
         "lib/host/",
         "test/t-20261113-aspect-waiter.test.mjs",
@@ -249,15 +250,11 @@
         "scripts/worktree-new.mjs",
         "scripts/worktree-merge.mjs",
         "test/t-20261114-worktree.test.mjs",
-        "lib/units/",
-        "lib/modes/",
-        "test/t-20261114-units.test.mjs",
-        "test/t-20261115-modes.test.mjs",
         "test/t-20261116-card-schema.test.mjs",
         "scripts/migrate-card-fields.mjs",
         "test/t-20261115102534-02-resume-scan.test.mjs",
         "test/t-20261116-preset-composition.test.mjs",
-        "test/t-20261118-mode-surface.test.mjs",
+
         "test/t-20261118-memory-bridge.test.mjs",
         "test/fixtures/standard-preset-plugins.json",
         "test/fixtures/standard.patch.yml",
@@ -762,12 +759,38 @@
       ],
       "semantics": "CLI 与 MCP：唯一可执行是 flow（mcp-serve 子命令承载 MCP，bin/mcp.mjs 仅为已弃用的兼容别名），负责参数面、命令分发、输出契约与完整工作流编排。"
     },
+    "modes": {
+      "title": "插件模式（uninitialized / simple / multi）",
+      "owns": [
+        "lib/modes/"
+      ],
+      "shared": [],
+      "sections": {},
+      "tests": [
+        "test/t-20261115-modes.test.mjs",
+        "test/t-20261118-mode-surface.test.mjs"
+      ],
+      "semantics": "三模判定与能力面：uninitialized 只读、simple 轻量、multi 全功能。"
+    },
+    "units": {
+      "title": "单元与切片模型",
+      "owns": [
+        "lib/units/"
+      ],
+      "shared": [],
+      "sections": {},
+      "tests": [
+        "test/t-20261114-units.test.mjs"
+      ],
+      "semantics": "单元/切片/层归属与 edit_unit 的行范围模型。"
+    },
     "docs": {
       "title": "文档与技能（契约正文 / README / 内嵌技能）",
       "owns": [
         "CONTRACT.md",
         "README.md",
-        "skills/"
+        "skills/",
+        "docs/"
       ],
       "shared": [],
       "sections": {},
