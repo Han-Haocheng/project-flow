@@ -32,7 +32,7 @@ stderr 只在极少数非契约场景出现（见 §8）。
 | 字段 | 类型 | 语义 |
 |---|---|---|
 | `schemaVersion` | integer | 契约版本。**破坏性变更才 +1**；前端据此判断兼容性 |
-| `ok` | boolean | 命令是否成功；**与退出码 0 等价但独立**（`gate run` 门禁失败仍是 ok:true） |
+| `ok` | boolean | 命令是否成功；普通命令与退出码 0 等价。**例外（本次契约变更）**：`gate run` 门禁失败时信封 `ok:true`（命令执行完成）、`data.ok=false`，但**进程退出码为 1**（不再用 exit 0 表达门禁失败） |
 | `data` | 见 §4 | 仅成功信封；形状按命令登记，命令失败时**不出现** |
 | `error` | object | 仅失败信封；`code` 是机器判据（见 §2），`message` 是人类文案 |
 | `warnings` | array<string> | 恒为数组（可为空）；诊断只走这里，不写 stderr |
@@ -42,7 +42,7 @@ stderr 只在极少数非契约场景出现（见 §8）。
 
 ## 2 退出码
 
-成功/失败与退出码分开表达：`data.ok` 说业务结果，退出码说进程结果。
+成功/失败与退出码分开表达：`data.ok` 说业务结果，退出码说进程结果。**`gate run` 的失败语义（T-20261118 契约变更）**：`data.ok=false` + exit 1；`--step`/`--scope`/`--phase` 同规则；`--json` 仍为 `{ok:true,data,warnings}`，便于脚本读取步骤明细。
 
 | 退出码 | 含义 | error.code |
 |---|---|---|

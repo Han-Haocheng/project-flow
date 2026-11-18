@@ -298,7 +298,7 @@ test('CLI：gate run --fail-fast 覆盖默认分段执行', async () => {
     ],
   })
   const slow = runCli(root, ['gate', 'run', 'chain', '--json'])
-  assert.equal(slow.code, 0, '门禁失败不改变退出码（由 ok 字段表达）')
+  assert.equal(slow.code, 1, '门禁失败必须 exit 1（契约变更）；仍用 data.ok 表达明细')
   const slowRun = JSON.parse(slow.stdout).data
   assert.equal(slowRun.steps.length, 2)
   assert.equal(slowRun.failFast, false)

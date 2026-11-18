@@ -61,7 +61,7 @@ test('关键归属不漂移（抽五个最容易被误改的文件）', () => {
     ['description', 'lib/desc.mjs'],
     ['panel', 'lib/state-snapshot.mjs'],
     ['store', 'lib/core.mjs'],
-    ['framework', 'index.js'],
+    ['host-runtime', 'index.js'],
   ]
   for (const [moduleName, file] of expectations) {
     assert.ok((modules[moduleName].owns ?? []).includes(file), `${moduleName} 应独占 ${file}`)

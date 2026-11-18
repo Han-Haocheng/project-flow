@@ -151,13 +151,13 @@ test('信封：失败路径只带 error，退出码按 error.code 映射', () =>
   }
 })
 
-test('信封：gate run 的门禁失败仍是 ok:true / exit 0，用 data.ok 表达', () => {
+test('信封：gate run 的门禁失败 ok:true 但 exit 1，用 data.ok 表达', () => {
   const root = tempRoot('gate-ok')
   initProject(root, { name: 'gok' })
   const added = run(root, ['gate', 'add', '--id', 'boom', '--title', 'B', '--phase', 'manual', '--step', 'fail=exit 3', '--json'])
   assert.equal(added.code, 0, added.stderr)
   const result = run(root, ['gate', 'run', 'boom', '--json'])
-  assert.equal(result.code, 0, '门禁失败不改变退出码：' + result.stderr)
+  assert.equal(result.code, 1, '门禁失败必须非 0 退出码：' + result.stderr)
   assert.deepEqual(validateInvocation('gate.run', result.json), [])
   assert.equal(result.json.ok, true, '命令本身成功')
   assert.equal(result.json.data.ok, false, '门禁结果用 data.ok 表达')
@@ -442,6 +442,7 @@ test('契约形状：每条命令真实 --json 输出都符合登记形状', () 
   expect('check.experiments', ['check', 'experiments'])
   expect('check.decisions', ['check', 'decisions'])
   expectErrorRun('check.description', ['check', 'description'])
+  run(root, ['mode', 'set', 'multi', '--json'])
   expectErrorRun('gate.rules', ['gate', 'rules'], ['check', 'exitCode'])
   fs.writeFileSync(path.join(root, 'b.txt'), 'y\n')
   git(['add', 'b.txt'])
@@ -641,6 +642,7 @@ test('字段出现条件：变体路径的形状（archive closed / heartbeat cr
   assert.equal(shown.json.data.path, 'lib/a.mjs')
   assert.equal(typeof shown.json.data.semantics, 'string')
 
+  run(root, ['mode', 'set', 'multi', '--json'])
   // 4) exp.productize 幂等：第二次 already:true（首调 already:false）
   const exp = run(root, ['exp', 'add', '--title', 'T1', '--hypothesis', 'H', '--direction', 'D', '--expected', 'E',
     '--primary-metric', 'M', '--guardrail', 'G', '--falsify', 'F', '--window-days', '7', '--stop-loss', 'S', '--json'])

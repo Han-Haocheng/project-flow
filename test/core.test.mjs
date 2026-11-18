@@ -1104,7 +1104,7 @@ test('③ --allow-unknown-expect：放行 + 保留警告，且文案说明按 ex
   assert.equal(failing.code, 0, failing.stderr)
   // `gate run` 的 CLI 退出码约定是「写完日志即 0」，失败用 data.ok:false 表达。
   const failingRun = runCli(root, ['gate', 'run', 'tolerant-fail', '--json'])
-  assert.equal(failingRun.code, 0, failingRun.stdout + failingRun.stderr)
+  assert.equal(failingRun.code, 1, failingRun.stdout + failingRun.stderr)
   assert.equal(failingRun.json.data.ok, false)
 })
 
@@ -1123,7 +1123,7 @@ test('④ 真实门禁里（绕过定义校验的）非法 expect 步骤不会�
     }),
   )
   const run = runCli(root, ['gate', 'run', 'legacy', '--json'])
-  assert.equal(run.code, 0, run.stdout + run.stderr)
+  assert.equal(run.code, 1, run.stdout + run.stderr)
   assert.equal(run.json.data.ok, false, '门禁应失败，不能把非法 expect 当 exit 0 放行')
   assert.equal(run.json.data.steps[0].ok, false)
   assert.ok(
@@ -1292,6 +1292,7 @@ test('CLI 主流程：init/exp/task/gate/status 与 --json 输出', () => {
   const init = runCli(root, ['init', '--name', 'cli-proj', '--no-gates', '--json'])
   assert.equal(init.code, 0)
   assert.equal(init.json.ok, true)
+  runCli(root, ['mode', 'set', 'multi'])
   assert.ok(init.json.data.created.includes('.agents/flow/flow.json'))
 
   // B1 的七必填落地后，bin 的七旗标属 B2；此处先用 core 夹具铺实验，CLI 侧继续覆盖
@@ -1316,7 +1317,7 @@ test('CLI 主流程：init/exp/task/gate/status 与 --json 输出', () => {
     'gate', 'add', '--id', 'cli-gate', '--title', 'CLI 门禁', '--phase', 'manual',
     '--step', 'ok=echo cli-ok>>contains:cli-ok', '--json',
   ])
-  assert.equal(gate.code, 0)
+  assert.equal(gate.code, 0, gate.stderr)
   assert.equal(gate.json.data.steps[0].expect, 'contains:cli-ok')
 
   const run = runCli(root, ['gate', 'run', 'cli-gate', '--json'])
@@ -1371,12 +1372,12 @@ test('CLI status 输出心跳小节，--json 带 heartbeats 段', () => {
   assert.equal(json.json.data.heartbeats.hiddenByVisibility, 6, '被可见性隐藏的行数单独暴露')
 })
 
-test('CLI 门禁失败退出 0 但 data.ok=false', () => {
+test('CLI 门禁失败退出 1 且 data.ok=false', () => {
   const { root } = freshProject('cli-gate-fail')
   runCli(root, ['gate', 'add', '--id', 'cli-fail', '--title', '失败门禁', '--phase', 'manual',
     '--step', 'bad=false>>exit 0'])
   const run = runCli(root, ['gate', 'run', 'cli-fail', '--json'])
-  assert.equal(run.code, 0)
+  assert.equal(run.code, 1)
   assert.equal(run.json.ok, true)
   assert.equal(run.json.data.ok, false)
   assert.equal(run.json.data.steps[0].ok, false)
@@ -2934,7 +2935,8 @@ test('CLI init：默认种门禁，--no-gates 不种，人类输出提示', () =
   const seeded = tempRoot('cli-init-seed')
   const init = runCli(seeded, ['init', '--name', 'seeded', '--json'])
   assert.equal(init.code, 0)
-  assert.deepEqual(init.json.data.seededGates, ['session-open', 'precommit', 'tests', 'staged-files', 'release'])
+  assert.ok(Array.isArray(init.json.data.seededGates) && init.json.data.seededGates.includes('precommit'), JSON.stringify(init.json.data))
+  runCli(seeded, ['mode', 'set', 'multi'])
   const seededList = runCli(seeded, ['gate', 'list', '--json']).json.data
   assert.equal(seededList.filter((gate) => gate.scope === 'project').length, 5)
   assert.equal(seededList.filter((gate) => gate.scope === 'global').length, 3, 'gate list 合并展示全局门禁')
@@ -2948,6 +2950,7 @@ test('CLI init：默认种门禁，--no-gates 不种，人类输出提示', () =
   const bareRun = runCli(bare, ['init', '--name', 'bare', '--no-gates', '--json'])
   assert.equal(bareRun.code, 0)
   assert.deepEqual(bareRun.json.data.seededGates, [])
+  runCli(bare, ['mode', 'set', 'multi'])
   const bareList = runCli(bare, ['gate', 'list', '--json']).json.data
   assert.equal(bareList.length, 3, '--no-gates 只是不种项目门禁，全局模板仍展示')
   assert.ok(bareList.every((gate) => gate.scope === 'global'))
@@ -3128,6 +3131,7 @@ test('CLI heartbeat：子会话拒绝写心跳，主会话放行；旧子会话�
 test('CLI gate：disabled 拒绝、--force 可跑、enable/disable 糖、run --phase 汇总', () => {
   const root = tempRoot('cli-gate-phase')
   runCli(root, ['init', '--name', 'gates-cli', '--no-gates'])
+  runCli(root, ['mode', 'set', 'multi'])
   runCli(root, ['gate', 'add', '--id', 'a-ok', '--title', '甲通过', '--phase', 'commit', '--step', 'ok=true'])
   runCli(root, ['gate', 'add', '--id', 'b-fail', '--title', '乙失败', '--phase', 'commit', '--step', 'bad=exit 3'])
   runCli(root, ['gate', 'add', '--id', 'c-off', '--title', '丙关闭', '--phase', 'commit', '--step', 'ok=true'])

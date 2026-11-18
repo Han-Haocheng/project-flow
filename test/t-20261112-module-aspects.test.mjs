@@ -140,7 +140,7 @@ test('aspect 数量超过上限 6 必须报红（刹车不是目标）', () => {
 
 test('孤儿区段必须报红：定义了却没有任何模块引用', () => {
   const file = withData((copy) => {
-    delete copy.modules.framework.sections['index.js']
+    delete copy.modules['host-runtime'].sections['index.js']
   })
   const result = run(['verify', '--data', file])
   assert.equal(result.status, 1)
