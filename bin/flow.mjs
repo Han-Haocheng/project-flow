@@ -467,7 +467,9 @@ const BUILTIN_CHECKS = Object.freeze([
   }),
 ])
 
-const SIMPLE_SKIPS = new Set(['task', 'gate', 'decision', 'desc', 'aspect', 'heartbeat', 'unit', 'exp', 'dispatch'])
+/* T-20261118-modes：三模模型里 simple 仍有写权限（canWrite=true）；旧 simple 的整命令跳过
+   与能力表冲突，已停用。门禁/派工能力由 capabilities 在各自入口裁剪。 */
+const SIMPLE_SKIPS = new Set()
 
 async function dispatch(ctx, parsed) {
   const [command, action] = parsed.positional

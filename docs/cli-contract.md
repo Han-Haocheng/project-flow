@@ -102,6 +102,7 @@ stderr 只在极少数非契约场景出现（见 §8）。
 | flow task update | 记录 task |
 | flow task claim | 记录 task（追加一条 open claim 回执） |
 | flow task release | 记录 task（关闭匹配 agent 的 claim 回执，可携带产物指针） |
+| flow task dispatch | 记录 task + dispatch{role,owner,from,to,artifact} |
 | flow task art | 联合（put：记录 task；list：数组<记录 artifact>；show：对象（必填 task·role·artifact·content）） |
 | flow task dispatch-queue | 记录 task（写入一条未关闭工单） |
 | flow task dispatch-ack | 记录 task（工单 ackedAt + 同批 open claim；可选 session/requester） |
@@ -147,8 +148,8 @@ stderr 只在极少数非契约场景出现（见 §8）。
 | flow gate logs | 数组<记录 gateRun> |
 | flow gate install-hook | 对象（必填 hook·gitRoot·phase·installed·removed·changed·hooksPath —— hooksPath=core.hooksPath，null 表示 .git/hooks） |
 | flow gate card-format | 对象（必填 ok·cards·issues；可选 warnOnly —— issues 每项含 id/code/message/fix；--warn-only 下发现问题也 exit 0） |
+| flow gate docs-sync | 对象（必填 ok·issues·numericReport·checked —— issues 每项 code/file/line/name/fix；checked={files,commands,tools}；--warn-only 下发现问题也 exit 0） |
 | flow gate seed-migrate | 对象（必填 changed·refreshed·inserted·gate·steps —— steps 为 precommit 的步骤 id 序列；--refresh-step <id> 必须配 --force） |
-| flow gate docs-sync | 对象（必填 ok·warnOnly·issues·numericReport·checked —— issues 每项含 code/file/line/name/fix；--warn-only 下发现问题也 exit 0） |
 | flow heartbeat start | 对象（必填 heartbeat 全字段·stack·counts·team·capture·unfinished·recentCaptured） |
 | flow heartbeat update | 对象（必填 heartbeat 全字段·stack·counts·team·capture·unfinished·recentCaptured） |
 | flow heartbeat end | 记录 heartbeat |
@@ -337,7 +338,7 @@ simple 三命令另有同构插件工具 `flow_new` / `flow_done` / `flow_list`�
 
 | 契约版本 | 日期 | 变更 |
 |---|---|---|
-| 1 | 2026-11-18 | 三模落地（`lib/modes/index.mjs`，a826709）与 `flow gate docs-sync`：文档里的命令/工具名以真源为准、模式名必须落在 `MODES`、precommit 步数声明须与种子一致；当前 99 条（以 `commandKeys()` 输出为准） |
+| 1 | 2026-11-18 | 三模落地（`lib/modes/index.mjs`，a826709）与 `flow gate docs-sync`：文档里的命令/工具名以真源为准、模式名必须落在 `MODES`、precommit 步数声明须与种子一致；当前 101 条（以 `commandKeys()` 输出为准） |
 | 1 | 2026-11-16 | 登记 `flow gate card-format`（卡结构 warn 模式）与 `flow gate seed-migrate`（card-format 步骤增量迁移，--refresh-step 收敛错误 run）；条数以 `node -e "import('./lib/cli/contract.mjs').then(m=>console.log(m.commandKeys().length))"` 输出为准 |
 | 1 | 2026-11-15 | 两线合并：T-20261115195135-02 新增 `flow worktree gc`（回收已合流/卡全 done 的树，`--dry-run` 只列清单）与 `flow worktree list --stale`，worktree 形状追加 cards/unmerged/cardDone；T-20261115110334 新增 `flow instruction list/ack`（与 HTTP ack 共用 `lib/instructions.mjs`，审计 actor=cli/panel）。纯增命令与字段，schemaVersion 不变；当前 95 条 |
-| 1 | 2026-11-12 | 首次冻结：信封 + schemaVersion + 全部命令（当前 91 条）的 data 形状 + 记录形状 + 退出码表 + 契约测试（T-20261112161101）；同日并入 `state`（前端快照）与 `gate rules`（规则防篡改） |
+| 1 | 2026-11-12 | 首次冻结：信封 + schemaVersion + 全部命令（当前 101 条）的 data 形状 + 记录形状 + 退出码表 + 契约测试（T-20261112161101）；同日并入 `state`（前端快照）与 `gate rules`（规则防篡改） |
