@@ -86,6 +86,7 @@ import { buildDefinition as buildSubtaskDefinition } from './lib/tools/subtasks.
 import { buildGitReadTool, buildRunTestsTool } from './lib/tools/testing.mjs'
 import { buildEditUnitTool } from './lib/tools/edit_unit.mjs'
 import { buildFlowDoneTool, buildFlowListTool, buildFlowNewTool } from './lib/tools/simple.mjs'
+import { buildMemoryRecallTool, buildMemoryRememberTool } from './lib/tools/memory.mjs'
 import { answerDecisionAndApply, applyVetoAnswer, vetoSubtask, vetoTask } from './lib/veto.mjs'
 import { commandNameOf, parseCommand } from './lib/commands.mjs'
 import {
@@ -814,7 +815,7 @@ export function apply(ctx, config) {
     registerTools(ctx, settings)
   registerToolDefinitions(ctx, {
     label: 'project-flow: testing tools',
-    build: () => filterToolsBySurface(settings.toolSurface, [buildRunTestsTool(), buildGitReadTool(), buildEditUnitTool(), buildFlowNewTool(), buildFlowDoneTool(), buildFlowListTool()]),
+    build: () => filterToolsBySurface(settings.toolSurface, [buildRunTestsTool(), buildGitReadTool(), buildEditUnitTool(), buildFlowNewTool(), buildFlowDoneTool(), buildFlowListTool(), buildMemoryRecallTool(ctx), buildMemoryRememberTool(ctx)]),
   })
   } catch (error) {
     warnMount(`tools: registration failed: ${brief(error)}`, ctx)
