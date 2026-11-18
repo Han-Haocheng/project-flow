@@ -46,8 +46,8 @@ stderr 只在极少数非契约场景出现（见 §8）。
 
 | 退出码 | 含义 | error.code |
 |---|---|---|
-| 0 | 成功（含 `gate run` 门禁失败：用 `data.ok` 表达） | — |
-| 1 | 用法错误 | `usage` / `check-failed` |
+| 0 | 成功。**`gate run` 门禁失败不用 0**：信封 `ok:true` + `data.ok=false`，进程退出码 1（T-20261118 契约变更） | — |
+| 1 | 用法错误；`gate run` 门禁失败（`data.ok=false`） | `usage` / `check-failed` |
 | 2 | 校验失败 | `invalid` / `conflict` |
 | 3 | 未找到 | `not-found` / `terminal` |
 | 4 | IO 或环境错误 | `io` |
