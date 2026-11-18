@@ -257,6 +257,7 @@
         "scripts/migrate-card-fields.mjs",
         "test/t-20261115102534-02-resume-scan.test.mjs",
         "test/t-20261116-preset-composition.test.mjs",
+        "test/t-20261118-mode-surface.test.mjs",
         "test/fixtures/standard-preset-plugins.json",
         "test/fixtures/standard.patch.yml",
         "test/t-20261115212959-skills.test.mjs"
@@ -524,7 +525,8 @@
         "test/t-20261116001000-gate-step-logs.test.mjs",
         "test/t-20261115194843-cli-compact.test.mjs",
         "test/t-20261116140000-card-format.test.mjs",
-        "test/t-20261116160000-gate-seed-migrate.test.mjs"
+        "test/t-20261116160000-gate-seed-migrate.test.mjs",
+        "test/t-20261116143000-docs-sync.test.mjs"
       ],
       "shared": [
         "lib/core.mjs",

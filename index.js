@@ -158,6 +158,8 @@ import {
 } from './lib/host/session.mjs'
 import { registerToolTrace } from './lib/host/tool-trace.mjs'
 import { buildPresetPlugins, resolvePresetRowsAsync } from './lib/host/presets.mjs'
+import { resolvePluginMode } from './lib/modes/index.mjs'
+import { filterToolsBySurface, surfaceOf } from './lib/host/surface.mjs'
 import { registerResumeScan } from './lib/host/resume.mjs'
 import { handleConfig, handleDecisionAnswer, handleGate, handleInit, handleInstruction, handleInstructionAck } from './lib/host/routes.mjs'
 import { applyTeamBoard, rememberTeamCaller, teamStatusFor } from './lib/host/team.mjs'
@@ -669,6 +671,14 @@ export function apply(ctx, config) {
     // new mount restricts again; a module-level set would skip that).
     restrictedAgents: new WeakSet(),
   }
+  /* T-20261118：三态模式唯一真源（lib/modes/index.mjs）→ 工具面清单。 */
+  const modeRoot = safeResolve('mode root', () => {
+    const dir = ctx.get('workingDirectory')
+    return typeof dir?.get === 'function' ? dir.get() : process.cwd()
+  }, process.cwd())
+  settings.pluginMode = safeResolve('plugin mode', () => resolvePluginMode({ root: modeRoot }), { mode: 'multi', source: 'fallback', capabilities: { canWrite: true, canGate: true, canDispatch: true, toolSurface: 'full' } })
+  settings.toolSurface = surfaceOf(settings.pluginMode)
+
   const captureState = captureEnabled ? createCaptureState() : null
   /* The tool handlers need the same state for `capture` diagnostics; null when
      capture is off (the status block then reports capture:null). */
@@ -803,7 +813,7 @@ export function apply(ctx, config) {
     registerTools(ctx, settings)
   registerToolDefinitions(ctx, {
     label: 'project-flow: testing tools',
-    build: () => [buildRunTestsTool(), buildGitReadTool(), buildEditUnitTool(), buildFlowNewTool(), buildFlowDoneTool(), buildFlowListTool()],
+    build: () => filterToolsBySurface(settings.toolSurface, [buildRunTestsTool(), buildGitReadTool(), buildEditUnitTool(), buildFlowNewTool(), buildFlowDoneTool(), buildFlowListTool()]),
   })
   } catch (error) {
     warnMount(`tools: registration failed: ${brief(error)}`, ctx)

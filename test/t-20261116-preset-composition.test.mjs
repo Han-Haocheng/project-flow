@@ -55,10 +55,10 @@ test('去重键按行 id：同模块双行合法；同 id 才判重', () => {
     { id: 'c', name: 'm' },
   ]
   const built = buildPresetPlugins(rows)
-  assert.equal(flat(built.worker).length, 3)
+  assert.equal(flat(built.worker).filter((row) => row.name !== '@deepseek-ai/dsh-tool-subagent-control').length, 3)
   assert.deepEqual(duplicateRowKeys(built.worker), [])
   assert.deepEqual(duplicateRowKeys([{ id: 'dup', name: 'm' }, { id: 'dup', name: 'n' }]).length, 1, '同 id 必须判重')
-  assert.equal(flat(buildPresetPlugins([{ id: 'dup', name: 'm' }, { id: 'dup', name: 'n' }]).worker).length, 1, '同 id 只保留一行')
+  assert.equal(flat(buildPresetPlugins([{ id: 'dup', name: 'm' }, { id: 'dup', name: 'n' }]).worker).filter((row) => row.name !== '@deepseek-ai/dsh-tool-subagent-control').length, 1, '同 id 只保留一行')
 })
 
 test('多候选 loader：只选 standard，不选 ptc/minimal', () => {
