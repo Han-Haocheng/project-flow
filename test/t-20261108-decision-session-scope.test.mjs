@@ -354,20 +354,12 @@ test('决策强制化：open 任务决策阻塞 queued-review→reviewing 与 re
   assert.equal(done.stage, 'done')
 })
 
-test('全局决策：创建允许暂缺 gate，关闭必须引用存在的全局门禁', () => {
+test('全局决策：创建必须带 gate，关闭必须引用存在的全局门禁', () => {
   const { root, contract } = freshProject('global')
-  const noGate = addDecision(root, contract, {
-    kind: 'approval',
-    question: '全局运行时策略是否批准？',
-    rationale: '全局决策要绑定全局门禁',
-    scope: 'global',
-  }).decision
-  assert.equal(noGate.scope, 'global')
-  assert.equal(noGate.gate, null)
   assert.throws(
-    () => answerDecision(root, contract, noGate.id, { choice: 'approve' }),
-    /必须引用全局门禁/,
-    'scope=global 但没 gate 时关闭必须拒绝',
+    () => addDecision(root, contract, { kind: 'approval', question: '全局无 gate？', rationale: '创建即拒', scope: 'global' }),
+    /必须带 --gate/,
+    'scope=global 创建时缺 gate 必须拒绝',
   )
   const badGate = addDecision(root, contract, {
     kind: 'approval',
@@ -393,8 +385,9 @@ test('全局决策：创建允许暂缺 gate，关闭必须引用存在的全局
     question: '全局策略三是否继续？',
     rationale: 'withdraw 也要引用有效门禁',
     scope: 'global',
+    gate: 'global-nope',
   }).decision
-  assert.throws(() => withdrawDecision(root, contract, withdrawn.id, { reason: '不做了' }), /必须引用全局门禁/)
+  assert.throws(() => withdrawDecision(root, contract, withdrawn.id, { reason: '不做了' }), /全局门禁不存在/)
   const closed = withdrawDecision(root, contract, withdrawn.id, { reason: '不做了', gate: 'global-git' })
   assert.equal(closed.status, 'withdrawn')
   assert.equal(closed.gate, 'global-git')
@@ -499,21 +492,44 @@ test('全局决策补绑：flow decision update 写 gateHistory；非法/非全�
   const { root, contract } = freshProject('bind-gate')
   const decision = addDecision(root, contract, {
     kind: 'approval',
-    question: '无 gate 的全局决策',
+    question: '补绑定的全局决策',
     rationale: '补绑定测试',
     scope: 'global',
+    gate: 'global-runtime',
   }).decision
-  assert.equal(decision.gate, null)
+  assert.equal(decision.gate, 'global-runtime')
   assert.throws(() => updateDecisionGate(root, contract, decision.id, { gate: 'global-nope' }), /全局门禁不存在/)
-  const bound = updateDecisionGate(root, contract, decision.id, { gate: 'global-runtime' })
-  assert.equal(bound.gate, 'global-runtime')
+  const bound = updateDecisionGate(root, contract, decision.id, { gate: 'global-git' })
+  assert.equal(bound.gate, 'global-git')
   assert.equal(Array.isArray(bound.gateHistory), true)
-  assert.equal(bound.gateHistory.at(-1).gate, 'global-runtime')
+  assert.equal(bound.gateHistory.at(-1).gate, 'global-git')
   assert.match(String(bound.gateHistory.at(-1).at), /^\d{4}-/)
   const answered = answerDecision(root, contract, decision.id, { choice: 'approve' })
   assert.equal(answered.status, 'answered')
-  assert.equal(answered.gate, 'global-runtime')
+  assert.equal(answered.gate, 'global-git')
 
   const taskScoped = addDecision(root, contract, { kind: 'input', question: '任务决策', rationale: '非全局' }).decision
   assert.throws(() => updateDecisionGate(root, contract, taskScoped.id, { gate: 'global-runtime' }), /不是全局决策/)
+})
+
+test('决策强制：open 决策阻塞 analyzing→queued-implementation，关闭后放行', () => {
+  const { root, contract } = freshProject('decision-block')
+  const task = addTask(root, contract, { title: '带决策卡', type: 'feat', stage: 'analyzing', mount: { kind: 'module', id: 'framework' } })
+  const asked = addDecision(root, contract, { kind: 'approval', question: '要上线吗？', rationale: '验收前确认', scope: 'task', blocks: [task.id], affects: ['src/x.js'] })
+  assert.throws(
+    () => updateTask(root, contract, task.id, { stage: 'queued-implementation' }, { actorRole: 'analyzer' }),
+    /等待 D-/,
+  )
+  answerDecision(root, contract, asked.decision.id, { choice: asked.decision.options[0]?.id ?? 'approve' })
+  assert.equal(updateTask(root, contract, task.id, { stage: 'queued-implementation' }, { actorRole: 'analyzer' }).stage, 'queued-implementation')
+})
+
+test('ask 侧：scope=global 未带 gate 直接拒绝并列出可选门禁', () => {
+  const { root, contract } = freshProject('ask-gate')
+  assert.throws(
+    () => addDecision(root, contract, { kind: 'approval', question: '全局问题？', rationale: '全局', scope: 'global' }),
+    /必须带 --gate.*global-runtime/,
+  )
+  const ok = addDecision(root, contract, { kind: 'approval', question: '全局问题2？', rationale: '全局', scope: 'global', gate: 'global-runtime' })
+  assert.equal(ok.decision.gate, 'global-runtime')
 })

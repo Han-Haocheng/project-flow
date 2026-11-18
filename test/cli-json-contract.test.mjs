@@ -406,8 +406,9 @@ test('契约形状：每条命令真实 --json 输出都符合登记形状', () 
   expect('decision.show', ['decision', 'show', decisionId])
   const globalDecision = expect('decision.ask', [
     'decision', 'ask', '--question', '全局门禁绑定？', '--kind', 'approval', '--rationale', '契约测试', '--scope', 'global',
+    '--gate', 'global-runtime',
   ])
-  expect('decision.update', ['decision', 'update', globalDecision.json.data.decision.id, '--gate', 'global-runtime'])
+  expect('decision.update', ['decision', 'update', globalDecision.json.data.decision.id, '--gate', 'global-git'])
   expect('decision.answer', ['decision', 'answer', decisionId, '--choice', 'a'])
   const withdrawn = expect('decision.ask', ['decision', 'ask', '--question', 'Q2', '--kind', 'input', '--rationale', 'R'])
   expect('decision.withdraw', ['decision', 'withdraw', withdrawn.json.data.decision.id, '--reason', 'R'])

@@ -253,7 +253,7 @@ export const SPEC = Object.freeze({
       flags: ['question', 'kind', 'default', 'recommendation', 'rationale', 'supersedes', 'scope', 'gate'],
       repeat: ['option', 'blocks', 'affects'],
     },
-    list: { flags: ['open', 'all', 'scope', 'status', 'verbose', 'limit'] },
+    list: { flags: ['open', 'all', 'scope', 'status', 'verbose', 'limit', 'task'] },
     show: { flags: ['id'] },
     update: { flags: ['id', 'gate', 'by'] },
     answer: { flags: ['id', 'choice', 'note', 'by', 'gate'] },
