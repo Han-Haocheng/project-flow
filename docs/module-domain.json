@@ -12,6 +12,7 @@
       "title": "基础层（框架与共享语义）",
       "modules": [
         "framework",
+        "host-runtime",
         "units"
       ]
     },
@@ -43,14 +44,16 @@
       "modules": [
         "panel",
         "cli",
-        "modes"
+        "modes",
+        "plugin-surface"
       ]
     },
     "support": {
       "title": "支撑层（备份/文档）",
       "modules": [
         "backup",
-        "docs"
+        "docs",
+        "tooling"
       ]
     }
   },
@@ -232,33 +235,7 @@
     "framework": {
       "title": "框架 / Host 装配",
       "owns": [
-        "index.js",
-        "tasks.js",
-        "gates.js",
-        "experiments.js",
-        "tui-host.js",
-        "lib/plugin/mount.mjs",
-        "lib/plugin/shared.mjs",
-        "dsh-plugin.json",
-        "cordis.patch.yml",
-        "package.json",
-        "scripts/module-domain.mjs",
-        "scripts/commit-scope.mjs",
-        "lib/host/",
-        "test/t-20261113-aspect-waiter.test.mjs",
-        "scripts/doc-counts.mjs",
-        "scripts/worktree-new.mjs",
-        "scripts/worktree-merge.mjs",
-        "test/t-20261114-worktree.test.mjs",
-        "test/t-20261116-card-schema.test.mjs",
-        "scripts/migrate-card-fields.mjs",
-        "test/t-20261115102534-02-resume-scan.test.mjs",
-        "test/t-20261116-preset-composition.test.mjs",
-
-        "test/t-20261118-memory-bridge.test.mjs",
-        "test/fixtures/standard-preset-plugins.json",
-        "test/fixtures/standard.patch.yml",
-        "test/t-20261115212959-skills.test.mjs"
+        "test/t-20261116-card-schema.test.mjs"
       ],
       "shared": [
         "lib/core.mjs",
@@ -270,9 +247,6 @@
         "lib/core.mjs": [
           "aggregate"
         ],
-        "index.js": [
-          "entry"
-        ],
         "bin/flow.mjs": [
           "entry"
         ],
@@ -281,16 +255,6 @@
         ],
         "CONTRACT.md": [
           "c1.1"
-        ],
-        "lib/host/shared.mjs": [
-          "workspace",
-          "http"
-        ],
-        "lib/host/session.mjs": [
-          "switches"
-        ],
-        "lib/host/enforce.mjs": [
-          "enforce"
         ]
       },
       "tests": [
@@ -306,6 +270,72 @@
         "test/t-20261112-module-owners.test.mjs"
       ],
       "semantics": "Host 装配：apply、路由、工具/技能/提示注册、权限面、子插件入口与清单。"
+    },
+    "host-runtime": {
+      "title": "宿主运行时（apply / 路由 / 工具与技能注册 / 权限面）",
+      "owns": [
+        "index.js",
+        "tui-host.js",
+        "lib/host/",
+        "test/t-20261118-memory-bridge.test.mjs",
+        "test/t-20261116-preset-composition.test.mjs",
+        "test/fixtures/standard-preset-plugins.json",
+        "test/fixtures/standard.patch.yml",
+        "test/t-20261115212959-skills.test.mjs"
+      ],
+      "shared": [],
+      "sections": {
+        "index.js": [
+          "entry"
+        ],
+        "lib/host/shared.mjs": [
+          "workspace",
+          "http"
+        ],
+        "lib/host/session.mjs": [
+          "switches"
+        ],
+        "lib/host/enforce.mjs": [
+          "enforce"
+        ]
+      },
+      "tests": [],
+      "semantics": "宿主运行时：apply 装配、JSON 路由、工具/技能/预设注册与权限收窄。"
+    },
+    "plugin-surface": {
+      "title": "插件面（清单 / 宿主前端 / 实验与门禁面板入口）",
+      "owns": [
+        "tasks.js",
+        "gates.js",
+        "experiments.js",
+        "lib/plugin/mount.mjs",
+        "lib/plugin/shared.mjs",
+        "dsh-plugin.json",
+        "cordis.patch.yml",
+        "package.json",
+        "test/t-20261113-aspect-waiter.test.mjs"
+      ],
+      "shared": [],
+      "sections": {},
+      "tests": [],
+      "semantics": "插件面：DSH 插件清单、宿主前端入口与面板挂载。"
+    },
+    "tooling": {
+      "title": "治理工具链（仓库脚本与迁移）",
+      "owns": [
+        "scripts/module-domain.mjs",
+        "scripts/commit-scope.mjs",
+        "scripts/doc-counts.mjs",
+        "scripts/worktree-new.mjs",
+        "scripts/worktree-merge.mjs",
+        "scripts/migrate-card-fields.mjs",
+        "test/t-20261114-worktree.test.mjs",
+        "test/t-20261115102534-02-resume-scan.test.mjs"
+      ],
+      "shared": [],
+      "sections": {},
+      "tests": [],
+      "semantics": "治理工具链：模块/文档计数、提交范围、worktree 与字段迁移脚本。"
     },
     "store": {
       "title": "存储基础（契约骨架 / 锁 / 原子写 / 路径 / 进程）",
