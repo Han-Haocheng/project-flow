@@ -534,3 +534,31 @@ test('ask 侧：scope=global 未带 gate 直接拒绝并列出可选门禁', () 
   const ok = addDecision(root, contract, { kind: 'approval', question: '全局问题2？', rationale: '全局', scope: 'global', gate: 'global-runtime' })
   assert.equal(ok.decision.gate, 'global-runtime')
 })
+
+test('choice 决策自动带 withdraw 出口；选它按 withdraw 记录', () => {
+  const { root, contract } = freshProject('choice-cancel')
+  const asked = addDecision(root, contract, {
+    kind: 'choice',
+    question: '选哪条路？',
+    rationale: '需要退路',
+    recommendation: 'a',
+    options: [
+      { id: 'a', label: 'A', impact: '走 A' },
+      { id: 'b', label: 'B', impact: '走 B' },
+    ],
+  }).decision
+  assert.equal(asked.options.some((option) => option.id === 'withdraw'), true)
+  assert.equal(asked.options.at(-1).label, '作废此决策')
+  const closed = answerDecision(root, contract, asked.id, { choice: 'withdraw' })
+  assert.equal(closed.status, 'withdrawn')
+  assert.match(closed.withdraw.reason, /作废/)
+
+  const noCancel = addDecision(root, contract, {
+    kind: 'choice', question: '没有退路？', rationale: '--no-cancel', recommendation: 'a',
+    options: [{ id: 'a', label: 'A', impact: 'a' }, { id: 'b', label: 'B', impact: 'b' }],
+    noCancel: true,
+  }).decision
+  assert.equal(noCancel.options.some((option) => option.id === 'withdraw'), false)
+  assert.equal(withdrawDecision(root, contract, noCancel.id, { reason: '旧决策也能 withdraw' }).status, 'withdrawn')
+})
+
