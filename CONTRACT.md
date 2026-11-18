@@ -827,7 +827,8 @@ agent **只能提议**：写法是往目标卡 `notes` 追加一行 `[auto-dispa
 
 **工具调用 trace（T-20261115111549）**：插件监听宿主 `session/event` 的 `tool/call`/`tool/result`（与宿主事件留痕同一套埋点），追加 `.agents/flow/tool-trace.jsonl`：`{at,tool,agent,session,args:{keys,lengths},status,durationMs,errorCode?}`；不记参数内容/密钥。默认开启，`FLOW_TOOL_TRACE=0` 关闭；文件超过 5MB 轮转为 `.1`。`flow trace summary [--since 24h]` 按工具/agent 输出次数、失败数与失败率；`--json` 返回 `{total,tools,agents}`。
 
-**mode：simple | full（T-20261115211221）**：`flow.json` 的 `mode` 字段；未显式时含 `.agents/cards/` 为 simple，否则 full。simple 只有三命令——`flow new <title>`（建卡 + worktree + 分支）、`flow done <id>`（rebase→测试→`git diff --check`→`merge --no-ff`→写回 sha→删树；持 `.agents/flow/merge.lock`，失败即中止主线不变）、`flow list`（进行中/待合流/已完成由 git 推导）；full 命令在 simple 下输出 `mode=simple 已跳过 X` 并 exit 0。`flow mode simple|full` 显式切换；full 台账保留不删。
+**mode：uninitialized | simple | multi（T-20261115211221，2026-11-18 三模收口）**：真源 `lib/modes/index.mjs` 的 `MODES = ['uninitialized','simple','multi']`，判定单点 `resolvePluginMode({root})`（返回 `{mode,source,reason,capabilities}`）。`uninitialized` = 无 `.agents/`、无 `flow/flow.json` 或 JSON 损坏：只读，写操作报 `code=usage` 并提示 `flow init`（默认落 simple，`flow init --multi` 落 multi）。`simple` 只有三命令——`flow new <title>`（建卡 + worktree + 分支）、`flow done <id>`（rebase→测试→`git diff --check`→`merge --no-ff`→写回 sha→删树；持 `.agents/flow/merge.lock`，失败即中止主线不变）、`flow list`（进行中/待合流/已完成由 git 推导）；full 命令面在 simple 下输出 `mode=simple 已跳过 X` 并 exit 0。`multi` = 全量（claim/回执、mount、门禁、dispatch）。写入面是 `flow mode set simple|multi`，落 `flow.json` 的 `flowMode` 键。
+**旧值别名（只读兼容，不再写入）**：`runtime.mode=off → uninitialized`、`runtime.mode=single → simple`、`runtime.mode=multi → multi`；顶层 `mode=simple → simple`、`mode=full` / `flowMode=full → multi`；缺字段默认 multi。命中旧值时 `source='legacy'` 并在 `reason` 提示改用 `flow mode set simple|multi`。详见 `docs/modes.md` §5。
 
 **preset：pf-worker / pf-lead（T-20261114214939 / T-20261115212101）**：两者都由 `index.js` 在 `agentPresets` 服务可用时程序化注册，共用排除规则——无 `dsh-tool-bash`、`dsh-tool-bash-persistent`、`dsh-tool-executor-ptc`（无 `run_code`）、无 `dsh-ops`；`dsh-tool-fs` 以 `{read:true,readImage:true,write:false,edit:false,applyPatch:false}` 挂载。`pf-worker` 用于实现者，`pf-lead` 用于主会话：只建卡/调度/看状态，保留全部 `flow_*`、`send_message`/`subagent`/`list_agents`/`interrupt_agent`/`todo_write` 与只读查看。主会话切换由用户 profile 的 `agentPreset` 决定，插件不自我切换。
 
@@ -1308,19 +1309,23 @@ worktree 即主工作区；失败时用 `git rev-parse --git-common-dir` 推导�
   （`visibility:'all'` 时为 0；空目录/`source:'none'` 也是 0）。读路径**零写入**：不删文件、
   不改内容、不动 mtime——隐藏只发生在内存投影里。
 
-### 3.5.2 运行模式（off / single / multi，T-20261115205827）
+### 3.5.2 运行模式（三模：uninitialized / simple / multi，T-20261118-modes 取代旧口径）
 
-`flow.json` 的 `runtime.mode`：`off|single|multi`（顶层 `mode` 已被 simple/full 占用），解析单点
-`resolveMode(contract)`（`lib/store/contract.mjs`）。缺省/坏值回退 `multi`（旧台账兼容：缺字段视为 multi）。
-注意 `sanitizeContract` 会把缺省 `runtime.mode` 补成 `multi`，所以 CLI `config explain` 的 `source` 恒为
-`project`；`source=default` 只出现在未经 sanitize 的裸契约（`resolveMode()` 单测路径）。
+`flow.json` 的 `flowMode` 是唯一写入键（`simple|multi`；`full` 是 `multi` 的旧写法），判定单点
+`resolvePluginMode({root})`（`lib/modes/index.mjs`，`MODES = ['uninitialized','simple','multi']` 唯一真源）。
+缺省/坏值/无台账一律回退只读语义，旧台账缺字段按 `multi` 解释。
 
-- `off`：**无台账**时工具报 `code=usage`（提示先 `flow init`），不自动建目录；**有台账且 `runtime.mode=off`** 时
-  `flow task` 写操作抛 `code=skipped`，不新建任务文件；gates 仅手动 run。
-- `single`：任务+阶段+门禁；跳过 claim/回执门与 mount 必填门（输出 `因 mode=single 跳过 …` warning）。
-- `multi`：全量（claim/回执、mount、round/attempt、聚合、worktree、决策阻塞）。
+- `uninitialized`：无 `.agents/`、无 `.agents/flow/flow.json` 或 JSON 损坏 → 只读；写操作报 `code=usage`
+  并提示 `flow init`（`--force` 重建，默认 simple，`--multi` 落 multi）。`flow mode set` 拒绝把台账设为
+  uninitialized。
+- `simple`：任务/卡三命令（`flow new|done|list`）；gate 与 dispatch 面关闭，full 命令输出
+  `mode=simple 已跳过 X` 并 exit 0。
+- `multi`：全量（claim/回执、mount、round/attempt、聚合、worktree、决策阻塞、门禁）。
 
-错误码：`skipped`（off 下写台账）、`invalid`（single 下要求 multi 能力）。详见 `docs/modes.md`。
+**旧值别名（只读兼容，不再写入）**：`runtime.mode=off → uninitialized`、`runtime.mode=single → simple`、
+`runtime.mode=multi → multi`；顶层 `mode=simple → simple`、`mode=full → multi`。命中任一旧键时
+`source='legacy'`，`reason` 提示改用 `flow mode set simple|multi`；`flow init` / `flow mode set` 会清掉旧键。
+详见 `docs/modes.md`。
 
 ### 3.5.1 判活口径：claims/心跳 与 aspect 锁是两套（2026-11-13）
 

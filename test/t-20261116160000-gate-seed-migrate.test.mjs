@@ -80,11 +80,12 @@ test('既有台账迁移后含该步：插在 description 之后，run 指向 no
   assert.equal(envelope?.data?.inserted, true, JSON.stringify(envelope))
   const gate = readGate(root)
   const ids = gate.steps.map((item) => item.id)
-  assert.deepEqual(ids, ['whitespace', 'description', 'card-format (warn)', 'custom-step'], '应插在 description 之后且保留原顺序')
+  assert.deepEqual(ids, ['whitespace', 'description', 'card-format (warn)', 'docs-sync (warn)', 'custom-step'], 'card-format 插在 description 之后、docs-sync 紧随其后，其余顺序不变')
   const step = gate.steps[2]
   assert.equal(step.run, EXPECTED_RUN)
   assert.equal(step.expect, 'exit 0')
   assert.equal(step.timeoutSeconds, 600)
+  assert.match(gate.steps[3].run, /gate docs-sync --warn-only/, 'docs-sync 必须紧跟在 card-format 之后')
 })
 
 test('跑两次不重复：第二次 changed=false，card-format 仍只有一步', () => {
@@ -107,10 +108,10 @@ test('自定义步骤保留：迁移只加一步，不改用户写法的 run/exp
   const run = runCli(root, ['gate', 'seed-migrate', '--json'])
   assert.equal(run.code, 0, run.stdout + run.stderr)
   const after = readGate(root)
-  assert.equal(after.steps.length, before.steps.length + 1, '只能新增 card-format 一步')
+  assert.equal(after.steps.length, before.steps.length + 2, '只能新增 card-format / docs-sync 两步')
   const custom = before.steps.find((item) => item.id === 'custom-step')
   assert.deepEqual(after.steps.find((item) => item.id === 'custom-step'), custom, '自定义步骤必须逐字保留')
-  assert.deepEqual(after.steps.filter((item) => item.id !== 'card-format (warn)').map((item) => item.id),
+  assert.deepEqual(after.steps.filter((item) => item.id !== 'card-format (warn)' && item.id !== 'docs-sync (warn)').map((item) => item.id),
     before.steps.map((item) => item.id), '其他步骤的相对顺序不变')
 })
 
@@ -140,13 +141,13 @@ test('--refresh-step 替换错误 run：按 id 命中并保留位置；缺 --for
   assert.equal(envelope?.data?.inserted, false, '已有 card-format 步骤时不得重复插入')
   const gate = readGate(root)
   const ids = gate.steps.map((item) => item.id)
-  assert.deepEqual(ids, ['whitespace', 'description', 'card-format (warn)', 'custom-step'], '位置与其他步骤不变')
+  assert.deepEqual(ids, ['whitespace', 'description', 'card-format (warn)', 'docs-sync (warn)', 'custom-step'], 'docs-sync 插在 card-format 之后，其余位置不变')
   const step = gate.steps[2]
   assert.equal(step.run, EXPECTED_RUN)
   assert.equal(step.expect, 'exit 0')
   assert.equal(step.timeoutSeconds, 120, '只换 run/expect，其他字段保留')
   assert.deepEqual(gate.steps[0], before.steps[0])
-  assert.deepEqual(gate.steps[3], before.steps[3])
+  assert.deepEqual(gate.steps[4], before.steps[3])
 
   // 3) 再刷新一次：已与目标一致，changed=false（幂等）。
   const again = runCli(root, ['gate', 'seed-migrate', '--refresh-step', 'card-format', '--force', '--json'])
