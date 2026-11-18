@@ -35,5 +35,5 @@
 
 ## 组合来源
 
-与 `pf-worker` 同一程序化注册机制（`index.js` 的 `agentPresets.register`），共用同一套排除规则：
+与 `pf-analyzer`/`pf-implementer`/`pf-reviewer` 同一程序化注册机制（`index.js` 的 `agentPresets.register`；`pf-worker` 为 `pf-implementer` 的旧别名），共用同一套排除规则：
 排除 `dsh-tool-bash`、`dsh-tool-bash-persistent`、`dsh-tool-executor-ptc`、`dsh-ops`；`dsh-tool-fs` 以只读配置挂载。

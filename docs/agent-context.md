@@ -51,6 +51,20 @@
 - 切换：`flow mode set simple|multi`（`uninitialized` 先 `flow init`）；不要再用 `flow config set runtime.mode`。
 - 能力差异、失败提示与回退见 `docs/modes.md`。
 
+## 1.3 四角色工作流（2026-11-18 冻结）
+
+四种固定角色 = 四个预设；派工按阶段由 `flow task dispatch --role analyzer|implementer|reviewer` 自动选 preset，不手工挑。
+`pf-worker` 保留为 `pf-implementer` 的**别名**一个版本周期（不删，避免现有派工断档）。
+
+| 角色 | 预设 | 阶段 | 工具面 | 技能 | 交接 |
+|---|---|---|---|---|---|
+| Lead | `pf-lead` | 全部（只建卡/派工/裁决/收口） | flow_status flow_task flow_gate flow_exp flow_decision flow_heartbeat flow_new flow_list flow_done read glob grep todo_write send_message list_agents ask_user_question；禁 bash/run_code/write/edit | `skills/role-lead.md` | 派工给 analyzer/implementer/reviewer；收口后向用户汇报 |
+| Analyzer | `pf-analyzer` | created / queued-analysis | read glob grep flow_status flow_task flow_subtask todo_write send_message list_agents；禁 write/edit/bash/run_code/gate | `skills/role-analyzer.md` | 写 `analysis` + 拆子卡，交回 Lead |
+| Implementer | `pf-implementer`（别名 `pf-worker`） | queued-implementation | bash read write edit glob grep run_tests flow_status flow_task flow_gate todo_write send_message；禁 push、禁 flow_decision | `skills/role-implementer.md` | 提交 + 自查，交 Reviewer |
+| Reviewer | `pf-reviewer` | queued-review | read glob grep flow_status flow_task todo_write send_message list_agents；禁 write/edit/bash/run_code/gate | `skills/role-reviewer.md` | accept → Lead 收口；reject/request-rebase → 同一 Implementer 修 |
+
+- 预设到技能的挂载：预设的技能源指向仓库 `skills/`；技能文件是流程真源。
+- 纪律不变：Lead 不亲自跑门禁/测试（派 gate-runner 或 Implementer），审查不改代码，实现不写决策。
 ## 2 门禁与基线
 
 ### 2.1 门禁定义与命令

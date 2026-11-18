@@ -7,7 +7,7 @@
 > 门禁步骤 `node bin/flow.mjs gate show precommit --json`；工具名 `grep -rho "name: 'flow_[a-z_]*'" lib/tools/*.mjs lib/host/tools.mjs | sort -u`；
 > 阶段集 `node -e "import('./lib/stage.mjs').then(m=>console.log(m.STAGE_IDS.join(',')))"`；计数 `node scripts/doc-counts.mjs`。
 
-统计：一致 20 · 文档过时 17 · 实现缺失 3（另 3 条为其它域待办，见文末）。
+统计：一致 22 · 文档过时 17 · 实现缺失 6（另见文末待办清单）。
 
 | # | 文档位置 | 文档声称 | 插件实际行为 | 判定 | 处理方式 |
 |---|---|---|---|---|---|
@@ -51,6 +51,11 @@
 | 38 | `skills/*.md` 的 gate 段落 | `--fast/--scope/--step` 语法 | `bin/flow.mjs` gate.run flags 含 fast/scope/step | 一致 | 不改 |
 | 39 | `skills/usage §4` decision | `flow decision update <id> --gate` | `commandKeys()` 含 `decision.update`；SPEC 含 gate | 一致 | 不改 |
 | 40 | `skills/usage §5` unit | `flow unit list|show|verify|add <file> --anchor` | `commandKeys()` 含 unit.* | 一致 | 不改 |
+| 41 | `docs/agent-context.md` §1.3 / `skills/role-*.md` | 四角色四预设（pf-lead/analyzer/implementer/reviewer），pf-worker 为别名 | `index.js` 当前只注册 `pf-worker`/`pf-lead`；三个新预设未注册 | 实现缺失 | 文档按冻结写；host-runtime 落地后复核 |
+| 42 | 角色技能挂载 | 四份 `skills/role-*.md` 由预设技能源提供 | `lib/host/skills.mjs` 的 `SKILL_META` 仍是两个内嵌技能，新文件不会自动挂载 | 实现缺失 | 文件已建；host-runtime 补注册名 |
+| 43 | `flow task dispatch --role …` | 按阶段自动选 preset（dispatch.presets.analyzer/implementer/reviewer） | 现有命令是 `task dispatch-queue --role` 等四段，没有 `task dispatch` 汇总入口 | 实现缺失 | 文档按冻结接口写；cli/host 落地后复核 |
+| 44 | `pf-worker` 别名 | 别名保留一个版本周期，指向 pf-implementer | 代码仍以 `pf-worker` 注册；`dispatch.presets.implementer` 可继续指向它 | 一致（过渡期） | 不改；别名退役时再更新 |
+| 45 | `docs/lead-mode.md:38` 组合来源 | 与 analyzer/implementer/reviewer 同一机制，pf-worker 为别名 | 注册机制一致（排除法组合），当前实际注册两个 | 一致 | 已改写措辞；数量随第 41 行落地 |
 
 ## ⚠ 实现缺失清单（未改代码，待建卡派域）
 
@@ -61,3 +66,6 @@
 5. **CONTRACT 模式段**：§10（simple/full）与 §3.5.2（旧 runtime.mode）未随三模更新（不在本片写域）→ 文档/契约域另卡。
 6. **描述台账生成物**：`docs/project-description.md` 的「九阶段」需走 `flow desc` 更新，不能手改 → description 域。
 7. **README 用例数**：本片只同步一次（`doc-counts --fix`）；后续由测试提交者按脚本维护，勿手写 → 纪律项。
+8. **角色预设注册**：`index.js` 仍只注册 `pf-worker`/`pf-lead`；`pf-analyzer`/`pf-implementer`/`pf-reviewer` 与新工具面未落地 → host-runtime。
+9. **角色技能挂载**：`lib/host/skills.mjs` 的 `SKILL_META` 需加入四个 `role-*` 名称，否则文件存在但模型看不到 → host-runtime。
+10. **统一派工入口**：`flow task dispatch --role …` 未实现（现为 dispatch-queue/ack/close/list 四段）→ cli/host。

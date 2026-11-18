@@ -4,7 +4,7 @@
 > `MODES = ['uninitialized','simple','multi']`；
 > `resolvePluginMode({ root }) -> { mode, source, reason, capabilities }`；
 > `setPluginMode(root, mode, { init })` 写模式，`applyInitMode(root, { multi })` 在 init 后落默认模式。
-> 模式是**项目级流程强度**，与会话权限（agentPreset：`pf-lead`/`pf-worker`）正交。
+> 模式是**项目级流程强度**，与会话权限（agentPreset：`pf-lead`/`pf-analyzer`/`pf-implementer`/`pf-reviewer`，`pf-worker` 为 implementer 别名）正交。
 
 ## 1 判定条件（按优先级，实现见 `resolvePluginMode`）
 
