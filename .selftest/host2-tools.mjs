@@ -1040,23 +1040,33 @@ check(
     store.tasks?.recentDone?.every((row) => taskRowOk(row, { gate: true, dispatch: true })),
   JSON.stringify({ active: store.tasks?.active, draft: store.tasks?.draft, recentDone: store.tasks?.recentDone }),
 )
+// T-20261118130000：行键断言不再写死数量/位置，一律从 TASK_ROW_KEYS（同源常量）派生；
+// 以后新增行键只维护 TASK_ROW_KEYS 一处，这里自动跟随，并额外要求 4 个派生状态键在场。
+const DERIVED_ROW_KEYS = ['derivedStage', 'stageConflict', 'stageSource', 'stageEvidence']
+const expectedRowKeys = (extras = []) => [...TASK_ROW_KEYS, ...extras]
+const derivedKeysPresent = (keys) => DERIVED_ROW_KEYS.every((key) => keys.includes(key))
 const activeKeys = Object.keys(store.tasks?.active?.[0] ?? {})
 check(
-  'store payload: active row has exactly 16 keys with dispatch last',
-  activeKeys.length === 16 && activeKeys.at(-1) === 'dispatch',
-  JSON.stringify(activeKeys),
+  'store payload: active row keys = TASK_ROW_KEYS + dispatch last',
+  activeKeys.join(',') === expectedRowKeys(['dispatch']).join(',') && derivedKeysPresent(activeKeys),
+  JSON.stringify({ expected: expectedRowKeys(['dispatch']), actual: activeKeys }),
 )
 const draftKeys = Object.keys(store.tasks?.draft?.[0] ?? {})
 check(
-  'store payload: draft rows stay exactly 15 keys without dispatch',
-  draftKeys.length === 15 && Object.hasOwn(store.tasks?.draft?.[0] ?? {}, 'dispatch') === false,
-  JSON.stringify(draftKeys),
+  'store payload: draft row keys = TASK_ROW_KEYS without dispatch',
+  draftKeys.join(',') === expectedRowKeys().join(',') &&
+    derivedKeysPresent(draftKeys) &&
+    Object.hasOwn(store.tasks?.draft?.[0] ?? {}, 'dispatch') === false,
+  JSON.stringify({ expected: expectedRowKeys(), actual: draftKeys }),
 )
 const doneKeys = Object.keys(store.tasks?.recentDone?.[0] ?? {})
 check(
-  'store payload: recentDone dispatch comes before gate',
-  doneKeys.length === 17 && doneKeys.at(-2) === 'dispatch' && doneKeys.at(-1) === 'gate',
-  JSON.stringify(doneKeys),
+  'store payload: recentDone appends dispatch then gate after TASK_ROW_KEYS',
+  doneKeys.join(',') === expectedRowKeys(['dispatch', 'gate']).join(',') &&
+    derivedKeysPresent(doneKeys) &&
+    doneKeys.at(-2) === 'dispatch' &&
+    doneKeys.at(-1) === 'gate',
+  JSON.stringify({ expected: expectedRowKeys(['dispatch', 'gate']), actual: doneKeys }),
 )
 
 const activeRow = store.tasks?.active?.[0] ?? {}
