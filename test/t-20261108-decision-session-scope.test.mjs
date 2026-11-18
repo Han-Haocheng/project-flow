@@ -542,6 +542,7 @@ test('choice 决策自动带 withdraw 出口；选它按 withdraw 记录', () =>
     question: '选哪条路？',
     rationale: '需要退路',
     recommendation: 'a',
+    cancelable: true,
     options: [
       { id: 'a', label: 'A', impact: '走 A' },
       { id: 'b', label: 'B', impact: '走 B' },

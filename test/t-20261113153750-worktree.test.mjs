@@ -74,6 +74,7 @@ function freshRepo(label, { seeds = true } = {}) {
   if (seeds === false) initArgs.push('--no-gates')
   const init = spawnSync(process.execPath, [BIN, '--root', root, ...initArgs, '--json'], { cwd: root, encoding: 'utf8' })
   assert.equal(init.status, 0, init.stdout + init.stderr)
+  spawnSync(process.execPath, [BIN, '--root', root, 'mode', 'set', 'multi'], { cwd: root, encoding: 'utf8' })
   return root
 }
 

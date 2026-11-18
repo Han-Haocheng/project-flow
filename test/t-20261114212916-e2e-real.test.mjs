@@ -84,6 +84,7 @@ function gitRepo(label) {
 function flowRepo(label) {
   const root = gitRepo(label)
   runJson(root, ['--root', root, 'init', '--name', label, '--no-gates'])
+  runJson(root, ['--root', root, 'mode', 'set', 'multi'])
   const contract = loadContract(root).contract
   const decision = addDecision(root, contract, {
     question: 'e2e：改契约？',
@@ -178,6 +179,7 @@ test('顺序 B（先跑 precommit 再 add）：工作树已跟踪的 CONTRACT.md
 test('CLI 进程级：init/config/task/gate/decision ≥5 动词（JSON 信封 + 退出码）', () => {
   const root = tempDir('cli-verbs')
   const init = runJson(root, ['--root', root, 'init', '--name', 'e2e-real'])
+  runJson(root, ['--root', root, 'mode', 'set', 'multi'])
   assert.ok(Array.isArray(init.data.created) && init.data.created.includes('.agents/flow/flow.json'))
 
   const config = runJson(root, ['--root', root, 'config', 'set', 'dispatch.auto', 'true', '--actor', 'e2e', '--reason', 'e2e-real 开关'])

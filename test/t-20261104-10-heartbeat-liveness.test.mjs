@@ -542,12 +542,13 @@ test('GET state payload 兼容：heartbeats 仍是行数组，旧记录行为同
 test('session-open 门禁：死会话 heartbeat status --require-active 退出 1 → gate ok=false', () => {
   const root = tempRoot('gate-dead')
   initProject(root, { name: 'gate-dead' }) // seeds session-open / precommit
+  runCli(root, ['mode', 'set', 'multi'])
   const { contract } = loadContract(root)
   const live = hostHeartbeat(root, contract, 'gate-session')
   writeHeartbeat(root, 'gate-session', { ...live, pid: deadPid(), updated_at: new Date().toISOString() })
 
   const run = runCli(root, ['gate', 'run', 'session-open', '--json'], { DSH_SESSION_ID: 'gate-session' })
-  assert.equal(run.code, 0, run.stderr)
+  assert.equal(run.code, 1, run.stderr)
   assert.equal(run.json.data.ok, false, JSON.stringify(run.json.data.steps))
   assert.equal(run.json.data.steps[0].ok, false)
   assert.equal(run.json.data.steps[0].exit, 1)

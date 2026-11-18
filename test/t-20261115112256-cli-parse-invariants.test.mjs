@@ -16,6 +16,7 @@ function fresh(label) {
   ROOTS.push(root)
   const init = run(root, ['init', '--json'])
   assert.equal(init.code, 0, init.stderr)
+  run(root, ['mode', 'set', 'multi'])
   return root
 }
 
