@@ -12,6 +12,7 @@ import {
   parseStandardPresetDocument,
   readDiskStandardPlugins,
   resolvePresetRows,
+  resolvePresetRowsAsync,
 } from '../lib/host/presets.mjs'
 
 const HERE = path.dirname(new URL(import.meta.url).pathname)
@@ -105,4 +106,12 @@ test('fixture 与宿主真实 standard.patch.yml 同步（宿主不存在时显�
   }
   const sha = (file) => createHash('sha256').update(fs.readFileSync(file)).digest('hex')
   assert.equal(sha(YAML_FIXTURE), sha(installed), 'fixture 已过期：按 docs/simple-mode.md 刷新')
+})
+
+test('权威兜底：loader/磁盘都不可用时用 registry.readDocument(standard)', async () => {
+  const content = fs.readFileSync(YAML_FIXTURE, 'utf8')
+  const registry = { async readDocument(id) { assert.equal(id, 'standard'); return { agentPreset: 'standard', content } } }
+  const result = await resolvePresetRowsAsync({ get: () => undefined }, registry, path.join(HERE, 'fixtures/missing.yml'))
+  assert.equal(result.source, 'registry')
+  assert.equal(result.rows.length, FIXTURE.length)
 })

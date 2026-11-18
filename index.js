@@ -157,7 +157,7 @@ import {
   ROOT_SESSION_HEARTBEAT_ONLY,
 } from './lib/host/session.mjs'
 import { registerToolTrace } from './lib/host/tool-trace.mjs'
-import { buildPresetPlugins, presetMeta, resolvePresetRows } from './lib/host/presets.mjs'
+import { buildPresetPlugins, resolvePresetRowsAsync } from './lib/host/presets.mjs'
 import { registerResumeScan } from './lib/host/resume.mjs'
 import { handleConfig, handleDecisionAnswer, handleGate, handleInit, handleInstruction, handleInstructionAck } from './lib/host/routes.mjs'
 import { applyTeamBoard, rememberTeamCaller, teamStatusFor } from './lib/host/team.mjs'
@@ -715,41 +715,46 @@ export function apply(ctx, config) {
   mountJsonRoute(ctx, INSTRUCTION_ROUTE_PATH, 'instruction route', handleInstruction)
   mountJsonRoute(ctx, INSTRUCTION_ACK_ROUTE_PATH, 'instruction ack route', handleInstructionAck)
 
-  /* T-20261114144117：pf-worker = 当前 preset 组合去掉 bash 两个插件。优先程序化注册；
-     拿不到 roster 时只 warning，不碰用户 profile 配置。 */
-  const presetRegistry = ctx !== null && typeof ctx.get === 'function' ? ctx.get('agentPresets') : undefined
-  if (presetRegistry !== null && presetRegistry !== undefined && typeof presetRegistry.register === 'function') {
-    ctx.effect(() => {
+  /* T-20261114144117 / 2026-11-18：pf-worker/pf-lead 程序化注册。
+     根因：入口刻意不声明静态 inject，apply 时 agentPresets 往往尚未就绪；
+     旧代码 ctx.get('agentPresets') 为 undefined 就**静默整块跳过**，于是注册从未发生、
+     preset-source.json 永不落盘，会话恢复时 preset 解析不到 →「当前插件对应的 Agent 不可用」。
+     修法：用 ctx.inject(['agentPresets']) 延迟到服务就绪再注册；拿不到也写证据文件。 */
+  const writePresetEvidence = (payload, presetCtx = ctx) => {
+    try {
+      const dir = presetCtx.get('workingDirectory')
+      const root = typeof dir?.get === 'function' ? dir.get() : process.cwd()
+      if (typeof root !== 'string' || root === '') return
+      fs.mkdirSync(root + '/.agents/flow', { recursive: true })
+      fs.writeFileSync(root + '/.agents/flow/preset-source.json', JSON.stringify({ ...payload, at: new Date().toISOString() }, null, 2) + '\n')
+    } catch { /* evidence file is best-effort */ }
+  }
+  const registerPresets = (presetCtx) => {
+    const presetRegistry = presetCtx !== null && typeof presetCtx.get === 'function' ? presetCtx.get('agentPresets') : undefined
+    if (presetRegistry === null || presetRegistry === undefined || typeof presetRegistry.register !== 'function') {
+      warnMount('pf-worker/pf-lead skipped: agentPresets 服务不可用', presetCtx)
+      writePresetEvidence({ source: null, file: null, reason: 'agentPresets unavailable' }, presetCtx)
+      return
+    }
+    presetCtx.effect(() => {
       let dispose
       ;(async () => {
         try {
-          /* T-20261116：从标准预设的**行**继承 config，只做排除/只读化，不重建裸行。
-             旧实现只复制模块名，导致 persona/agent-instructions/fs-search/todo/plan-mode/subagent 缺必需 config，
-             两个预设整包加载失败；同时 pwsh 被重复带入。 */
-          const resolved = resolvePresetRows(ctx)
+          const resolved = await resolvePresetRowsAsync(presetCtx, presetRegistry)
           const built = buildPresetPlugins(resolved === null ? null : resolved.rows)
-          if (built !== null) {
-            const line = resolved.source === 'disk'
-              ? 'preset source=disk file=' + resolved.file
-              : 'preset source=loader'
-            try { if (typeof ctx.logger?.info === 'function') ctx.logger.info(line) } catch { /* logging is best-effort */ }
-            for (const warning of resolved.warnings ?? []) warnMount(warning, ctx)
-            try {
-              const dir = ctx.get('workingDirectory')
-              const root = typeof dir?.get === 'function' ? dir.get() : undefined
-              if (typeof root === 'string' && root !== '') {
-                const file = root + '/.agents/flow/preset-source.json'
-                const payload = { source: resolved.source, file: resolved.file ?? null, at: new Date().toISOString() }
-                if (resolved.warnings?.length) payload.warnings = resolved.warnings
-                fs.mkdirSync(root + '/.agents/flow', { recursive: true })
-                fs.writeFileSync(file, JSON.stringify(payload, null, 2) + '\n')
-              }
-            } catch { /* evidence file is best-effort */ }
-          }
           if (built === null) {
-            warnMount('pf-worker/pf-lead skipped: 未找到标准预设定义（loader/disk 均不可用），已跳过注册', ctx)
+            warnMount('pf-worker/pf-lead skipped: 未找到标准预设定义（loader/disk 均不可用），已跳过注册', presetCtx)
+            writePresetEvidence({ source: null, file: null, reason: 'standard preset rows unavailable' }, presetCtx)
             return
           }
+          const line = resolved.source === 'disk'
+            ? 'preset source=disk file=' + resolved.file
+            : resolved.source === 'registry'
+              ? 'preset source=registry document=standard'
+              : 'preset source=loader'
+          try { if (typeof presetCtx.logger?.info === 'function') presetCtx.logger.info(line) } catch { /* best-effort */ }
+          for (const warning of resolved.warnings ?? []) warnMount(warning, presetCtx)
+          writePresetEvidence({ source: resolved.source, file: resolved.file ?? null, warnings: resolved.warnings?.length ? resolved.warnings : undefined }, presetCtx)
           dispose = await presetRegistry.register({
             id: 'pf-worker',
             name: 'Project Flow Worker',
@@ -767,7 +772,7 @@ export function apply(ctx, config) {
               plugins: built.lead,
             })
           } catch (error) {
-            warnMount('pf-lead preset registration failed: ' + brief(error), ctx)
+            warnMount('pf-lead preset registration failed: ' + brief(error), presetCtx)
           }
           const workerDispose = dispose
           dispose = () => {
@@ -775,13 +780,20 @@ export function apply(ctx, config) {
             if (typeof leadDispose === 'function') Promise.resolve(leadDispose()).catch(() => {})
           }
         } catch (error) {
-          warnMount(`pf-worker preset registration failed: ${brief(error)}`, ctx)
+          warnMount('pf-worker preset registration failed: ' + brief(error), presetCtx)
+          writePresetEvidence({ source: null, file: null, reason: 'registration failed: ' + brief(error) }, presetCtx)
         }
       })()
       return () => {
         if (typeof dispose === 'function') Promise.resolve(dispose()).catch(() => {})
       }
     })
+  }
+  try {
+    if (typeof ctx.inject === 'function') ctx.inject(['agentPresets'], (scopeCtx) => registerPresets(scopeCtx))
+    else registerPresets(ctx)
+  } catch (error) {
+    warnMount('pf-worker/pf-lead skipped: ctx.inject failed: ' + brief(error), ctx)
   }
 
   // Optional services: a host without tools/skills/systemPrompt (or a plain
