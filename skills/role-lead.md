@@ -25,6 +25,19 @@ metadata:
 5. 阶段推进以台账为准：created/queued-analysis→analyzer；queued-implementation→implementer；queued-review→reviewer。
 6. 收口前检查两件事：①「该分析的结论是否已入记忆」——看 analyzer 回执里的 `mnemon_remember` 回执（id/ok）与失效条件，缺则打回同一 analyzer 补写；②「是否有 open 决策阻塞该卡」——`flow_decision list` 或卡上「等待 D-xxx」，有则**不得放行**，也不得代填答案（推荐项不是答案，关闭由用户或 lead 决定）。
 
+## 2.5 状态巡检节奏（纪律，不靠自觉）
+
+**触发时机（写死）**：① 会话开场首次回复前；② 每次派工前；③ 每次收口前；④ 收到子代理回执后；⑤ 长时间中断（>2h）恢复后；⑥ 发现本地提交明显增多时。
+
+**最小巡检集（只读，固定四条）**：
+1. `git log -1` + `git status --porcelain` + `git rev-list --count origin/main..HEAD`（基线 / 脏树 / 未推数量）
+2. `node bin/flow.mjs status`（任务总数与 draft/active/done、健康 warn 项）
+3. 活动卡：status 非 done/archived/cancelled 的 id + stage + owner
+4. 待决策：open 决策 id 与其阻塞对象
+
+**判读规则（命中任一必须先处理，再派新活）**：健康 warn 项 > 2；未推提交 > 50；活动卡里 owner 为空 > 3 张；存在 open 冲突决策。
+
+**输出约束**：巡检只读，不把原始输出搬进对话；只报结论与「需要动作的项」（含证据路径/sha）。
 ## 3 产出物写到哪
 
 - 决策：`flow_decision`（ask/answer 成对，答案不代填）；建决策沿用 §1.7 退路规则——可能被推翻用 `kind=approval`，`choice` 自带 `withdraw` 出口。

@@ -118,6 +118,14 @@
 - **建决策前先想退路**：可能被新事实推翻的用 `kind=approval`（approve/reject 天然有出口），不要用 `choice` 硬编三个选项——choice 的选项一旦定死就没退路（D-20261118-02 就是这样卡住的）。
 - **权限**：analyzer 只能 `ask`，不能 `answer`；关闭由 lead 或用户做，任何人不得代填答案。
 - **lead 收口**：有 open 决策阻塞该卡 → 不放行、不代填；把它作为阻塞项写进回执。
+## 1.8 Lead 状态巡检（纪律，非建议）
+
+lead 会话必须按固定节奏巡检工程状态，不允许长期不看。
+
+- **时机**：开场首次回复前 / 每次派工前 / 每次收口前 / 收到子代理回执后 / 中断 >2h 恢复后 / 本地提交明显增多时。
+- **最小巡检集（只读四条）**：`git log -1`+`git status --porcelain`+`git rev-list --count origin/main..HEAD`；`node bin/flow.mjs status`；活动卡（status 非 done/archived/cancelled 的 id+stage+owner）；open 决策 id 与阻塞对象。
+- **判读**：warn 项 >2、未推提交 >50、活动卡 owner 空 >3、存在 open 冲突决策 → 必须先处理再派新活。
+- **输出**：只报结论与需要动作的项，不搬原始输出/长日志。
 ## 2 门禁与基线
 
 ### 2.1 门禁定义与命令
