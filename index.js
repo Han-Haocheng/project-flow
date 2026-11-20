@@ -676,23 +676,52 @@ export function apply(ctx, config) {
   }
   /* T-20261118：三态模式唯一真源（lib/modes/index.mjs）→ 工具面清单。 */
   const modeRoot = safeResolve('mode root', () => {
+    const withStore = (candidate) => {
+      if (typeof candidate !== 'string' || candidate === '') return false
+      let dir = candidate
+      for (let i = 0; i < 6; i += 1) {
+        if (fs.existsSync(dir + '/.agents/flow') || fs.existsSync(dir + '/.agents/tasks')) return true
+        const parent = path.dirname(dir)
+        if (parent === dir) break
+        dir = parent
+      }
+      return false
+    }
+    const candidates = []
+    // 2) workingDirectory (may need a session argument; only accept a string)
     try {
       const dir = ctx.get('workingDirectory')
       const value = typeof dir?.get === 'function' ? dir.get() : undefined
-      if (typeof value === 'string' && value !== '') return value
-    } catch { /* host get(session) needs an argument */ }
+      if (typeof value === 'string' && value !== '') candidates.push({ root: value, from: 'workingDirectory' })
+    } catch { /* needs session argument */ }
+    // 1) session cwd from live agents (host get() without a session argument throws)
     try {
       const agents = ctx.get('agents')
       const list = typeof agents?.list === 'function' ? agents.list() : []
       for (const agent of Array.isArray(list) ? list : []) {
-        const cwd = agent?.session?.cwd
-        if (typeof cwd === 'string' && cwd !== '') return cwd
+        if (typeof agent?.session?.cwd === 'string' && agent.session.cwd !== '') candidates.push({ root: agent.session.cwd, from: 'agents.list' })
       }
-    } catch { /* no agents service */ }
+    } catch { /* no agents */ }
+    const hit = candidates.find((item) => withStore(item.root)) ?? candidates[0]
+    if (hit !== undefined) return hit.root
     return process.cwd()
   }, process.cwd())
+  const modeRootFrom = (() => {
+    try {
+      const agents = ctx.get('agents')
+      const list = typeof agents?.list === 'function' ? agents.list() : []
+      if (Array.isArray(list) && list.some((agent) => agent?.session?.cwd === modeRoot)) return 'agents.list'
+      const dir = ctx.get('workingDirectory')
+      if (typeof dir?.get === 'function' && dir.get() === modeRoot) return 'workingDirectory'
+    } catch { /* ignore */ }
+    return 'process.cwd'
+  })()
   settings.pluginMode = safeResolve('plugin mode', () => resolvePluginMode({ root: modeRoot }), { mode: 'multi', source: 'fallback', capabilities: { canWrite: true, canGate: true, canDispatch: true, toolSurface: 'full' } })
   settings.toolSurface = surfaceOf(settings.pluginMode)
+  try {
+    if (fs.existsSync(path.join(modeRoot, '.agents/flow')) === false) throw new Error('no store')
+    fs.writeFileSync(path.join(modeRoot, '.agents/flow/mode-debug.json'), JSON.stringify({ root: modeRoot, rootFrom: modeRootFrom, mode: settings.pluginMode?.mode, source: settings.pluginMode?.source, capabilities: settings.pluginMode?.capabilities, at: new Date().toISOString() }, null, 2) + '\n')
+  } catch { /* diagnostic only */ }
 
   const captureState = captureEnabled ? createCaptureState() : null
   /* The tool handlers need the same state for `capture` diagnostics; null when

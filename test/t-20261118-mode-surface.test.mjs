@@ -9,7 +9,7 @@ import { apply } from '../index.js'
 import { apply as applyTasks } from '../tasks.js'
 import { apply as applyGates } from '../gates.js'
 import { apply as applyExperiments } from '../experiments.js'
-import { roleSurfaceReason } from '../lib/host/enforce.mjs'
+import { restrictRoleSurface, roleSurfaceReason } from '../lib/host/enforce.mjs'
 
 function project(label, flowMode) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-mode-' + label + '-'))
@@ -128,6 +128,10 @@ test('mode root 回退链：workingDirectory 失败 → agents.list() 主会话 
   assert.ok(order.includes('workingDirectory') && order.includes('agents'), '两段回退都必须实际尝试：' + order.join(','))
   assert.ok(order.indexOf('workingDirectory') < order.indexOf('agents'), '必须先 workingDirectory 再 agents.list：' + order.join(','))
   assert.equal(names.includes('flow_memory_recall'), true, '回退到会话 cwd 后应解析为 multi（full surface），而不是 minimal；实际=' + [...names].sort().join(','))
+  const debug = JSON.parse(fs.readFileSync(path.join(root, '.agents/flow/mode-debug.json'), 'utf8'))
+  assert.equal(debug.mode, 'multi')
+  assert.equal(debug.rootFrom, 'agents.list')
+  assert.equal(debug.root, root)
 })
 
 test('mode root 全链不可用：回落 uninitialized，工具面 minimal', async () => {
@@ -153,4 +157,15 @@ test('mode root 全链不可用：回落 uninitialized，工具面 minimal', asy
     await wait(() => names.includes('flow_status'))
     assert.deepEqual([...names].sort(), ['flow_status'], '全链不可用应只剩 minimal 工具面')
   } finally { process.chdir(cwd) }
+})
+
+test('restrictRoleSurface：lead 的工具面直接 deny terminal/bash，implementer 不动', () => {
+  const denyCalls = []
+  const tools = { restrict(spec) { denyCalls.push(spec); return () => {} }, get: () => ({}) }
+  const makeAgent = (preset) => ({ session: { header: { agentPreset: preset } }, ctx: { get: (name) => (name === 'tools' ? tools : undefined) } })
+  restrictRoleSurface({}, makeAgent('pf-lead'))
+  assert.equal(denyCalls.length, 1)
+  assert.ok(denyCalls[0].deny.includes('terminal_open') && denyCalls[0].deny.includes('bash'))
+  restrictRoleSurface({}, makeAgent('pf-implementer'))
+  assert.equal(denyCalls.length, 1, 'implementer 不得被 restrict')
 })
