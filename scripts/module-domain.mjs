@@ -911,10 +911,23 @@ function main(rawArgv) {
   let argv = rawArgv.slice()
   const rootOption = takeOption(argv, '--root')
   argv = rootOption.argv
-  if (rootOption.value !== undefined) ROOT = path.resolve(rootOption.value)
   const dataOption = takeOption(argv, '--data')
   argv = dataOption.argv
-  if (dataOption.value !== undefined) DATA_FILE = path.resolve(ROOT, dataOption.value)
+  if (rootOption.value !== undefined) {
+    ROOT = path.resolve(rootOption.value)
+    // --root 之后必须重算默认台账：模块加载期那份是插件自身目录，不能跨根沿用。
+    DATA_FILE = path.join(ROOT, 'docs', 'module-domain.json')
+  }
+  if (dataOption.value !== undefined) {
+    const explicit = path.resolve(ROOT, dataOption.value)
+    const rel = path.relative(ROOT, explicit)
+    if (rel.startsWith('..') || path.isAbsolute(rel)) {
+      die('--data 必须位于 --root 之内：' + explicit + ' 不在 ' + ROOT + ' 下')
+    }
+    DATA_FILE = explicit
+  } else if (fs.existsSync(DATA_FILE) === false) {
+    die('该根下无模块台账（' + DATA_FILE + '）：先 flow init 或指定 --data <file>')
+  }
 
   const command = argv[0]
   if (command === 'verify') {
