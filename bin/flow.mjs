@@ -69,7 +69,7 @@ const CHECK_EXIT_BY_CODE = {
 const BOOL_FLAGS = new Set([
   'json', 'force', 'uninstall', 'yes', 'help', 'no-gates', 'require-active', 'dry-run', 'open', 'all', 'no-health',
   // T-20261108 D4：`desc plan/show/rebase`、`desc render --check`、`check description --strict`
-  'strict', 'show', 'rebase', 'rebuild', 'no-semantic-change', 'check',
+  'strict', 'show', 'rebase', 'rebuild', 'amend', 'no-semantic-change', 'check',
   // T-20261111155622：门禁步骤 expect 手误默认拒绝，只有显式开这个开关才容错
   'allow-unknown-expect',
   // 2026-11-12 裁定 3：门禁分结构/行为；门禁运行默认跑完全部步骤，--fail-fast 才首败即停。
@@ -97,7 +97,7 @@ const VALUE_FLAGS = new Set([
   'direction', 'primary-metric', 'guardrail', 'falsify', 'window-days', 'stop-loss',
   'learned', 'experiment', 'gate', 'flag', 'code', 'data',
   // T-20261108 D4：描述台账的取值参数
-  'path', 'graph', 'input', 'template', 'out', 'project-semantics',
+  'path', 'graph', 'input', 'template', 'out', 'project-semantics', 'files',
   // 2026-11-12 裁定 3：门禁挂载点（layer/module/feature/aspect + module/aspect 的 target）。
   'mount-level', 'mount-target',
   // 2026-11-12 裁定 6：aspect 锁的租约参数（--ttl 秒 / --wait 毫秒）与占用对象。
@@ -272,7 +272,7 @@ export const SPEC = Object.freeze({
     build: { flags: ['dry-run'] },
     show: { flags: ['path', 'graph'] },
     set: { flags: ['input', 'project-semantics'] },
-    plan: { flags: ['id', 'input', 'template', 'show', 'no-semantic-change', 'reason', 'rebase', 'rebuild'] },
+    plan: { flags: ['id', 'input', 'template', 'show', 'no-semantic-change', 'reason', 'rebase', 'rebuild', 'amend', 'files'] },
     apply: { flags: ['id', 'dry-run'] },
     render: { flags: ['out', 'check'] },
   }),
