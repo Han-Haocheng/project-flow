@@ -6,7 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 
 import { apply } from '../index.js'
-import { allowedNamesFor, ensureAgentMode, guardToolCall, resolveForAgent } from '../lib/host/mode-runtime.mjs'
+import { allowedNamesFor, ensureAgentMode, findPluginRoot, guardToolCall, resolveForAgent } from '../lib/host/mode-runtime.mjs'
 import { restrictRoleSurface, roleSurfaceReason } from '../lib/host/enforce.mjs'
 
 process.env.PF_MODE_DEBUG = '1'
@@ -131,4 +131,16 @@ test('cwd 多路解析：workingDirectory(agent) / sessions.get 均能拿到 roo
   assert.equal(two.root, root)
   assert.equal(two.rootFrom, 'sessions.get')
   assert.equal(two.mode, 'multi')
+})
+
+test('plugin-dir 兜底：同时有 .agents/flow 与 package.json 才命中，否则 null', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-plugin-root-'))
+  fs.mkdirSync(path.join(base, '.agents/flow'), { recursive: true })
+  fs.writeFileSync(path.join(base, 'package.json'), '{}')
+  fs.mkdirSync(path.join(base, 'lib/host'), { recursive: true })
+  assert.equal(findPluginRoot(path.join(base, 'lib/host')), base)
+  const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-plugin-empty-'))
+  assert.equal(findPluginRoot(empty), null)
+  const result = resolveForAgent({ id: 'a6', session: {}, ctx: { get: () => undefined } }, 'tool-call', undefined)
+  assert.ok(Array.isArray(result.candidatesTried) && result.candidatesTried.some((item) => item.from === 'plugin-dir'), 'candidatesTried 必须记录每一路')
 })
