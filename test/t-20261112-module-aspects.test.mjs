@@ -45,7 +45,8 @@ function run(args, input) {
 function withData(mutator) {
   const copy = JSON.parse(JSON.stringify(data))
   mutator(copy)
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-module-aspects-'))
+  // --data 必须位于 root 内；临时副本放仓库内，root 仍是仓库（actualFiles 语义不变）。
+  const dir = fs.mkdtempSync(path.join(REPO, '.pf-module-aspects-'))
   TEMP_DIRS.push(dir)
   const file = path.join(dir, 'module-domain.json')
   fs.writeFileSync(file, JSON.stringify(copy, null, 2))
