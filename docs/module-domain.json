@@ -593,7 +593,8 @@
         "test/t-20261112-gate-kinds.test.mjs",
         "test/t-20261112-rule-guard.test.mjs",
         "test/t-20261114-gate-scope.test.mjs",
-        "test/t-20261114211710-decision-trailer.test.mjs"
+        "test/t-20261114211710-decision-trailer.test.mjs",
+        "test/t-20261121-rules-consistency.test.mjs"
       ],
       "semantics": "门禁模块：门禁定义、步骤执行与 flow check 检查器。"
     },

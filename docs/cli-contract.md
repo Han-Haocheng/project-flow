@@ -86,7 +86,7 @@ stderr 只在极少数非契约场景出现（见 §8）。
 | flow state | 开放对象（必填 ok·generatedAt·root·roots；面板状态快照载荷） |
 | flow aspect | 联合（list：aspects/locks/counts + 可选 source·swept ；acquire：{acquired,lock} 或 {acquired,holder,waitedMs}；renew：{renewed,lock} 或 {renewed,reason}；release：{released,aspect,owner,forced?,reason?} 或 {released:false,reason}；sweep：{root,dir,dryRun,released,kept}） |
 | flow backup | 对象（必填 name·path·files·bytes·pruned） |
-| flow doctor | 对象（必填 ok·root·findings） |
+| flow doctor | 对象（必填 ok·root·findings；可选 consistency —— 规则互斥只读检测：scannedAt·conflicts[互斥对 id/pair/level/objectKey/subject/strength/source/rules/why/suggestion/observed]·undetermined[前提求不出]·sequenceSensitivity[C 类顺序敏感性，非互斥]·checked{pairs,rules,sourcesResolved}；warn 语义，不影响 ok/退出码，未初始化时省略） |
 | flow exp list | 数组<记录 experiment> |
 | flow exp show | 记录 experiment |
 | flow exp tree | 数组<对象（必填 experiment 全字段·children）> |
@@ -338,6 +338,7 @@ simple 三命令另有同构插件工具 `flow_new` / `flow_done` / `flow_list`�
 
 | 契约版本 | 日期 | 变更 |
 |---|---|---|
+| 1 | 2026-11-21 | `flow doctor` 追加可选 `consistency` 段（T-20261121181318 规则互斥只读检测：A/B 在 conflicts、C 在 sequenceSensitivity，undetermined 表示前提求不出；warn 语义，不改变 ok/退出码）。纯增字段，schemaVersion 不变 |
 | 1 | 2026-11-18 | 三模落地（`lib/modes/index.mjs`，a826709）与 `flow gate docs-sync`：文档里的命令/工具名以真源为准、模式名必须落在 `MODES`、precommit 步数声明须与种子一致；当前 101 条（以 `commandKeys()` 输出为准） |
 | 1 | 2026-11-16 | 登记 `flow gate card-format`（卡结构 warn 模式）与 `flow gate seed-migrate`（card-format 步骤增量迁移，--refresh-step 收敛错误 run）；条数以 `node -e "import('./lib/cli/contract.mjs').then(m=>console.log(m.commandKeys().length))"` 输出为准 |
 | 1 | 2026-11-15 | 两线合并：T-20261115195135-02 新增 `flow worktree gc`（回收已合流/卡全 done 的树，`--dry-run` 只列清单）与 `flow worktree list --stale`，worktree 形状追加 cards/unmerged/cardDone；T-20261115110334 新增 `flow instruction list/ack`（与 HTTP ack 共用 `lib/instructions.mjs`，审计 actor=cli/panel）。纯增命令与字段，schemaVersion 不变；当前 95 条 |
