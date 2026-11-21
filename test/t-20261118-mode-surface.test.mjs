@@ -6,6 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 
 import { apply } from '../index.js'
+import { apply as applyTasks } from '../tasks.js'
 import { allowedNamesFor, ensureAgentMode, findPluginRoot, guardToolCall, resolveForAgent } from '../lib/host/mode-runtime.mjs'
 import { notePresetSelected, restrictRoleSurface, roleDenyNames, roleSurfaceReason } from '../lib/host/enforce.mjs'
 
@@ -143,4 +144,18 @@ test('plugin-dir 兜底：同时有 .agents/flow 与 package.json 才命中，�
   assert.equal(findPluginRoot(empty), null)
   const result = resolveForAgent({ id: 'a6', session: {}, ctx: { get: () => undefined } }, 'tool-call', undefined)
   assert.ok(Array.isArray(result.candidatesTried) && result.candidatesTried.some((item) => item.from === 'plugin-dir'), 'candidatesTried 必须记录每一路')
+})
+
+test('A：mount 期 tasks 子插件不按 mode 裁剪，flow_task 必注册；收紧留给 agent-created', async () => {
+  const root = rootWith(null)
+  const names = []
+  const tools = { register(d) { if (d?.name) names.push(d.name); return () => {} }, guard() { return () => {} }, get() { return undefined } }
+  const ctx = {
+    get(n) { if (n === 'tools') return tools; if (n === 'workingDirectory') return { get() { throw new Error('needs session') } }; if (n === 'agents') return { list: () => [] }; return undefined },
+    effect(fn) { const d = fn(); return () => { if (typeof d === 'function') d() } }, on() { return () => {} }, logger: { warn() {}, info() {} },
+    inject(deps, cb) { if (deps.includes('tools')) cb(ctx); return () => {} },
+  }
+  applyTasks(ctx, {})
+  for (let i = 0; i < 100 && names.includes('flow_task') === false; i++) await new Promise((r) => setTimeout(r, 5))
+  assert.equal(names.includes('flow_task'), true, 'mount 期必须注册 flow_task，实际=' + names.join(','))
 })
