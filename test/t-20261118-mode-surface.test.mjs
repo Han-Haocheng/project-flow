@@ -110,3 +110,12 @@ test('restrict 容错：未知工具名被过滤，不得因名单多一个名�
   assert.doesNotThrow(() => ensureAgentMode({}, agent))
   for (const spec of restricted) for (const name of spec.deny) assert.ok(registered.has(name), name)
 })
+
+test('cwd 缺失不得关工具：沿用缓存；无缓存时 full 宽松', () => {
+  const agent = { id: 'a3', session: {}, ctx: { get: () => undefined } }
+  assert.equal(guardToolCall({ name: 'flow_decision', agent }), undefined, '无缓存无 cwd 必须放行（full）')
+  const multi = agentFor(rootWith('multi'))
+  ensureAgentMode({}, multi)
+  multi.session.cwd = undefined
+  assert.equal(guardToolCall({ name: 'flow_decision', agent: multi }), undefined, 'cwd 丢失必须沿用上次 multi')
+})
