@@ -76,7 +76,7 @@ export function syncReadmeCounts(root = DEFAULT_ROOT, options = {}) {
   const fix = options !== null && typeof options === 'object' && options.fix === true
   const actual = countTests(root)
   const declared = readmeCounts(root)
-  if (declared === null) return { ok: false, reason: 'no-declaration', declared, actual }
+  if (declared === null) return { ok: true, changed: false, reason: 'no-declaration', declared, actual }
   const stale = declared.tests !== actual.tests || declared.files !== actual.files
   if (!stale) return { ok: true, changed: false, declared, actual }
   if (!fix) return { ok: false, reason: 'stale', declared, actual }
@@ -91,8 +91,8 @@ function main(argv) {
   const result = syncReadmeCounts(DEFAULT_ROOT, { fix })
   const { actual, declared } = result
   if (result.reason === 'no-declaration') {
-    process.stderr.write('README 里没有「N 用例（M 个文件）」声明，无法同步\n')
-    return 1
+    process.stdout.write('README 未声明用例数（已允许）：如需固定数字可手动写「N 用例（M 个文件）」，doc-counts 会校验；当前实测 ' + actual.tests + ' 用例（' + actual.files + ' 个文件）\n')
+    return 0
   }
   if (result.ok === false) {
     process.stderr.write(
