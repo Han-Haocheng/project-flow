@@ -720,18 +720,24 @@ export function apply(ctx, config) {
   settings.pluginMode = safeResolve('plugin mode', () => resolvePluginMode({ root: modeRoot }), { mode: 'multi', source: 'fallback', capabilities: { canWrite: true, canGate: true, canDispatch: true, toolSurface: 'full' } })
   settings.toolSurface = surfaceOf(settings.pluginMode)
   /* 诊断不依赖目标 root：插件目录 + 宿主日志 + tmpdir 三路，任一路可用。 */
+  const inTest = process.env.NODE_TEST_CONTEXT !== undefined || String(process.env.NODE_OPTIONS ?? '').includes('--test')
+  const debugEnabled = process.env.PF_MODE_DEBUG === '1' || inTest === false
   const debugPayload = { version: 'mode-debug-v2', root: modeRoot, rootFrom: modeRootFrom, mode: settings.pluginMode?.mode, source: settings.pluginMode?.source, capabilities: settings.pluginMode?.capabilities, at: new Date().toISOString() }
   const debugLine = '[project-flow] mode-debug ' + JSON.stringify(debugPayload)
-  try { if (typeof ctx.logger?.info === 'function') ctx.logger.info(debugLine) } catch { /* logging is best-effort */ }
-  try {
-    const pluginRoot = path.dirname(fileURLToPath(import.meta.url))
-    const dir = path.join(pluginRoot, '.agents/flow')
-    fs.mkdirSync(dir, { recursive: true })
-    fs.writeFileSync(path.join(dir, 'mode-debug.json'), JSON.stringify(debugPayload, null, 2) + '\n')
-  } catch { /* try tmpdir next */ }
-  try {
-    fs.writeFileSync(path.join(os.tmpdir(), 'project-flow-mode-debug.json'), JSON.stringify(debugPayload, null, 2) + '\n')
-  } catch { /* diagnostic only */ }
+  if (debugEnabled) { try { if (typeof ctx.logger?.info === 'function') ctx.logger.info(debugLine) } catch { /* logging is best-effort */ } }
+  if (debugEnabled && inTest === false) {
+    try {
+      const pluginRoot = path.dirname(fileURLToPath(import.meta.url))
+      const dir = path.join(pluginRoot, '.agents/flow')
+      fs.mkdirSync(dir, { recursive: true })
+      fs.writeFileSync(path.join(dir, 'mode-debug.json'), JSON.stringify(debugPayload, null, 2) + '\n')
+    } catch { /* diagnostic only */ }
+  }
+  if (debugEnabled) {
+    try {
+      fs.writeFileSync(path.join(os.tmpdir(), 'project-flow-mode-debug.json'), JSON.stringify(debugPayload, null, 2) + '\n')
+    } catch { /* diagnostic only */ }
+  }
   const captureState = captureEnabled ? createCaptureState() : null
   /* The tool handlers need the same state for `capture` diagnostics; null when
      capture is off (the status block then reports capture:null). */
