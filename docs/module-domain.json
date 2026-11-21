@@ -497,6 +497,7 @@
         "test/t-20261107-veto.test.mjs",
         "test/t-20261108-control-word.test.mjs",
         "test/t-20261108-decision-cli-option.test.mjs",
+        "test/t-20261121-decision-cli-session.test.mjs",
         "test/t-20261108-decision-session-scope.test.mjs"
       ],
       "semantics": "决策模块：决策台账、否决、命令解析与会话隔离。"
