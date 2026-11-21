@@ -62,8 +62,12 @@ function snapshot(dir) {
   return entries.sort()
 }
 
-test('真实仓库：A/B 作为互斥被检出，C 只作顺序敏感性（不判互斥），来源可定位到 文件:行号', () => {
-  const result = detectRuleConflicts({ root: REPO_ROOT })
+test('seed fixture：A/B 作为互斥被检出，C 只作顺序敏感性，来源可定位到 文件:行号', () => {
+  // 不读仓库真实 .agents：任何环境（含 CI）都稳定。
+  const root = ledgerFixture('seed', {
+    gates: [{ id: 'precommit', enabled: true, steps: [{ id: 'description', run: 'node bin/flow.mjs check description' }] }],
+  })
+  const result = detectRuleConflicts({ root, sourceRoot: REPO_ROOT })
   const ids = result.conflicts.map((conflict) => conflict.id)
   for (const expected of ['A', 'B']) assert.ok(ids.includes(expected), '应检出 ' + expected + '，实际 ' + ids.join(','))
   assert.equal(ids.includes('C'), false, 'C 经实测可绕开，不得判为 hard conflict')
@@ -74,12 +78,13 @@ test('真实仓库：A/B 作为互斥被检出，C 只作顺序敏感性（不�
       assert.ok(rule.source.file.endsWith('.mjs'), rule.id + ' 应指向源码文件')
       assert.ok(Number.isInteger(rule.source.line) && rule.source.line > 0, rule.id + ' 应有有效行号')
       assert.ok(['hard', 'warn', 'none'].includes(rule.strength), rule.id + ' strength 取值受控')
+      assert.equal(Object.hasOwn(rule, 'statementOfSource'), false, '空诊断字段不得进 JSON')
     }
     assert.ok(['deadlock', 'downgraded', 'latent'].includes(conflict.level))
     assert.ok(conflict.why.length > 0 && conflict.suggestion.length > 0)
     assert.ok(conflict.observed !== undefined)
   }
-  // 本仓 precommit 里 description 是硬档、staged-scope 未挂载：A 应为 deadlock，B 应为 latent。
+  // 该 fixture 的 precommit 挂 description 硬档、staged-scope 未挂载：A=deadlock，B=latent。
   const byId = new Map(result.conflicts.map((conflict) => [conflict.id, conflict]))
   assert.equal(byId.get('A').level, 'deadlock')
   assert.equal(byId.get('B').level, 'latent')
@@ -89,9 +94,21 @@ test('真实仓库：A/B 作为互斥被检出，C 只作顺序敏感性（不�
   assert.ok(sequence.why.includes('重跑'), '措辞必须说明重跑可解开')
   assert.ok(sequence.why.includes('floor 单调前移'), '措辞必须点明 floor 前移风险')
   for (const rule of sequence.rules) assert.ok(Number.isInteger(rule.source.line) && rule.source.line > 0)
-  // 计数由实现当期算出，不写死。
   assert.ok(Number.isInteger(sequence.observed.implementedPlans))
   assert.ok(sequence.observed.timeBranchActivePlans >= 0)
+})
+
+test('门禁步骤表不可读 → strength 求不出的 A/B 一律 undetermined，不判互斥', () => {
+  const root = ledgerFixture('gates-broken', {
+    gates: [{ id: 'precommit', enabled: true, steps: [{ id: 'description', run: 'node bin/flow.mjs check description' }] }],
+  })
+  // 把 gates 目录换成普通文件：readdir 报 ENOTDIR → 门禁表 unreadable。
+  fs.rmSync(path.join(root, '.agents', 'gates'), { recursive: true, force: true })
+  fs.writeFileSync(path.join(root, '.agents', 'gates'), 'not-a-dir\n')
+  const result = detectRuleConflicts({ root, sourceRoot: REPO_ROOT })
+  assert.equal(result.conflicts.length, 0, '强度求不出时不得判互斥')
+  const undeterminedIds = result.undetermined.map((item) => item.id)
+  for (const expected of ['A', 'B']) assert.ok(undeterminedIds.includes(expected), '应报 undetermined：' + expected)
 })
 
 test('前提求不出 → undetermined，不判 conflict（规则源整体不可读的 fixture）', () => {
