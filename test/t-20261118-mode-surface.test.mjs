@@ -95,3 +95,18 @@ test('roleSurfaceReason 双保险仍然拦截 terminal/bash', () => {
   assert.match(String(roleSurfaceReason(exec('pf-lead', 'terminal_open'))), /不提供终端/)
   assert.equal(roleSurfaceReason(exec('pf-implementer', 'terminal_open')), undefined)
 })
+
+test('restrict 容错：未知工具名被过滤，不得因名单多一个名字抛错', () => {
+  const registered = new Set(['flow_status', 'flow_new', 'flow_memory_recall'])
+  const restricted = []
+  const tools = {
+    get(name) { return registered.has(name) ? { name } : undefined },
+    restrict(spec) {
+      for (const name of spec.deny) if (!registered.has(name)) throw new Error('unknown ' + name)
+      restricted.push(spec)
+    },
+  }
+  const agent = { id: 'a2', session: { cwd: rootWith(null), header: { agentPreset: 'ops-ptc' } }, ctx: { get: (n) => (n === 'tools' ? tools : undefined) } }
+  assert.doesNotThrow(() => ensureAgentMode({}, agent))
+  for (const spec of restricted) for (const name of spec.deny) assert.ok(registered.has(name), name)
+})
