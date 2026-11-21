@@ -786,7 +786,12 @@ test('崩溃自愈：忙子进程被 SIGKILL → state-worker-crashed；下一�
 
   const pending = startDefaultState(ctx, root).done
   await waitUntil(() => alive(busyPid), 1000)
-  await sleep(200)
+  /* 事件驱动：必须等唯一 worker 真正进入 busy（fifoTask 让它卡在读取上）再杀；
+     固定 sleep(200) 在并行负载下会让 SIGKILL 落在请求开始之前，
+     请求会被重试并成功，crashed 断言偶发失败。 */
+  const pool = statePoolOf(ctx)
+  const busy = await waitUntil(() => [...pool.children].some((slot) => slot.state === 'busy'), 5000)
+  assert.equal(busy, true, 'worker 必须进入 busy 后再 SIGKILL（fifo 阻塞请求）')
   process.kill(busyPid, 'SIGKILL')
   const crashed = json(await pending)
   assert.equal(crashed.ok, false)
