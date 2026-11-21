@@ -558,7 +558,8 @@
         "test/t-20261116143000-docs-sync.test.mjs",
         "test/t-20261118225412-gate-step-unknown.test.mjs",
         "test/t-20261118225412-02-staged-scope.test.mjs",
-        "test/t-20261118160000-desc-autobuild.test.mjs"
+        "test/t-20261118160000-desc-autobuild.test.mjs",
+        "test/t-20261121-seed-migrate-refresh.test.mjs"
       ],
       "shared": [
         "lib/core.mjs",
