@@ -3041,8 +3041,9 @@ test('CLI heartbeat：start 自动建任务、status --require-active 退出码�
     assert.equal(inactiveJson.code, 1)
     assert.equal(inactiveJson.json.ok, false)
 
-    const neverStarted = runCli(root, ['heartbeat', 'status', '--session', 'session-never', '--require-active'])
-    assert.equal(neverStarted.code, 1, '没有心跳文件时 --require-active 也退出 1')
+    const neverStarted = runCli(root, ['heartbeat', 'status', '--session', 'session-never', '--require-active', '--json'])
+    assert.equal(neverStarted.code, 0, '没有心跳记录 = not-applicable，不再判失败')
+    assert.equal(neverStarted.json.data.notApplicable, true)
 
     // 2026-11-13：没有 --session / DSH_SESSION_ID 时 status 不再报 usage——它
     // 会回落到「项目唯一活跃心跳」或本 CLI 进程（cli-<pid>），并解释来源。

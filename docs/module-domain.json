@@ -536,6 +536,7 @@
       },
       "tests": [
         "test/t-20261104-10-heartbeat-liveness.test.mjs",
+        "test/t-20261121-session-open-not-applicable.test.mjs",
         "test/t-20261107-heartbeat-keepalive.test.mjs",
         "test/t-20261108-heartbeat-lifecycle.test.mjs",
         "test/t-20261108-heartbeat-session.test.mjs"
