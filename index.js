@@ -38,6 +38,7 @@
 
 import { execFile, fork } from 'node:child_process'
 import fs from 'node:fs'
+import os from 'node:os'
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { join, resolve } from 'node:path'
@@ -718,11 +719,19 @@ export function apply(ctx, config) {
   })()
   settings.pluginMode = safeResolve('plugin mode', () => resolvePluginMode({ root: modeRoot }), { mode: 'multi', source: 'fallback', capabilities: { canWrite: true, canGate: true, canDispatch: true, toolSurface: 'full' } })
   settings.toolSurface = surfaceOf(settings.pluginMode)
+  /* 诊断不依赖目标 root：插件目录 + 宿主日志 + tmpdir 三路，任一路可用。 */
+  const debugPayload = { version: 'mode-debug-v2', root: modeRoot, rootFrom: modeRootFrom, mode: settings.pluginMode?.mode, source: settings.pluginMode?.source, capabilities: settings.pluginMode?.capabilities, at: new Date().toISOString() }
+  const debugLine = '[project-flow] mode-debug ' + JSON.stringify(debugPayload)
+  try { if (typeof ctx.logger?.info === 'function') ctx.logger.info(debugLine) } catch { /* logging is best-effort */ }
   try {
-    if (fs.existsSync(path.join(modeRoot, '.agents/flow')) === false) throw new Error('no store')
-    fs.writeFileSync(path.join(modeRoot, '.agents/flow/mode-debug.json'), JSON.stringify({ root: modeRoot, rootFrom: modeRootFrom, mode: settings.pluginMode?.mode, source: settings.pluginMode?.source, capabilities: settings.pluginMode?.capabilities, at: new Date().toISOString() }, null, 2) + '\n')
+    const pluginRoot = path.dirname(fileURLToPath(import.meta.url))
+    const dir = path.join(pluginRoot, '.agents/flow')
+    fs.mkdirSync(dir, { recursive: true })
+    fs.writeFileSync(path.join(dir, 'mode-debug.json'), JSON.stringify(debugPayload, null, 2) + '\n')
+  } catch { /* try tmpdir next */ }
+  try {
+    fs.writeFileSync(path.join(os.tmpdir(), 'project-flow-mode-debug.json'), JSON.stringify(debugPayload, null, 2) + '\n')
   } catch { /* diagnostic only */ }
-
   const captureState = captureEnabled ? createCaptureState() : null
   /* The tool handlers need the same state for `capture` diagnostics; null when
      capture is off (the status block then reports capture:null). */

@@ -128,7 +128,7 @@ test('mode root 回退链：workingDirectory 失败 → agents.list() 主会话 
   assert.ok(order.includes('workingDirectory') && order.includes('agents'), '两段回退都必须实际尝试：' + order.join(','))
   assert.ok(order.indexOf('workingDirectory') < order.indexOf('agents'), '必须先 workingDirectory 再 agents.list：' + order.join(','))
   assert.equal(names.includes('flow_memory_recall'), true, '回退到会话 cwd 后应解析为 multi（full surface），而不是 minimal；实际=' + [...names].sort().join(','))
-  const debug = JSON.parse(fs.readFileSync(path.join(root, '.agents/flow/mode-debug.json'), 'utf8'))
+  const debug = JSON.parse(fs.readFileSync(path.join(process.cwd(), '.agents/flow/mode-debug.json'), 'utf8'))
   assert.equal(debug.mode, 'multi')
   assert.equal(debug.rootFrom, 'agents.list')
   assert.equal(debug.root, root)
