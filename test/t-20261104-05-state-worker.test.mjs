@@ -790,8 +790,16 @@ test('崩溃自愈：忙子进程被 SIGKILL → state-worker-crashed；下一�
      固定 sleep(200) 在并行负载下会让 SIGKILL 落在请求开始之前，
      请求会被重试并成功，crashed 断言偶发失败。 */
   const pool = statePoolOf(ctx)
-  const busy = await waitUntil(() => [...pool.children].some((slot) => slot.state === 'busy'), 5000)
-  assert.equal(busy, true, 'worker 必须进入 busy 后再 SIGKILL（fifo 阻塞请求）')
+  // 等的是**被杀的这唯一槽位**进入 busy，而不是「池里任意一个槽位 busy」：warmWorker 只保证
+  // children.size ≥ 1，请求拿到的未必是 workerPids()[0]，任意-slot 判据在槽位替换后会假绿，
+  // 让 SIGKILL 落在请求开始之前（这一轮的偶发红就出在这里）。取到的是同一个 child 才杀。
+  const busySlot = () => [...pool.children].find((slot) => slot.state === 'busy')
+  const busy = await waitUntil(() => {
+    const slot = busySlot()
+    return slot !== undefined && slot.child.pid === busyPid
+  }, 5000)
+  const atKill = busySlot()
+  assert.equal(busy, true, `${busyPid} 必须进入 busy 后再 SIGKILL（fifo 阻塞请求）；池内 busy 槽位=${atKill === undefined ? 'none' : atKill.child.pid}`)
   process.kill(busyPid, 'SIGKILL')
   const crashed = json(await pending)
   assert.equal(crashed.ok, false)
