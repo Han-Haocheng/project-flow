@@ -119,3 +119,16 @@ test('cwd 缺失不得关工具：沿用缓存；无缓存时 full 宽松', () =
   multi.session.cwd = undefined
   assert.equal(guardToolCall({ name: 'flow_decision', agent: multi }), undefined, 'cwd 丢失必须沿用上次 multi')
 })
+
+test('cwd 多路解析：workingDirectory(agent) / sessions.get 均能拿到 root', () => {
+  const root = rootWith('multi')
+  const withDir = { id: 'a4', session: {}, ctx: { get: (n) => (n === 'workingDirectory' ? { get: (arg) => (arg?.id === 'a4' ? root : undefined) } : undefined) } }
+  const one = resolveForAgent(withDir, 'tool-call', withDir.ctx)
+  assert.equal(one.root, root)
+  assert.equal(one.rootFrom, 'workingDirectory(agent)')
+  const withSessions = { id: 'a5', session: {}, ctx: { get: (n) => (n === 'sessions' ? { get: (id) => (id === 'a5' ? { header: { cwd: root } } : undefined) } : undefined) } }
+  const two = resolveForAgent(withSessions, 'tool-call', withSessions.ctx)
+  assert.equal(two.root, root)
+  assert.equal(two.rootFrom, 'sessions.get')
+  assert.equal(two.mode, 'multi')
+})

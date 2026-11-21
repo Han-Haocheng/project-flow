@@ -162,7 +162,7 @@ import {
 } from './lib/host/session.mjs'
 import { registerToolTrace } from './lib/host/tool-trace.mjs'
 import { buildRolePresets, resolvePresetRowsAsync } from './lib/host/presets.mjs'
-import { ensureAgentMode, guardToolCall, writeModeDebug } from './lib/host/mode-runtime.mjs'
+import { ensureAgentMode, guardToolCall, setFallbackRoot, writeModeDebug } from './lib/host/mode-runtime.mjs'
 import { resolvePluginMode } from './lib/modes/index.mjs'
 import { filterToolsBySurface, surfaceOf } from './lib/host/surface.mjs'
 import { registerResumeScan } from './lib/host/resume.mjs'
@@ -679,6 +679,7 @@ export function apply(ctx, config) {
   /* T-20261118：三态模式唯一真源（lib/modes/index.mjs）→ 工具面清单。 */
   /* T-20261121：mount 期不决定模式——只登记 pending；surface 在 agent/created 与
      每次工具调用按 session.cwd 解析（lib/host/mode-runtime.mjs）。 */
+  try { setFallbackRoot(config?.root ?? config?.projectRoot) } catch { /* optional */ }
   settings.pluginMode = { phase: 'mount', mode: null, source: 'pending', capabilities: { canWrite: true, canGate: true, canDispatch: true, toolSurface: 'full' } }
   settings.toolSurface = 'full'
   try { if (typeof ctx.logger?.info === 'function') ctx.logger.info('[project-flow] mode-debug ' + JSON.stringify({ version: 'mode-debug-v3', phase: 'mount', root: null, rootFrom: 'pending' })) } catch { /* best-effort */ }
