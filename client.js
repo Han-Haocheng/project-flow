@@ -1118,6 +1118,7 @@ window.__ModuleLoader__.load({
         question: asText(item.question),
         rationale: asText(item.rationale),
         options,
+        cancelable: item.cancelable === true,
         askedAt,
         askedSession,
         recommendation: asText(item.recommendation),
@@ -3128,6 +3129,14 @@ window.__ModuleLoader__.load({
       const id = asText(item.id);
       const questionId = 'project-flow-decision-question-' + (id || 'row');
       const options = asArray(item.options);
+      /* T-20261118-03：只有 kind=choice 且 Host 标了 cancelable 的开放决策才给退路出口；
+         退路选项（id=withdraw）从普通选项里摘出来单独渲染，文案/影响全部取 payload。 */
+      const cancelable = asText(item.kind) === 'choice' && item.cancelable === true;
+      const withdrawOption = cancelable
+        ? options.find((option) => asText(option.id) === 'withdraw') || null
+        : null;
+      const visibleOptions =
+        withdrawOption === null ? options : options.filter((option) => option !== withdrawOption);
       const recommended = asText(item.recommendation);
       const answered = props.answered === true;
       const chosen = asText(props.chosen) || null;
@@ -3187,9 +3196,9 @@ window.__ModuleLoader__.load({
                 'aria-labelledby': questionId,
                 'aria-label': t('decisions.optionsAria'),
               },
-              options.length === 0
+              visibleOptions.length === 0
                 ? React.createElement('span', { className: 'project-flow-muted' }, t('decisions.noOptions'))
-                : options.map((option, index) => {
+                : visibleOptions.map((option, index) => {
                     const optionId = asText(option.id);
                     const label = asText(option.label) || optionId || t('misc.dash');
                     const impact = asText(option.impact);
@@ -3217,6 +3226,29 @@ window.__ModuleLoader__.load({
                         : null
                     );
                   })
+            ),
+        withdrawOption === null
+          ? null
+          : React.createElement(
+              'div',
+              { className: 'project-flow-decisionExit' },
+              React.createElement(
+                'button',
+                {
+                  type: 'button',
+                  className:
+                    'project-flow-btn project-flow-decisionWithdraw' +
+                    (chosen === 'withdraw' ? ' project-flow-decisionOption--chosen' : ''),
+                  'aria-pressed': chosen === 'withdraw' ? true : false,
+                  onClick: () => {
+                    if (typeof props.onSelect === 'function') props.onSelect('withdraw');
+                  },
+                },
+                React.createElement('span', { className: 'project-flow-decisionOptionLabel' }, asText(withdrawOption.label) || 'withdraw'),
+                asText(withdrawOption.impact)
+                  ? React.createElement('span', { className: 'project-flow-decisionOptionImpact' }, withdrawOption.impact)
+                  : null
+              )
             ),
         gateMissing
           ? React.createElement(
@@ -6568,6 +6600,8 @@ window.__ModuleLoader__.load({
 .project-flow-decisionRationale{margin:2px 0;font-size:11px;line-height:1.5;overflow-wrap:anywhere;}
 .project-flow-decisionRationaleLabel{font-weight:600;}
 .project-flow-decisionOptions{display:flex;align-items:stretch;flex-wrap:wrap;gap:4px;margin:4px 0;min-width:0;}
+.project-flow-decisionExit{display:flex;margin:2px 0;}
+.project-flow-decisionWithdraw{border-style:dashed;}
 .project-flow-decisionOption{display:inline-flex;align-items:baseline;gap:4px;min-width:0;max-width:100%;padding:2px 6px;border:1px solid var(--dsw-alias-border-l2);border-radius:6px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:10.5px;line-height:16px;cursor:pointer;text-align:left;}
 .project-flow-decisionOption:hover{background:var(--dsw-alias-bg-layer-2);}
 .project-flow-decisionOption:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:-1px;}
