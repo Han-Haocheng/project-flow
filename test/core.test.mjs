@@ -850,7 +850,7 @@ test('init 种子：precommit 第三步是 tasks-archive，契约带 archiveAfte
   const precommit = listGates(root, contract).find((gate) => gate.id === 'precommit')
   assert.ok(precommit, 'precommit 应被种子化')
   // 描述漂移步追加在末尾（T-20261108 D3）：前两步的索引与语义不变。
-  assert.deepEqual(precommit.steps.map((step) => step.id), ['whitespace', 'decisions', 'tasks-archive', 'description', 'card-format (warn)', 'docs-sync (warn)', 'decision-trailer'])
+  assert.deepEqual(precommit.steps.map((step) => step.id), ['whitespace', 'decisions', 'tasks-archive', 'description', 'card-format (warn)', 'docs-sync (warn)', 'staged-scope (warn)', 'decision-trailer'])
   assert.match(precommit.steps[2].run, /task archive\s*$/)
   assert.equal(precommit.steps[2].expect, 'exit 0')
   assert.match(precommit.steps[3].run, /check description\s*$/)
@@ -2885,7 +2885,7 @@ test('initProject 种子门禁：5 条默认清单、幂等、已有门禁不种
   assert.match(byId['staged-files'].steps[0].run, /check staged --allow src/)
   assert.match(byId.release.steps[0].run, /check release-baseline --marker RELEASE/)
   assert.equal(byId.precommit.steps[0].run, 'git diff --cached --check')
-  assert.equal(byId.precommit.steps.length, 7, 'precommit：空白检查 → 决策门禁 → 任务归档 → 描述检查 → card-format(warn) → docs-sync(warn) → 决策 trailer')
+  assert.equal(byId.precommit.steps.length, 8, 'precommit：空白检查 → 决策门禁 → 任务归档 → 描述检查 → card-format(warn) → docs-sync(warn) → staged-scope(warn) → 决策 trailer')
   assert.equal(byId.precommit.steps[1].id, 'decisions')
   assert.ok(byId.precommit.steps[1].run.includes(expectedBin), byId.precommit.steps[1].run)
   assert.match(byId.precommit.steps[1].run, /check decisions$/)
