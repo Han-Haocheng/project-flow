@@ -213,6 +213,7 @@ node scripts/module-domain.mjs owners --files a.mjs,b.mjs --json
 ```bash
 node scripts/module-domain.mjs verify                 # 数据完整性（12 项检查；CI / precommit）
 node scripts/module-domain.mjs verify --json          # 结构化 issues（kind/path/module/detail/hint）
+node scripts/module-domain.mjs verify --suggest       # 未登记 test/** 给出「建议登记到 <module>（依据：关键词）」；只建议不写回
 node scripts/module-domain.mjs matrix                 # 模块矩阵（owns/shared/tests 计数）
 node scripts/module-domain.mjs check --module tasks   # 按当前 git 改动判越界
 node scripts/module-domain.mjs check --module tasks --files lib/desc.mjs

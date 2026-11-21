@@ -324,6 +324,7 @@
       "title": "治理工具链（仓库脚本与迁移）",
       "owns": [
         "scripts/module-domain.mjs",
+        "test/t-20261121-module-suggest.test.mjs",
         "scripts/commit-scope.mjs",
         "scripts/doc-counts.mjs",
         "scripts/worktree-new.mjs",

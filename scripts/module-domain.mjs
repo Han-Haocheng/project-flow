@@ -303,13 +303,43 @@ const serializeProblem = (problem) => ({
   hint: problem.hint ?? null,
   extra: problem.extra ?? [],
   level: problem.level ?? 'error',
+  suggestion: problem.suggestion ?? null,
 })
+
+const SUGGEST_STOPWORDS = new Set(['test', 'tests', 'mjs', 't', 'the', 'and', 'for', 'with', '2026', '2025', '2024'])
+
+/** 从测试文件名抽关键词：去掉日期/序号前缀与扩展名，按 - 切词。 */
+function testKeywords(file) {
+  const base = path.basename(file).replace(/\.(test|spec)\.mjs$/i, '').replace(/-(test|spec)$/i, '')
+  return base
+    .replace(/^t-?\d{8,14}(-\d+)?-/i, '')
+    .split(/[-_.]+/)
+    .map((item) => item.toLowerCase())
+    .filter((item) => item.length >= 3 && SUGGEST_STOPWORDS.has(item) === false)
+}
+
+/** 给未登记测试文件找最可能的模块：关键词命中 owns/tests 与模块名。 */
+function suggestTestOwner(file, data) {
+  if (file.startsWith('test/') === false) return null
+  const keywords = testKeywords(file)
+  if (keywords.length === 0) return null
+  let best = null
+  for (const [name, mod] of Object.entries(data.modules ?? {})) {
+    if (mod === null || typeof mod !== 'object') continue
+    const haystack = [name, mod.title ?? '', ...(mod.owns ?? []), ...(mod.tests ?? [])].join(' ').toLowerCase()
+    const hits = keywords.filter((word) => haystack.includes(word))
+    if (hits.length === 0) continue
+    if (best === null || hits.length > best.hits.length) best = { module: name, hits: hits }
+  }
+  return best
+}
 
 function verify(options) {
   const opts = options ?? {}
   const data = loadData()
   const problems = []
   const warnings = []
+  const suggestions = []
   const fail = (kind, detail, rest) => {
     const item = { kind: kind, detail: detail, level: 'error' }
     if (rest !== undefined) Object.assign(item, rest)
@@ -325,7 +355,18 @@ function verify(options) {
   for (const file of targets) {
     const entry = index.get(file)
     if (entry === undefined || entry.owners.length === 0) {
-      fail('未归属', file + '（没有任何模块的 owns 匹配它）', { path: file })
+      const rest = { path: file }
+      if (file.startsWith('test/')) {
+        const suggestion = suggestTestOwner(file, data)
+        if (suggestion === null) {
+          suggestions.push({ path: file, module: null, reason: '无候选（文件名没有命中任何模块关键词）' })
+          rest.suggestion = { module: null, reason: '无候选' }
+        } else {
+          suggestions.push({ path: file, module: suggestion.module, reason: '命中关键词 ' + suggestion.hits.join('、') })
+          rest.suggestion = { module: suggestion.module, reason: '命中关键词 ' + suggestion.hits.join('、') }
+        }
+      }
+      fail('未归属', file + '（没有任何模块的 owns 匹配它）', rest)
       continue
     }
     if (entry.owners.length > 1) fail('重复归属', file + ' → ' + entry.owners.join('|'), { path: file })
@@ -596,7 +637,11 @@ function verify(options) {
 
   if (opts.json === true) {
     process.stdout.write(
-      JSON.stringify({ ok: problems.length === 0, problems: problems.map(serializeProblem), warnings: warnings }, null, 2) + '\n',
+      JSON.stringify(
+        { ok: problems.length === 0, problems: problems.map(serializeProblem), warnings: warnings, ...(opts.suggest === true ? { suggestions } : {}) },
+        null,
+        2,
+      ) + '\n',
     )
     return problems.length === 0 ? 0 : 1
   }
@@ -605,6 +650,9 @@ function verify(options) {
     for (const problem of problems) {
       process.stderr.write('  - ' + problem.kind + '：' + problem.detail + '\n')
       for (const line of problem.extra ?? []) process.stderr.write(line + '\n')
+      if (opts.suggest === true && problem.suggestion !== undefined) {
+        process.stderr.write('    建议登记到 ' + (problem.suggestion.module ?? '无候选') + (problem.suggestion.reason ? '（' + problem.suggestion.reason + '）' : '') + '\n')
+      }
       if (problem.hint !== undefined) process.stderr.write('    hint: ' + problem.hint + '\n')
     }
     for (const warning of warnings) process.stderr.write('  ! ' + warning + '\n')
@@ -931,9 +979,9 @@ function main(rawArgv) {
 
   const command = argv[0]
   if (command === 'verify') {
-    const rest = argv.slice(1).filter((arg) => arg !== '--json')
+    const rest = argv.slice(1).filter((arg) => arg !== '--json' && arg !== '--suggest')
     if (rest.length > 1) die('verify 最多接受一个文件参数')
-    return verify({ file: rest[0], json: argv.includes('--json') })
+    return verify({ file: rest[0], json: argv.includes('--json'), suggest: argv.includes('--suggest') })
   }
   if (command === 'matrix') return matrix(loadData())
   if (command === 'check') {
