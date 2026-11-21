@@ -162,6 +162,7 @@ import {
 } from './lib/host/session.mjs'
 import { registerToolTrace } from './lib/host/tool-trace.mjs'
 import { buildRolePresets, resolvePresetRowsAsync } from './lib/host/presets.mjs'
+import { ensureAgentMode, guardToolCall, writeModeDebug } from './lib/host/mode-runtime.mjs'
 import { resolvePluginMode } from './lib/modes/index.mjs'
 import { filterToolsBySurface, surfaceOf } from './lib/host/surface.mjs'
 import { registerResumeScan } from './lib/host/resume.mjs'
@@ -676,68 +677,13 @@ export function apply(ctx, config) {
     restrictedAgents: new WeakSet(),
   }
   /* T-20261118：三态模式唯一真源（lib/modes/index.mjs）→ 工具面清单。 */
-  const modeRoot = safeResolve('mode root', () => {
-    const withStore = (candidate) => {
-      if (typeof candidate !== 'string' || candidate === '') return false
-      let dir = candidate
-      for (let i = 0; i < 6; i += 1) {
-        if (fs.existsSync(dir + '/.agents/flow') || fs.existsSync(dir + '/.agents/tasks')) return true
-        const parent = path.dirname(dir)
-        if (parent === dir) break
-        dir = parent
-      }
-      return false
-    }
-    const candidates = []
-    // 2) workingDirectory (may need a session argument; only accept a string)
-    try {
-      const dir = ctx.get('workingDirectory')
-      const value = typeof dir?.get === 'function' ? dir.get() : undefined
-      if (typeof value === 'string' && value !== '') candidates.push({ root: value, from: 'workingDirectory' })
-    } catch { /* needs session argument */ }
-    // 1) session cwd from live agents (host get() without a session argument throws)
-    try {
-      const agents = ctx.get('agents')
-      const list = typeof agents?.list === 'function' ? agents.list() : []
-      for (const agent of Array.isArray(list) ? list : []) {
-        if (typeof agent?.session?.cwd === 'string' && agent.session.cwd !== '') candidates.push({ root: agent.session.cwd, from: 'agents.list' })
-      }
-    } catch { /* no agents */ }
-    const hit = candidates.find((item) => withStore(item.root)) ?? candidates[0]
-    if (hit !== undefined) return hit.root
-    return process.cwd()
-  }, process.cwd())
-  const modeRootFrom = (() => {
-    try {
-      const agents = ctx.get('agents')
-      const list = typeof agents?.list === 'function' ? agents.list() : []
-      if (Array.isArray(list) && list.some((agent) => agent?.session?.cwd === modeRoot)) return 'agents.list'
-      const dir = ctx.get('workingDirectory')
-      if (typeof dir?.get === 'function' && dir.get() === modeRoot) return 'workingDirectory'
-    } catch { /* ignore */ }
-    return 'process.cwd'
-  })()
-  settings.pluginMode = safeResolve('plugin mode', () => resolvePluginMode({ root: modeRoot }), { mode: 'multi', source: 'fallback', capabilities: { canWrite: true, canGate: true, canDispatch: true, toolSurface: 'full' } })
-  settings.toolSurface = surfaceOf(settings.pluginMode)
-  /* 诊断不依赖目标 root：插件目录 + 宿主日志 + tmpdir 三路，任一路可用。 */
-  const inTest = process.env.NODE_TEST_CONTEXT !== undefined || String(process.env.NODE_OPTIONS ?? '').includes('--test')
-  const debugEnabled = process.env.PF_MODE_DEBUG === '1' || inTest === false
-  const debugPayload = { version: 'mode-debug-v2', root: modeRoot, rootFrom: modeRootFrom, mode: settings.pluginMode?.mode, source: settings.pluginMode?.source, capabilities: settings.pluginMode?.capabilities, at: new Date().toISOString() }
-  const debugLine = '[project-flow] mode-debug ' + JSON.stringify(debugPayload)
-  if (debugEnabled) { try { if (typeof ctx.logger?.info === 'function') ctx.logger.info(debugLine) } catch { /* logging is best-effort */ } }
-  if (debugEnabled && inTest === false) {
-    try {
-      const pluginRoot = path.dirname(fileURLToPath(import.meta.url))
-      const dir = path.join(pluginRoot, '.agents/flow')
-      fs.mkdirSync(dir, { recursive: true })
-      fs.writeFileSync(path.join(dir, 'mode-debug.json'), JSON.stringify(debugPayload, null, 2) + '\n')
-    } catch { /* diagnostic only */ }
-  }
-  if (debugEnabled) {
-    try {
-      fs.writeFileSync(path.join(os.tmpdir(), 'project-flow-mode-debug.json'), JSON.stringify(debugPayload, null, 2) + '\n')
-    } catch { /* diagnostic only */ }
-  }
+  /* T-20261121：mount 期不决定模式——只登记 pending；surface 在 agent/created 与
+     每次工具调用按 session.cwd 解析（lib/host/mode-runtime.mjs）。 */
+  settings.pluginMode = { phase: 'mount', mode: null, source: 'pending', capabilities: { canWrite: true, canGate: true, canDispatch: true, toolSurface: 'full' } }
+  settings.toolSurface = 'full'
+  try { if (typeof ctx.logger?.info === 'function') ctx.logger.info('[project-flow] mode-debug ' + JSON.stringify({ version: 'mode-debug-v3', phase: 'mount', root: null, rootFrom: 'pending' })) } catch { /* best-effort */ }
+  writeModeDebug({ phase: 'mount', root: null, rootFrom: 'pending', mode: null, source: 'pending', capabilities: settings.pluginMode.capabilities })
+  try { globalThis.__pfModeDebugLogger = (line) => { try { if (typeof ctx.logger?.info === 'function') ctx.logger.info('[project-flow] mode-debug ' + line) } catch { /* best-effort */ } } } catch { /* best-effort */ }
   const captureState = captureEnabled ? createCaptureState() : null
   /* The tool handlers need the same state for `capture` diagnostics; null when
      capture is off (the status block then reports capture:null). */
