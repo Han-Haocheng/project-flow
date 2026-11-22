@@ -1584,14 +1584,22 @@ worktree 即主工作区；失败时用 `git rev-parse --git-common-dir` 推导�
   全文）；`remove` 只给 `path`（删除的语义就是「没了」）。模块 `op`：`add`（必须 `semantics` +
   `members`）/ `change`（可选 `semantics`/`title`/`members`）/ `remove`（只给 `id`）；模块粒度让
   「只改一个函数」不必重写整个文件的语义。
-- **写窗口**：计划可在 `stage ∈ {queued-analysis, analyzing, implementing}` 写；每次修订追加
-  `history`；`apply` 后**冻结**（要改语义就改文件记录，否则「计划」与「落盘语义」各说一套）。
-  冻结的唯一例外是 `--rebase`：只刷新 `base`（与 `updated_at`）并追加一条 `history`，语义、
-  `status`、`implemented_at`、`files` 一律不变——用于「计划已 implemented、之后又补了提交」，
-  让 `unplanned-change` 的比较基准跟上来；它不提供任何改语义的通道。
-  计划与 apply 的写窗口由 `DESCRIPTION_STAGE_POLICY` 单表决定（§3.7）：审查阶段不在窗口内，
-  要让计划可改就按阶段机的后退边回到 `queued-implementation`（§3.2.1，那里同时是 plan/apply 窗口）；
-  审查者不就地改计划。
+- **写窗口**：计划可在 `stage ∈ {queued-analysis, analyzing, queued-implementation, implementing,
+  queued-review}` 写；每次修订追加 `history`；`apply` 后**冻结**（语义的唯一真源回到文件记录，
+  否则「计划」与「落盘语义」各说一套）。
+  冻结之后只有三个受控出口，都会追加一条 `history`（`--amend` 与 `--accept-current` 必须带非空
+  `--reason`；审查阶段 `--rebase` 也必须带）：
+  `--rebase` 只刷新 `base`（与 `updated_at`），语义、`status`、`implemented_at`、`files` 一律不变——
+  用于「计划已 implemented、之后又补了提交」，让 `unplanned-change` 的比较基准跟上来；它不提供任何
+  改语义的通道；
+  `--amend` 是**文件集整集替换**——`--files` 给什么就只剩什么，不是「只改指定文件」（当成增量用过
+  一次，丢了两个文件），只换文件集、不动语义与 `implemented_at`；
+  `--accept-current` 以**当前文件记录**为准同步计划里的 `files[].semantics` 与 `modules`（存在性/
+  标题/语义/成员），消掉后写记录造成的 `plan-unrealized`，不改文件集、`status`、`implemented_at`
+  与 `base`——它只把计划拉回记录，改记录仍走 `flow desc set`。
+  计划与 apply 的写窗口由 `DESCRIPTION_STAGE_POLICY` 单表决定（§3.7）：审查阶段不在计划窗口内，
+  要改语义就按阶段机的后退边回到 `queued-implementation`（§3.2.1，那里同时是 plan/apply 窗口）；
+  审查阶段只能走上述受控出口（`--accept-current` 不扩大语义，只把计划拉回记录），审查者不就地改语义。
 - `base` 是 `unplanned-change` 的**比较基准**：建计划时若 `gitCheck` 且 git 可用，工作树必须干净并
   记 `base.commit`；检查时取 `git diff --name-only <base>` ∪ `git status --porcelain` 的未跟踪项，
   `include` 命中的文件必须出现在计划 `files` 里（新增 = `add`、删除 = `remove`、其余 = `change`）。
@@ -1891,6 +1899,7 @@ flow desc show   [--path <src>] [--graph tree|mermaid] [--json]
 flow desc set    --input <json>          # 单文件补丁或数组：补/改语义与模块
 flow desc plan   <T-id> --template <src> # stdout 打印计划骨架（当前记录形状）
 flow desc plan   <T-id> --input <json>   # 建/改语义变更计划（--rebase 只刷新 base）
+flow desc plan   <T-id> --accept-current --reason <text>  # 受控出口：以记录为准同步已 implemented 计划的语义/模块
 flow desc plan   <T-id> --show
 flow desc plan   <T-id> --no-semantic-change --reason <text>
 flow desc apply  <T-id> [--dry-run]
@@ -1961,11 +1970,14 @@ flow check description [--task <T-id>] [--strict] [--json]
   覆盖或由 check 报漂移），`plan` / `apply` 走「分析写计划 → 实现落语义」的两段式，`render` 只读记录
   生成文档。所有子命令吃全局 `--root` / `--json`，退出码按 §5.2 的通用词汇（未初始化 → 1、
   校验失败 → 2、`<T-id>` 不存在 → 3、IO → 4）。
-- `flow desc plan` 只在 `stage ∈ {queued-analysis, analyzing, implementing}` 可写；每次 `--input`
-  是一次修订，追加 `history`。`--template` 只打印骨架、**不写盘**（骨架由当前记录与扫描结果生成，
-  所以先 `build` 再取模板，否则拿到的是空壳）。`--rebase` 不重写 `files`，只刷新 `base`——改了计划
-  内容却只 rebase，`unplanned-change` 会在检查时把这笔账算出来。计划 `implemented` 后 `--rebase`
-  仍可用（只刷新 `base` 与 `updated_at`，语义与 `implemented_at` 不变；见 §3.7 的冻结例外）。
+- `flow desc plan` 只在 `stage ∈ {queued-analysis, analyzing, queued-implementation, implementing,
+  queued-review}` 可写；每次 `--input` 是一次修订，追加 `history`。`--template` 只打印骨架、**不写盘**
+  （骨架由当前记录与扫描结果生成，所以先 `build` 再取模板，否则拿到的是空壳）。`--rebase` 不重写
+  `files`，只刷新 `base`——改了计划内容却只 rebase，`unplanned-change` 会在检查时把这笔账算出来。
+  计划 `implemented` 后仍可用三个受控出口（见 §3.7）：`--rebase`（只刷新 `base` 与 `updated_at`）、
+  `--amend`（**文件集整集替换**，不是只改指定文件）、`--accept-current --reason <text>`（以当前记录
+  为准同步语义/模块，消掉后写记录造成的 `plan-unrealized`）；三者都写 `history`、都不改
+  `implemented_at`。
 - `flow desc apply` 把计划里的文件/模块语义落进文件记录，并把计划置 `implemented` + 写
   `implemented_at`；重复调用**幂等**（`applied:false`）。`--dry-run` 只报将改哪些记录、零写盘。
 - `flow desc render` 不带 `--out` 时打印到 stdout；`--check` **只比对不写**（与 `check description`

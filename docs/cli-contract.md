@@ -170,7 +170,7 @@ stderr 只在极少数非契约场景出现（见 §8）。
 | flow desc build | 对象（必填 created·updated·unchanged·pruned·warnings） |
 | flow desc show | 联合（对象（必填 counts·files） / 描述文件记录（--path 命中，直接返回记录本身） / 对象（必填 path·record） / 对象（必填 graph）） |
 | flow desc set | 联合（对象（必填 schema·name·semantics·revision·generated_at·updated_at·counts） / 开放对象（必填 records·changed）） |
-| flow desc plan | 联合（开放对象（必填 plan·amended） / 开放对象（必填 files）） |
+| flow desc plan | 联合（开放对象（必填 plan·amended；--rebase 追加 rebased·note） / 开放对象（必填 files） / 对象（必填 plan·amended·ok·accepted·synced·warnings，--accept-current 回执）） |
 | flow desc apply | 对象（必填 plan·applied·warnings） |
 | flow desc render | 联合（对象（必填 checked·markdown） / 对象（必填 checked·path·bytes）） |
 | flow check list | 对象（必填 checks） |
