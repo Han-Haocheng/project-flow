@@ -276,3 +276,208 @@ experiments——四个模块只能改各自在 §3 表里引用的 `#region` �
 - **顺带修复**：原第 3038 行的畸形 `#region`+`#endregion` 同一行是合并残留，已**整行删除**。
   任务书建议的「只删行尾 endregion」会让两行 `#region` 完全相同、锚点唯一性破坏，verify 直接红——
   **代码事实优先于任务书**。
+
+<!-- 以下四层章节为 2026-11-22 用户架构规范的落文档；逐条论证与未决问题留档在
+     `.agents/reports/T-20261122134009/spec-draft.md`（本地台账，不入库）。 -->
+
+## 四层定义
+
+> 本章是**依赖方向**的技术分层。`docs/module-domain.json` 的 `layers`（foundation / ledger /
+> services / domain / surface / support）是**模块分组**的组织分层。两者正交：前者决定「谁能 import 谁」，
+> 后者决定「改动归谁审、跟谁合」。读文档时不要混用「层」这个字。
+>
+> 逐条论证、完整规则表与未决问题留档在 `.agents/reports/T-20261122134009/spec-draft.md`
+> （本地台账，不入库）。本章只给判据与结论——**判据在这里，理由在报告里**。
+
+| 层 | 职责（一句话） | 判据 | 类比 |
+|---|---|---|---|
+| 存储层 S | 怎么安全地把字节放到位：原子写、锁、路径 containment、契约骨架 | 不理解任务 / 门禁 / 决策 | DAO 之下的 driver |
+| 数据访问层 A | 某领域记录怎么读、怎么写、怎么列 | 除存储层外唯一可 import `node:fs` 的层 | DAO |
+| 逻辑层 L | 这个请求在业务上意味着什么 | 禁止 import `node:fs` / `node:child_process` | server |
+| 控制层 C | 唯一对外入口（CLI）+ 它的消费者（插件） | 插件只经 CLI，不碰台账文件 | 接口层 + 客户端 |
+
+三条硬约束（用户 2026-11-22 口径）：
+
+1. **插件必须通过 CLI 调用**功能，不得直连逻辑层、数据访问层、存储层。
+2. **插件不能直接控制逻辑层**，也不能直接修改台账文件。
+3. **逻辑层禁止直接 `node:fs`**；`node:child_process` 同禁（否则最容易被绕过的就是 `execSync('cat …')` 这类假 IO）。
+
+**`backend` 的归属**：归**逻辑层入口**，不再承担「adapter 唯一入口」的纪律。
+旧纪律写在 `lib/backend/api.mjs:4-5` 与本文 §2 模块表的 `backend` 行（`:26`）——
+**该纪律已由用户于 2026-11-22 裁决废除**（原话：「1的纪律造成了太多的麻烦了已经」）。
+它要求 `lib/tools/**`、`lib/host/**` 认识一个不存在的抽象，并造成了 Host 与 CLI 各写一份同一规则
+（`lib/host/session.mjs:576-578` 自述 two copies, because the Host and the CLI share no code）。
+
+> **实现未同步前以本章为准。** `lib/backend/api.mjs` 头注释、`test/t-20261113-backend-api.test.mjs`
+> 的 `MIGRATED` 与 `CORE_IMPORT_ALLOWLIST` 仍是旧口径，由实现卡反转；在此之前新规与测试互斥，
+> 跑测试会红是预期的，不是本卡的回退理由。
+
+## 层级与目录映射
+
+| 层 | 目录 / 文件 | 现状 |
+|---|---|---|
+| S | `lib/store/**`、`lib/atomic.mjs`、`lib/lock.mjs`、`lib/paths.mjs`、`lib/proc.mjs` | 现有 |
+| A | `lib/dao/**`（每领域一个文件） | **新增** |
+| L | `lib/{tasks,decisions,gates,experiments,description,heartbeats,units}/`、`lib/stage.mjs`、`lib/dispatch.mjs`、`lib/veto.mjs`、`lib/team-sync.mjs`、`lib/capture.mjs`、`lib/commands.mjs`、`lib/checks.mjs`、`lib/source-scan.mjs`、`lib/ignore.mjs`、`lib/core.mjs`、`lib/backend/**` | 现有，IO 待下沉 |
+| C-base | `bin/flow.mjs`、`bin/mcp.mjs`、`lib/cli/**`、`lib/simple/**`、`lib/mcp/**`、`lib/instructions.mjs`、`lib/worktree.mjs`、`lib/hook/**` | 现有 + 新增 `lib/hook/` |
+| C-plugin | `index.js`、`tasks.js`、`gates.js`、`experiments.js`、`tui-host.js`、`lib/host/**`、`lib/tools/**`、`lib/plugin/**`、`lib/modes/**` | 现有 |
+
+灰区（逐条裁决，不默认）：
+
+- `lib/core.mjs` → **L**，但要求只剩再导出聚合。它现在同时是「单一写者」（`CONTRACT.md:14`）与聚合面
+  （`:102` 起成片 re-export）；一个横跨四层的文件会把本章所有规则豁免掉。
+- `lib/state-snapshot.mjs` → **C-base**（只读投影，服务 `flow state`）。`index.js:63` 直接 import 它是存量违反，
+  `lib/state-snapshot.mjs:31` 还自建 core URL 绕开 CLI。
+- `lib/runner.mjs` → **S+L 双标签**，只豁免 `node:child_process`，不豁免 `node:fs`
+  （门禁步骤是 shell 子进程，见 `:100`）。
+- `lib/backup.mjs` → **A**：它是数据维护，不是原子写原语。
+- `lib/tools/**` → 写域上归领域模块（`module-domain.json` 里 `tasks` owns 等），层归属上是 **C-plugin**。
+  两个维度并存、**不合并**：合并要么让写域失去并行语义，要么让分层失去约束力。
+
+## 依赖方向
+
+行 = import 方，列 = 被 import 方。`V` = 登记的纯工具 / 词表（`lib/util.mjs`、`lib/stage.mjs` 常量面）。
+
+| 行 \ 列 | Cp 插件 | Cb CLI | L 逻辑 | A 访问 | S 存储 | V 纯工具 |
+|---|---|---|---|---|---|---|
+| **Cp** 插件 | ✗ | ✓ 唯一出口 | ✗ | ✗ | ✗ | ✓ 仅登记项 |
+| **Cb** CLI | ✗ | ✓ | ✓ | ✗ | ✗ | ✓ |
+| **L** 逻辑 | ✗ | ✗ | ✓（无环） | ✓ 唯一数据入口 | ✗ | ✓ |
+| **A** 访问 | ✗ | ✗ | ✗ 防环 | ✓ | ✓ | ✓ |
+| **S** 存储 | ✗ | ✗ | ✗ | ✗ | ✓ | ✓ |
+
+| 规则 | 判定档 |
+|---|---|
+| G1 只能自上而下：`Cp → Cb → L → A → S`，不得逆向 | 静态可查 |
+| G2 同层允许，但不得成环（SCC 检测） | 静态可查 |
+| G3 `Cp → Cb` 是插件唯一出口；`Cb → Cp` 不存在——钩子机制只读注册表 JSON，不 import 插件代码 | 静态可查 |
+| G4 `Cb → A` 禁止：CLI 绕过逻辑层直读 DAO，会让校验 / 锁序 / 聚合分裂成两份 | 静态可查 |
+| G5 `L → S` 禁止：JSON 写原语（`lib/atomic.mjs`）与路径拼接（`lib/paths.mjs`）只由 DAO 使用，锁由 DAO 内部持有 | 静态可查 |
+
+> **G5 的代价必须写明**：逻辑层因此拿不到「在一次锁内做多件事」的组合能力。
+> 缓解是让 DAO 提供**跨领域复合方法**（一个方法内一次锁做完），而不是把锁漏回逻辑层——
+> `withLock` 不可重入（`lib/backend/api.mjs:9-10`），漏回逻辑层就是把纪律变成死锁源。
+
+## 钩子挂载点
+
+**「每一步」= 插件的钩子，时机是每轮任务前后。钩子不是一层**，它是控制层内部的注册与触发能力
+（实现落 `lib/hook/**`），插件只调一条 CLI 命令。
+
+| 钩子点 | 触发事件 | 引用 |
+|---|---|---|
+| `turn-pre` | 一轮开始前：`agent/pre-step` 且首步 | `lib/host/session.mjs:813`、`:822-823` |
+| `turn-post` | 一轮完成后：`agent/turn-stopping` | `lib/host/session.mjs:959` |
+| `turn-abort` | 一轮异常 / 中断：`agent/disposed` 兜底 | `lib/host/session.mjs:2306` |
+
+**「一轮任务」= 一次 agent turn**（`agent/pre-step` 首步 → `agent/turn-stopping`）。依据：
+用户举的三类钩子（心跳、自动处理模块、决策提醒）全是 turn 级行为；仓库已有精确的 turn 边界；
+一轮内会跑多条 CLI 命令，把每条命令当一轮会让钩子跑几十次；阶段转移太粗（一轮可能根本不推进阶段）。
+非宿主环境（纯 CLI 用户）退化为一次显式的 `flow hook run --point <pre|post|abort>`。
+
+**硬约束（实现会撞墙，必须先读）**：宿主对每个插件**只**接受一个 `agent/pre-step` 和一个
+`agent/turn-stopping` 监听器——`lib/host/session.mjs:803-804` 与 `:949-950` 分别自述 host2-tools
+会断言「恰好一个」。所以钩子**不能新注册监听器**，只能串接进既有两个监听器的尾部。
+这也是「钩子单独成层」被否决、改选「新增数据访问层」的直接原因。
+
+**注册表**：内置 `docs/hooks.json`（入库，架构契约）+ 项目 `.agents/flow/hooks.json`
+（入台账，只可覆盖 `enabled` / `timeoutMs` / `order`）。`command` 只接受 **argv 数组**、不经 shell，
+且 `argv[0]` 必须是 `bin/flow.mjs` 的 `export const SPEC`（`:127`）登记过的命令——
+台账侧文件若能写任意命令串，等于给插件开任意执行。
+
+| 现有能力 | 处理 |
+|---|---|
+| 心跳开场 / 存活 / 续期（`lib/host/session.mjs:275`、`:302`、`:907`） | 暴露为内置钩子，逻辑不变 |
+| 决策提醒（`lib/host/session.mjs:456`、`:543`、`:591`、`:655`、`:731`） | 同上 |
+| 捕获收口（`lib/host/session.mjs:967`） | 现有；保留为 `turn-post` 内置钩子 |
+| 自动处理（archive / sweep / desc build） | 已是 CLI 命令，无自动触发 → 注册为**默认关**的 `turn-post` 钩子 |
+| resume 扫描（`lib/host/resume.mjs:551-567`） | 现有定时器保留，暴露为**默认关**钩子 |
+| `lib/hook/**`、`flow hook` 子命令、两份 hooks.json | **全部新增** |
+
+失败与超时：默认 **warn**（用户举的三类都是「应该做」而非「必须成功」）；`block` 只能显式声明并写理由。
+每个钩子给 `timeoutMs`，超时判失败并继续下一个。**同进程的已知弱点**：超时只能「放弃等待」，
+杀不掉同步死循环；彻底解只有子进程，代价是每轮多付一次进程启动。
+
+## 违规判定口径
+
+| 档位 | 含义 |
+|---|---|
+| **静态可查** | 只读源码即可判定，可写成门禁一步，机器给 exit code |
+| **运行期可查** | 要真跑一轮或一条命令才能判定（对拍、断言、观测点） |
+| **无法判定** | 现有手段无法判定，只能靠评审——必须承认，不许删掉了当不存在 |
+
+- **R-FS**：只有 `lib/store/**` 与 `lib/dao/**` 可 import `node:fs` / `node:fs/promises` /
+  `node:child_process`。允许区（不算违规）：`scripts/**`、`test/**`、`lib/runner.mjs`（仅
+  `child_process`）、`lib/worktree.mjs`（仅 `child_process`）。**静态可查**，误报极低。
+- **R-RECORDS**：`lib/*/records.mjs` 默认 **L**，不是 A。要改成 A 必须同时满足：只做读 / 写 / 列、
+  不含业务谓词、被逻辑层当作唯一 IO 出口、不依赖 CLI 与宿主。默认设 L 是刻意的——现状里它们都承载
+  阶段机与门禁裁决，默认成 A 等于一次性给全部违规发豁免。
+- **写原语口径**：JSON 记录写只有 `lib/atomic.mjs:98` 的 `writeJsonAtomic`；
+  `lib/store/records.mjs` 是**只读**原语集。裸写残两处——`lib/gates/records.mjs:430`（门禁步骤日志）、
+  `lib/tasks/records.mjs:1641`（产物拷贝）——入基线。**静态可查**。
+- **插件直改文件**：静态只能挡一半（查插件文件里的台账路径字面量、是否 import L / A / S）；
+  运行期闭环——在写原语处追加写日志，断言「台账的每一次变更都能在写日志里找到对应条目」，
+  找不到即旁路写。**运行期可查**。
+- **无法判定**的两条，必须写出来：① 「插件有没有实质控制逻辑层」——插件完全可以拿
+  `flow task show --json` 的输出自己算完再写回，表面全程经 CLI，判定其实发生在插件里；
+  ② 「纯词表是不是真纯」——静态能查无 IO，查不出模块级可变状态。
+- **所有计数由脚本生成**：各层文件数、违规数、陈旧基线条目数一律跑 `scripts/*`（由实现卡落地），
+  本文不写数字。
+
+## 迁移策略
+
+**冻结基线 + 新增零容忍**。不做一次性重构：那要同时动阶段机、门禁、决策、描述四条写路径，
+而 precommit 的测试步是重步，大面积改动会让「红」失去定位能力。
+
+- **载体**：`docs/layers.json`（层归属 registry）+ `docs/layer-baseline.json`（违规基线），**都入库**——
+  不进库的基线等于每个克隆各有一份，也就没有基线。
+- **生成与自查**：`scripts/*` 扫 import 图产出基线；条目只记 `{file, rule, detail}`，**不记行号**——
+  行号必然漂移，这是本文 §3 删掉固定行号表的同一教训。
+- **判定四条**：① 新增违规 = 红（硬）；② 基线里有、现已修好 = 陈旧条目，warn 一轮后转硬；
+  ③ 违规数单调不增；④ 基线只能 `--shrink`，`--grow` 必须带决策 id，不提供无参覆盖。
+- **豁免条目过期**（三种情形分别处理）：文件已修好 → 陈旧条目必须删；文件已删除 / 改名 → 立即红
+  （有人在没登记的情况下动了边界）；长期未动 → 进债务报告，每次迭代由 Lead 核一次。
+
+批次顺序按叶子优先（写路径窄、被谁调用、跨域影响）：
+
+| 批 | 领域 | 选这个顺序的理由 |
+|---|---|---|
+| 1 | `experiments` | 写路径窄，第一个 DAO 样板 |
+| 2 | `heartbeats` | 写路径窄，但在每轮 `turn-stopping` 热路径上——最早量出 DAO 的间接开销 |
+| 3 | `description` | 读多写少 |
+| 4 | `decisions` | 语义重要，只搬 IO 不动判定 |
+| 5 | `units` | 一个领域对多个 DAO 方法组 |
+| 6 | `gates` | 顺带处理 `lib/runner.mjs` 的 `child_process` 与规则文件读 |
+| 7 | `tasks` | 最后：唯一阶段写入口（`lib/tasks/records.mjs:2607-2615`）、最大单文件、被最多方依赖 |
+
+每批验收：违规数净减 → precommit 全绿 → 相关测试全绿 → 基线 `--shrink` 与代码**同一笔**提交。
+**不做顺手清理隔壁**：基线无法单调下降，就无法证明迁移在推进。
+
+## 与既有设计的冲突与裁决
+
+| # | 冲突 | 状态 |
+|---|---|---|
+| 1 | `backend` 旧纪律（adapter 只 import api）与新规相反 | **已裁决**（用户 2026-11-22 废除）；头注释与 `test/t-20261113-backend-api.test.mjs` 的反转 = 待实现卡 |
+| 2 | 逻辑层自有 IO | **已知债务**（入基线，按批次偿还） |
+| 3 | `CONTRACT.md` 的「单一写者 / 两个入口」 | **待实现卡**（改为「唯一写入口是 CLI，`core.mjs` 是逻辑层内部写者」） |
+| 4 | `lib/core.mjs` 既聚合又实现 | **待实现卡**（前置卡：不拆则 R-FS 无法判定） |
+| 5 | 插件直写台账（诊断文件） | **待实现卡**（首批、低成本：迁出 `.agents/flow/`） |
+| 6 | 面板读有两条路径 | **待实现卡**（`index.js` 改经 `flow state`；worker 冷启动预算未实测） |
+| 7 | `lib/tools/**` 写域与层归属不一致 | **已裁决**：两维度并存，层 registry 独立于 `module-domain.json` |
+| 8 | 宿主「每插件一个监听器」vs 钩子机制 | **已裁决**：串接进既有监听器，不新注册 |
+| 9 | 「九阶段」说法与 `STAGE_IDS` 实际项数不符 | **已裁决**：一律引 `lib/stage.mjs:31`，不写死数量 |
+| 10 | `module-domain.json` 已有 `layers`（模块分组层） | **已裁决**：命名区分——既有叫「模块分组层」，本章叫「依赖分层」；不改 JSON 结构 |
+
+## 失效条件
+
+出现下列任一条，本章需重新评估：
+
+1. 出现与 CLI 平级的第二个业务入口（HTTP / RPC / 第二个二进制）——`bin/mcp.mjs` 是 CLI 前端，不触发本条。
+2. 插件宿主与 CLI 不再同进程——同进程分发失去前提，代价表整章重算。
+3. 宿主的 `agent/pre-step` / `agent/turn-stopping` / `agent/disposed` 被移除或改名，或「每插件一个监听器」
+   的约束被放开（放开则「钩子单独成层」重新可行）。
+4. 「一轮任务」的定义变成一次工具调用或一次会话——钩子点与每轮钩子清单全部重算。
+5. 台账迁到数据库或远程 store——`node:fs` 不再是主判据，A 变成 ORM 层，R-FS 作废。
+6. 阶段机或门禁模型结构性变化（`STAGE_IDS` 移除、门禁步骤不再是 shell 命令）——影响 `lib/runner.mjs`
+   的归属与冲突 9 的判据。
+7. 按层拆成多个 npm 包——层边界改由包边界强制，import 图检查降级为跨包检查。
+8. 基线长期不缩（一个迭代周期内违规数无净减少）——冻结策略事实上变成永久豁免，须换硬手段。
