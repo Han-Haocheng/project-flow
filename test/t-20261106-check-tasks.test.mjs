@@ -302,13 +302,13 @@ test('A8b：check tasks 只读复核——fixture 上 exit 1 且 .agents/flow �
 
 // -------------------------------------------------------------------- A9
 
-test('A9：check list 收录第 8 项 description（精确列表 + 五键；tasks 仍是第 7 项）', () => {
+test('A9：check list 收录第 8 项 description 与第 9 项 git-sync（精确列表 + 五键；tasks 仍是第 7 项）', () => {
   const root = freshProject('a9')
   const result = runCli(root, ['--root', root, 'check', 'list', '--json'])
   assert.equal(result.code, 0)
   assert.deepEqual(
     result.json.data.checks.map((item) => item.name),
-    ['staged', 'release-baseline', 'state', 'doc', 'decisions', 'experiments', 'tasks', 'description'],
+    ['staged', 'release-baseline', 'state', 'doc', 'decisions', 'experiments', 'tasks', 'description', 'git-sync'],
   )
   const tasks = result.json.data.checks[6]
   assert.deepEqual(tasks, {
@@ -326,11 +326,21 @@ test('A9：check list 收录第 8 项 description（精确列表 + 五键；task
     description: '描述台账漂移（缺记录/陈旧 hash/未归属声明/模块图不一致/缺语义）时失败（内置检查：bin 特判路由 core，只读）',
     args: '[--task <T-id>] [--strict]',
   })
+  const gitSync = result.json.data.checks[8]
+  assert.deepEqual(gitSync, {
+    name: 'git-sync',
+    interpreter: 'core',
+    script: 'lib/core.mjs#checkGitSync',
+    description: '任务卡与 git 分支/工作树记录不一致时逐条报告（内置检查：只读，恒 exit 0，只报不红）',
+    args: '[--strict]',
+  })
   const plain = runCli(root, ['--root', root, 'check', 'list'])
   assert.ok(plain.stdout.includes('tasks  [core]'), plain.stdout)
   assert.ok(plain.stdout.includes('check tasks [--type-map <file.json>]'), plain.stdout)
   assert.ok(plain.stdout.includes('description  [core]'), plain.stdout)
   assert.ok(plain.stdout.includes('check description [--task <T-id>] [--strict]'), plain.stdout)
+  assert.ok(plain.stdout.includes('git-sync  [core]'), plain.stdout)
+  assert.ok(plain.stdout.includes('check git-sync [--strict]'), plain.stdout)
 })
 
 // -------------------------------------------------------------------- A10

@@ -2441,13 +2441,13 @@ CLI 入口（SKILL.md 里声明的首选检查入口）。它是**只读**的：
 `<pkg>/lib/gates/checks/`），与 `--root` 指向的项目无关；
 解释器固定为 `bash`（`.sh`）与 `python3`（`doc_check.py`）。
 
-**内置例外（四个）**：`flow check decisions` / `flow check experiments` / `flow check tasks` /
-`flow check description` 不来自脚本目录，而由 `bin/flow.mjs` 特判路由到
+**内置例外（五个）**：`flow check decisions` / `flow check experiments` / `flow check tasks` /
+`flow check description` / `flow check git-sync` 不来自脚本目录，而由 `bin/flow.mjs` 特判路由到
 `core.checkDecisions()` / `core.checkExperiments()` / `core.normalizeTaskFormat({fix:false})` /
-`core.checkDescription()`（只读，复用 `loadContract`/containment/路径归一）。`lib/checks.mjs`
+`core.checkDescription()` / `core.checkGitSync()`（只读，复用 `loadContract`/containment/路径归一）。`lib/checks.mjs`
 保持**不 import core、不读写 `.agents/flow`** 的纪律：内置项由 bin 侧追加，不进
-`checks.CHECKS`/`listChecks()`。所以 **`check list` 共八项** = 四项脚本检查
-（`staged`/`release-baseline`/`state`/`doc`）+ 四个内置项 `decisions` / `experiments` / `tasks` / `description`：
+`checks.CHECKS`/`listChecks()`。所以 **`check list` 共九项** = 四项脚本检查
+（`staged`/`release-baseline`/`state`/`doc`）+ 五个内置项 `decisions` / `experiments` / `tasks` / `description` / `git-sync`：
 
 ```json
 {"name":"decisions","interpreter":"core","script":"lib/core.mjs#checkDecisions",
@@ -2462,6 +2462,9 @@ CLI 入口（SKILL.md 里声明的首选检查入口）。它是**只读**的：
 {"name":"description","interpreter":"core","script":"lib/core.mjs#checkDescription",
  "description":"描述台账漂移（缺记录/陈旧 hash/未归属声明/模块图不一致/缺语义）时失败（内置检查：bin 特判路由 core，只读）",
  "args":"[--task <T-id>] [--strict]"}
+{"name":"git-sync","interpreter":"core","script":"lib/core.mjs#checkGitSync",
+ "description":"任务卡与 git 分支/工作树记录不一致时逐条报告（内置检查：只读，恒 exit 0，只报不红）",
+ "args":"[--strict]"}
 ```
 
 `interpreter: "core"` 是唯一非 `bash`/`python3` 的合法值，`script` 是包根相对的 POSIX 路径
@@ -2482,6 +2485,7 @@ CLI 入口（SKILL.md 里声明的首选检查入口）。它是**只读**的：
 | `experiments` | `flow check experiments [--json]` | **不 spawn**：bin 特判路由 `core.checkExperiments()`（只读内置项，见 §6.1.2） |
 | `tasks` | `flow check tasks [--type-map <file.json>] [--json]` | **不 spawn**：bin 特判路由 `core.normalizeTaskFormat({fix:false})`（只读内置项，见 §6.1.3） |
 | `description` | `flow check description [--task <T-id>] [--strict] [--json]` | **不 spawn**：bin 特判路由 `core.checkDescription()`（只读内置项，见 §6.1.4；`lib/checks.mjs` 仍不 import core） |
+| `git-sync` | `flow check git-sync [--strict] [--json]` | **不 spawn**：bin 特判路由 `core.checkGitSync()`（只读内置项，见 §6.1.5；恒 exit 0，只报不红） |
 
 - 所有子命令都吃全局 `--root <dir>`（默认 cwd）与 `--json`。脚本以 `--root` 为 cwd 执行，
   所以脚本里的 `git diff --cached` / `git log` / `git rev-list` 落在项目根。
@@ -2629,6 +2633,46 @@ warning（不影响退出码，`--json` 给 `warnings[]`）：`status === 'open'
   全部原步骤。阶段门（`updateTask`）用的是同一份 kind 与判定（`assertDescriptionGate`），CLI
   只是人/门禁的复跑入口，**没有第二套规则**——两条规则分叉的那天，就会出现「门禁绿了但阶段
   过不去」。
+
+### 6.1.5 `check git-sync`（卡 ↔ 分支一致性，只报不红）
+
+只读、不写 store、不取锁、**恒 exit 0**：本检查的输出单位是**级别（红/黄）而不是退出码**，
+用来把「任务卡 ↔ git 分支 ↔ worktree 记录」的不一致一次性摊开（T-20261128083341）。
+`--strict` 只保留参数位（默认不启用收紧语义），本轮不接入任何门禁——「先看见存量，再把
+它变成门禁」是刻意的两步。
+
+数据源全部只读：`git for-each-ref refs/heads`、`git merge-base --is-ancestor`、
+`git cherry`、`git worktree list --porcelain`、`.agents/flow/worktrees.json`、
+`.agents/tasks/*.json`、`.agents/cards/*.md`（simple 卡在这里）。台账根取
+`git worktree list` 的第一项（主工作区）：linked worktree 里的会话看不到 `.agents`，
+但检查仍读同一份台账，否则在 worktree 里跑出来的永远是「零记录」。
+
+11 条规则（级别只是报告级别，不代表退出码）：
+
+| 规则 | 条件 | 级别 |
+|---|---|---|
+| R1 | 孤儿分支：非 `main` 分支在 `worktrees.json` 里没有任何记录（`dsh-*`/`backup/*`/`merge/*` 豁免并单列） | 黄 |
+| R2 | 幽灵记录：记录 `status != removed`，但分支已不存在 | 红 |
+| R3 | 记录指向不存在的卡：`tasks/<id>.json` 与 `cards/<id>.md` 都没有 | 红 |
+| R4 | 在途无分支：卡 stage 属 `queued-review`/`reviewing`/`implementing`，却没有非 removed 记录 | 黄 |
+| R5 | 记录 `active` 但卡已终态（`done`/`archived`/`cancelled`） | 黄 |
+| R6 | 卡 `done` 但分支未合流（三路择一全不成立，且记录未标 `merged`） | 红 |
+| R7 | `merge_commit` 不成立：既非 `main` 祖先也非分支 tip 祖先 | 黄 |
+| R8 | 空分支：分支 tip == 记录 `base`（零提交） | 黄 |
+| R9 | 一卡多分支：同一张卡有多条非 removed 记录 | 黄 |
+| R10 | 已 `merged` 但工作树未回收（目录存在且仍在 `git worktree list` 里） | 黄 |
+| R11 | 记录 `removed` 但分支仍在（`removed` 语义待定：回收工作树 ≠ 删分支） | 黄 |
+
+**合流判定三路择一**（不许只用 `is-ancestor`）：① `main` 是分支祖先；②
+`git cherry main <branch>` 全部为负（patch-id 等价，覆盖 cherry-pick 过的补丁）；③ 记录
+`status=merged` 且 `merge_commit` 是 `main` 祖先。
+
+- 人类输出：一行一条 `级别 规则码 对象：一句话 证据 <路径|sha>`，白名单以 `白 R1 …` 单列；
+  末行 `git-sync: 红 N / 黄 M / 白名单 K`（白名单不计入黄）。
+- `--json` 的 `data` 就是 `[{level, rule, subject, detail, evidence}]` 数组（不是对象）：
+  这是全仓唯一一个「data 为数组」的检查，因为它本身是清单而不是判定。
+- 退出码：恒 0。不在 git 仓里、缺 `.agents/flow/worktrees.json` 时同样 0，并在首行用
+  `! <原因>` 说明「这次没得比」——不把「没检查」伪装成「很干净」。
 
 ### 6.2 退出码
 

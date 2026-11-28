@@ -20,9 +20,10 @@ agent 工具（`flow_exp` / `flow_task` / `flow_gate`，共用同一个核心 `l
 
 契约与记录格式见 [CONTRACT.md](CONTRACT.md)；Agent 技能正文见 `skills/`，两个技能都是单文件
 （`skills/<name>.md`）。检查脚本已独立到 `scripts/checks/`，由
-`flow check staged|release-baseline|state|doc|decisions|experiments|tasks|description` 触发（共八项，
+`flow check staged|release-baseline|state|doc|decisions|experiments|tasks|description|git-sync` 触发（共九项，
 `flow check list` 是权威清单；`experiments` 在项目关闭实验区时直接 exit 0 跳过，`tasks`
-只读报告旧任务记录未归一，`description` 检查描述台账漂移）。
+只读报告旧任务记录未归一，`description` 检查描述台账漂移，`git-sync` 只报不红地列出
+「任务卡 ↔ git 分支 ↔ worktree 记录」的不一致，恒 exit 0）。
 
 ## 初始化一个项目
 
