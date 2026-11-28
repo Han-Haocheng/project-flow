@@ -9,8 +9,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { apply } from '../index.js'
-import { addDecision, addTask, getDecision, getTask, initProject, listDecisions, loadContract } from '../lib/core.mjs'
-import { VETO_CHOICES, applyVetoAnswer, vetoSubtask, vetoTask } from '../lib/veto.mjs'
+import { addDecision, addTask, getDecision, getTask, initProject, listDecisions, loadContract } from '../packages/core/lib/core.mjs'
+import { VETO_CHOICES, applyVetoAnswer, vetoSubtask, vetoTask } from '../packages/core/lib/veto.mjs'
 
 const TEMP_ROOTS = []
 const HARNESSES = []

@@ -5,8 +5,8 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 
-import { addTask, appendTaskAnalysis, appendTaskReview, initProject, loadContract } from '../lib/core.mjs'
-import { parseCard, renderCard } from '../lib/simple/cards.mjs'
+import { addTask, appendTaskAnalysis, appendTaskReview, initProject, loadContract } from '../packages/core/lib/core.mjs'
+import { parseCard, renderCard } from '../packages/core/lib/simple/cards.mjs'
 
 const TEMP = []
 process.on('exit', () => {

@@ -28,7 +28,7 @@ function moduleSection() {
 
 /** `lib/` 顶层的实际模块文件名（不含子目录，子目录在表里用通配行表示）。 */
 function actualLibModules() {
-  return readdirSync(path.join(REPO, 'lib'))
+  return readdirSync(path.join(REPO, 'packages', 'core', 'lib'))
     .filter((name) => name.endsWith('.mjs'))
     .sort()
 }
@@ -58,7 +58,7 @@ test('§1.1 记录了三条由测试守着的结构纪律与已知结构债', ()
   const section = moduleSection()
   // 这三条纪律和那条债是本文件的"为什么存在"；被删掉说明有人以为它们过时了。
   for (const needle of [
-    '不得 import `lib/core.mjs`',
+    '不得 import `packages/core/lib/core.mjs`',
     '全 lib 恰好一处',
     '已知结构债',
   ]) {

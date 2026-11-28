@@ -2,7 +2,7 @@
 
 项目流程台账 + 只读面板：实验（含 `parent` 谱系）、任务、门禁定义与运行记录都写在
 **项目自己的 `.agents/flow/`** 下；面板是它的只读视图，写入口只有 `bin/flow.mjs`（CLI）与
-agent 工具（`flow_exp` / `flow_task` / `flow_gate`，共用同一个核心 `lib/core.mjs`）；面板自身
+agent 工具（`flow_exp` / `flow_task` / `flow_gate`，共用同一个核心 `packages/core/lib/core.mjs`）；面板自身
 有两个写例外：未初始化空态的「初始化」`POST /api/project-flow/init`，与门禁开关
 `POST /api/project-flow/gate`（均经 core 校验与原子写，见 `CONTRACT.md` §9.1 三端点表）。
 
@@ -79,7 +79,7 @@ flow gate logs smoke            # 最近运行记录
 
 flow desc build                 # 扫 include 范围，建/同步文件记录（哈希、import、模块边）
 flow desc status                # 文件数 / 模块数 / 缺语义 / 计划数
-flow desc plan T-… --template lib/core.mjs    # 分析阶段：写语义变更计划（--input 提交）
+flow desc plan T-… --template packages/core/lib/core.mjs    # 分析阶段：写语义变更计划（--input 提交）
 flow desc apply T-…             # 实现阶段：把计划语义落进文件记录（计划转 implemented）
 flow desc render [--out p]      # 生成 description.render 指向的文档（确定性，勿手改）
 flow check description --task T-… [--strict]  # 审查阶段：计划对齐 + 漂移检查
@@ -148,11 +148,11 @@ import、模块边）由 `flow desc build` **自动**同步；语义**不能自�
 
 ```text
 flow desc build                                   # 先建记录（结构齐全、语义为空）
-flow desc plan T-20261108113206 --template lib/core.mjs > plan.json
+flow desc plan T-20261108113206 --template packages/core/lib/core.mjs > plan.json
 $EDITOR plan.json                                 # 写 files[].semantics 与 modules[]
 flow desc plan T-20261108113206 --input plan.json # 分析阶段的产物；--rebase 只刷新 base
 flow desc build && flow desc apply T-20261108113206   # 实现阶段：结构同步 + 语义落盘
-flow desc show --path lib/core.mjs --graph tree   # 看一个文件的模块图
+flow desc show --path packages/core/lib/core.mjs --graph tree   # 看一个文件的模块图
 flow desc render --out docs/description.md        # 生成文档（两次输出逐字相同）
 flow check description --task T-20261108113206    # 审查阶段：计划对齐 + 漂移
 ```
@@ -257,7 +257,7 @@ web 端「项目流」标签页与 TUI 面板读的是同一个工作区的同�
   `config.claims: false` 可回滚。面板仍只读。
 
 - **面板只读（两个例外）**：面板仅有的写操作是「初始化」`POST /api/project-flow/init` 与门禁
-  开关 `POST /api/project-flow/gate`，两者都经 `lib/core.mjs` 的校验与原子写；其余写入口只有
+  开关 `POST /api/project-flow/gate`，两者都经 `packages/core/lib/core.mjs` 的校验与原子写；其余写入口只有
   CLI 与 agent 工具。
 - **单一写者**：同一个 `.agents/flow/` 不要再用其它脚本写；旧的 `task`/`exp.py` 在 store 项目里应停用。
 - **台账是项目级的（2026-11-09）**：worktree 会话与 CLI 一律读写项目主工作区的 `.agents/`，

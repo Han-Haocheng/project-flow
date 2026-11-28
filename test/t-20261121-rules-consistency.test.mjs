@@ -7,7 +7,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { conflictLevel, detectRuleConflicts, isMutuallyExclusive } from '../lib/gates/consistency.mjs'
+import { conflictLevel, detectRuleConflicts, isMutuallyExclusive } from '../packages/core/lib/gates/consistency.mjs'
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const roots = []

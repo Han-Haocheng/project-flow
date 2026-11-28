@@ -17,9 +17,9 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { addTask, initProject, loadContract, updateTask } from '../lib/core.mjs'
-import { dispatchTask, resetScopedAgentsForTests } from '../lib/dispatch.mjs'
-import { ensureLineWorktree, gcWorktrees, listStaleWorktrees, listWorktrees, scopeLineName } from '../lib/worktree.mjs'
+import { addTask, initProject, loadContract, updateTask } from '../packages/core/lib/core.mjs'
+import { dispatchTask, resetScopedAgentsForTests } from '../packages/core/lib/dispatch.mjs'
+import { ensureLineWorktree, gcWorktrees, listStaleWorktrees, listWorktrees, scopeLineName } from '../packages/core/lib/worktree.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const BIN = path.resolve(HERE, '..', 'bin', 'flow.mjs')

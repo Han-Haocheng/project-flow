@@ -23,13 +23,13 @@ import {
   queueDispatch,
   releaseTask,
   updateTask,
-} from '../lib/core.mjs'
+} from '../packages/core/lib/core.mjs'
 import {
   SCAN_CACHE_FILE,
   classifyResumeCandidates,
   registerResumeScan,
   runResumeScan,
-} from '../lib/host/resume.mjs'
+} from '../packages/core/lib/host/resume.mjs'
 
 const TEMP_ROOTS = []
 after(() => {

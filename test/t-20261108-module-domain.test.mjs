@@ -1,7 +1,7 @@
 // 模块写域守卫（2026-11-08，整体框架会话）。
 //
 // 背景：并行会话（任务 / 决策 / 心跳 / 描述）都在改同一批共享文件
-// （`lib/core.mjs`、`index.js`、`client.js`、`CONTRACT.md`），此前只有
+// （`packages/core/lib/core.mjs`、`index.js`、`client.js`、`CONTRACT.md`），此前只有
 // 「依赖无环」与「§1.1 覆盖 lib 文件」两条守卫，没有任何机械手段回答
 // 「这个改动该不该由本模块写」。
 //
@@ -45,22 +45,22 @@ test('写域数据可被 verify 完整通过（覆盖 / 锚点 / 幽灵文件）
 })
 
 test('每个有源码职责的模块都登记了独占文件', () => {
-  // 2026-11-11 Phase 1 起 heartbeats 也有自己的目录（lib/heartbeats/），
+  // 2026-11-11 Phase 1 起 heartbeats 也有自己的目录（packages/core/lib/heartbeats/），
   // "唯一无独占文件"的历史特例消失；这条断言回归成统一规则。
   for (const name of Object.keys(modules)) {
     assert.ok((modules[name].owns ?? []).length > 0, `模块 ${name} 没有任何独占文件`)
   }
-  assert.ok((modules.heartbeats.owns ?? []).includes('lib/heartbeats/'), 'heartbeats 必须独占 lib/heartbeats/')
+  assert.ok((modules.heartbeats.owns ?? []).includes('packages/core/lib/heartbeats/'), 'heartbeats 必须独占 packages/core/lib/heartbeats/')
 })
 
 test('关键归属不漂移（抽五个最容易被误改的文件）', () => {
   const expectations = [
-    ['tasks', 'lib/stage.mjs'],
-    ['tasks', 'lib/capture.mjs'],
-    ['decisions', 'lib/veto.mjs'],
-    ['description', 'lib/desc.mjs'],
-    ['panel', 'lib/state-snapshot.mjs'],
-    ['store', 'lib/core.mjs'],
+    ['tasks', 'packages/core/lib/stage.mjs'],
+    ['tasks', 'packages/core/lib/capture.mjs'],
+    ['decisions', 'packages/core/lib/veto.mjs'],
+    ['description', 'packages/core/lib/desc.mjs'],
+    ['panel', 'packages/core/lib/state-snapshot.mjs'],
+    ['store', 'packages/core/lib/core.mjs'],
     ['host-runtime', 'index.js'],
   ]
   for (const [moduleName, file] of expectations) {
@@ -78,19 +78,19 @@ test('共享写域只出现在别的模块的 owns 里（不得自共享）', ()
 })
 
 test('越界文件被 check 判红（exit 1），自有文件判绿（exit 0）', () => {
-  const foreign = run(['check', '--module', 'tasks', '--files', 'lib/desc.mjs'])
+  const foreign = run(['check', '--module', 'tasks', '--files', 'packages/core/lib/desc.mjs'])
   assert.equal(foreign.status, 1, `任务模块改描述模块的文件应判红，实际 status=${foreign.status}\n${foreign.stdout}${foreign.stderr}`)
   assert.match(foreign.stderr, /1 个越界文件/)
 
-  const owned = run(['check', '--module', 'tasks', '--files', 'lib/stage.mjs'])
+  const owned = run(['check', '--module', 'tasks', '--files', 'packages/core/lib/stage.mjs'])
   assert.equal(owned.status, 0, `任务模块改自己的文件应判绿，实际 status=${owned.status}\n${owned.stdout}${owned.stderr}`)
-  assert.match(owned.stdout, /owned\s+lib\/stage\.mjs/)
+  assert.match(owned.stdout, /owned\s+packages\/core\/lib\/stage\.mjs/)
 })
 
 test('共享文件被识别为 shared 并给出可改区段', () => {
-  const result = run(['check', '--module', 'tasks', '--files', 'lib/core.mjs'])
+  const result = run(['check', '--module', 'tasks', '--files', 'packages/core/lib/core.mjs'])
   assert.equal(result.status, 0, `共享文件不应判越界：${result.stderr}`)
-  assert.match(result.stdout, /shared\s+lib\/core\.mjs/)
+  assert.match(result.stdout, /shared\s+packages\/core\/lib\/core\.mjs/)
   assert.match(result.stdout, /tasks/)
 })
 

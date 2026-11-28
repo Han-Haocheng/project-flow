@@ -27,8 +27,8 @@ import {
   initProject,
   loadContract,
   updateTask,
-} from '../lib/core.mjs'
-import { STAGE_EDGE_DOCTRINE, STAGE_IDS, STAGE_MACHINE, actorForEdge, edgeDoctrineKey, edgeOf, stageNextStep } from '../lib/stage.mjs'
+} from '../packages/core/lib/core.mjs'
+import { STAGE_EDGE_DOCTRINE, STAGE_IDS, STAGE_MACHINE, actorForEdge, edgeDoctrineKey, edgeOf, stageNextStep } from '../packages/core/lib/stage.mjs'
 
 /* claim 协议切换点后新建的卡不再享受 legacy：测试夹具种上已闭合回执（内部写，不跑门）。 */
 const CLAIM_FIXTURE_AT = '2026-11-13T16:00:00+08:00'
@@ -41,8 +41,8 @@ function seedClaims(root, contract, id) {
   }, { source: 'internal' })
 }
 
-import { acceptancePlan, recordTaskVerification, verificationStateOf } from '../lib/tasks/records.mjs'
-import { vetoSubtask } from '../lib/veto.mjs'
+import { acceptancePlan, recordTaskVerification, verificationStateOf } from '../packages/core/lib/tasks/records.mjs'
+import { vetoSubtask } from '../packages/core/lib/veto.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const BIN = path.resolve(HERE, '..', 'bin', 'flow.mjs')

@@ -27,8 +27,8 @@ export { killProcessTree }
 // 每路输出最多保留最后 8 KiB（JSON 模式与失败诊断用）。
 export const MAX_CAPTURE_BYTES = 8 * 1024
 
-const SCRIPTS_REL = 'lib/gates/checks'
-const SCRIPTS_DIR = path.resolve(fileURLToPath(new URL(`../${SCRIPTS_REL}/`, import.meta.url)))
+const SCRIPTS_REL = 'packages/core/lib/gates/checks'
+const SCRIPTS_DIR = path.resolve(fileURLToPath(new URL('./gates/checks/', import.meta.url)))
 
 export const DOC_TYPES = Object.freeze(['task', 'design', 'incident', 'release'])
 

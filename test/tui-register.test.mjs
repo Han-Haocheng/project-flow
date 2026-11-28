@@ -86,7 +86,7 @@ test('package.json keeps the web client and publishes the manifest', () => {
 
 test('the host half exposes the shared state projection and does not mount the panel itself', () => {
   const source = fs.readFileSync(path.join(ROOT, 'index.js'), 'utf8')
-  const stateSource = fs.readFileSync(path.join(ROOT, 'lib', 'host', 'state.mjs'), 'utf8')
+  const stateSource = fs.readFileSync(path.join(ROOT, 'packages', 'core', 'lib', 'host', 'state.mjs'), 'utf8')
 
   // The HTTP route and the panel read path are one projection. Since
   // T-20261104-01 the caller enumerates the registry exactly once and passes

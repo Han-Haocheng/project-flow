@@ -27,7 +27,7 @@ import {
   readStoreState,
   removeTask,
   saveContract,
-} from '../lib/core.mjs'
+} from '../packages/core/lib/core.mjs'
 
 /** T-15: `addTask` now requires `type`; fixtures default to feat (use addTaskCore to test the missing-type error). */
 function addTask(root, contract, input = {}, options) {

@@ -7,9 +7,9 @@ import path from 'node:path'
 import { Readable } from 'node:stream'
 import { createHash } from 'node:crypto'
 
-import { addDecision, initProject, loadContract } from '../lib/core.mjs'
-import { buildSnapshot } from '../lib/state-snapshot.mjs'
-import { handleDecisionAnswer } from '../lib/host/routes.mjs'
+import { addDecision, initProject, loadContract } from '../packages/core/lib/core.mjs'
+import { buildSnapshot } from '../packages/core/lib/state-snapshot.mjs'
+import { handleDecisionAnswer } from '../packages/core/lib/host/routes.mjs'
 
 const ROOTS = []
 after(() => { for (const root of ROOTS) { try { fs.rmSync(root, { recursive: true, force: true }) } catch { /* best effort */ } } })

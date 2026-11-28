@@ -11,7 +11,7 @@ import path from 'node:path'
 import { after, test } from 'node:test'
 
 import { apply as applyGates } from '../gates.js'
-import { drainWarnings, initProject } from '../lib/core.mjs'
+import { drainWarnings, initProject } from '../packages/core/lib/core.mjs'
 
 const TEMP_ROOTS = []
 

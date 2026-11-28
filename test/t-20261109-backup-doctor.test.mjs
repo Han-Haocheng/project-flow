@@ -6,9 +6,9 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { initProject, loadContract } from '../lib/core.mjs'
-import { beginIntent } from '../lib/tasks/intents.mjs'
-import { BACKUP_DIR, backupHealthWarning, createBackup, doctorReport, listBackups } from '../lib/backup.mjs'
+import { initProject, loadContract } from '../packages/core/lib/core.mjs'
+import { beginIntent } from '../packages/core/lib/tasks/intents.mjs'
+import { BACKUP_DIR, backupHealthWarning, createBackup, doctorReport, listBackups } from '../packages/core/lib/backup.mjs'
 
 const TEMP_ROOTS = []
 const BIN = new URL('../bin/flow.mjs', import.meta.url).pathname

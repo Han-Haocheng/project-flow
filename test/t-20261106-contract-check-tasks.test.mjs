@@ -51,11 +51,11 @@ test('task-15 A3：`check list` 共九项，且不许残留「共八项」「共
   assert.equal(text.includes('共六项'), false, 'CONTRACT 不许残留「共六项」')
 })
 
-test('task-15 A4：§6 内置项 JSON 清单含 tasks → lib/core.mjs#normalizeTaskFormat', () => {
+test('task-15 A4：§6 内置项 JSON 清单含 tasks → packages/core/lib/core.mjs#normalizeTaskFormat', () => {
   const text = fs.readFileSync(CONTRACT, 'utf8')
   const block = slice(text, '## 6 机械检查', '## 7 core API')
   assert.ok(
-    block.includes('{"name":"tasks","interpreter":"core","script":"lib/core.mjs#normalizeTaskFormat"'),
-    '§6 内置项清单缺 tasks（interpreter core → lib/core.mjs#normalizeTaskFormat）'
+    block.includes('{"name":"tasks","interpreter":"core","script":"packages/core/lib/core.mjs#normalizeTaskFormat"'),
+    '§6 内置项清单缺 tasks（interpreter core → packages/core/lib/core.mjs#normalizeTaskFormat）'
   )
 })

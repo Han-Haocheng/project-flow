@@ -17,9 +17,9 @@ const HERE = path.dirname(fileURLToPath(import.meta.url))
 const REPO = path.resolve(HERE, '..')
 const BIN = path.join(REPO, 'bin', 'flow.mjs')
 
-import { addGate, getGate, listGates } from '../lib/gates/records.mjs'
-import { GLOBAL_GATES } from '../lib/gates/global.mjs'
-import { initProject, loadContract } from '../lib/core.mjs'
+import { addGate, getGate, listGates } from '../packages/core/lib/gates/records.mjs'
+import { GLOBAL_GATES } from '../packages/core/lib/gates/global.mjs'
+import { initProject, loadContract } from '../packages/core/lib/core.mjs'
 
 const TEMP_ROOTS = []
 after(() => {

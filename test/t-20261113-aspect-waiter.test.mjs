@@ -15,13 +15,13 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
-import { initProject, loadContract } from '../lib/core.mjs'
+import { initProject, loadContract } from '../packages/core/lib/core.mjs'
 import {
   ASPECT_WAITER_TTL_MS,
   acquireAspectLock,
   listAspectLocks,
   sweepAspectLocks,
-} from '../lib/host/aspect-lock.mjs'
+} from '../packages/core/lib/host/aspect-lock.mjs'
 
 const ASPECT = 'state-machine'
 const TEMP_ROOTS = []

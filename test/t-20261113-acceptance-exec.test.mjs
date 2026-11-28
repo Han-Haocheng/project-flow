@@ -19,8 +19,8 @@ import path from 'node:path'
 import { PassThrough } from 'node:stream'
 import { fileURLToPath } from 'node:url'
 
-import { initProject, loadContract, updateTask } from '../lib/core.mjs'
-import { runStep } from '../lib/runner.mjs'
+import { initProject, loadContract, updateTask } from '../packages/core/lib/core.mjs'
+import { runStep } from '../packages/core/lib/runner.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const BIN = path.resolve(HERE, '..', 'bin', 'flow.mjs')

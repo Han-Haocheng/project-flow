@@ -7,10 +7,10 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
-import * as core from '../lib/core.mjs'
-import { addTask, getTask, initProject, loadContract, updateTask } from '../lib/core.mjs'
-import { dispatchTask, dispatchTaskRecord, resetBuilderAgentsForTests } from '../lib/dispatch.mjs'
-import { writeContractConfig } from '../lib/store/contract.mjs'
+import * as core from '../packages/core/lib/core.mjs'
+import { addTask, getTask, initProject, loadContract, updateTask } from '../packages/core/lib/core.mjs'
+import { dispatchTask, dispatchTaskRecord, resetBuilderAgentsForTests } from '../packages/core/lib/dispatch.mjs'
+import { writeContractConfig } from '../packages/core/lib/store/contract.mjs'
 import { apply as applyTasks } from '../tasks.js'
 
 const ROOTS = []

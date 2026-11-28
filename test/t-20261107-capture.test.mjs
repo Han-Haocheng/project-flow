@@ -13,7 +13,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
 import { apply } from '../index.js'
-import { buildDefinition as buildTaskTool } from '../lib/tools/tasks.mjs'
+import { buildDefinition as buildTaskTool } from '../packages/core/lib/tools/tasks.mjs'
 import {
   addTask,
   endHeartbeat,
@@ -24,7 +24,7 @@ import {
   releaseDeadSessionTasks,
   startHeartbeat,
   updateTask,
-} from '../lib/core.mjs'
+} from '../packages/core/lib/core.mjs'
 import {
   PEER_MESSAGE_PREFIXES,
   SOURCE_TEXT_MAX,
@@ -39,7 +39,7 @@ import {
   utteranceKeyOf,
   attachmentsOfContent,
   attachmentTitle,
-} from '../lib/capture.mjs'
+} from '../packages/core/lib/capture.mjs'
 
 const TEMP_ROOTS = []
 const HARNESSES = []

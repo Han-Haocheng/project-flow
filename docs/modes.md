@@ -1,6 +1,6 @@
 # 运行模式（三模）：uninitialized / simple / multi
 
-> 唯一真源：`lib/modes/index.mjs`。
+> 唯一真源：`packages/core/lib/modes/index.mjs`。
 > `MODES = ['uninitialized','simple','multi']`；
 > `resolvePluginMode({ root }) -> { mode, source, reason, capabilities }`；
 > `setPluginMode(root, mode, { init })` 写模式，`applyInitMode(root, { multi })` 在 init 后落默认模式。
@@ -48,9 +48,9 @@
 ### multi（多会话复杂）
 
 - **能力**：可写、可门禁、可派工，`toolSurface=full`。
-- **工具**：全量 `flow_*`。当前注册面（复跑：`grep -rho "name: 'flow_[a-z_]*'" lib/tools/*.mjs lib/host/tools.mjs | sort -u`）：
+- **工具**：全量 `flow_*`。当前注册面（复跑：`grep -rho "name: 'flow_[a-z_]*'" packages/core/lib/tools/*.mjs packages/core/lib/host/tools.mjs | sort -u`）：
   `flow_decision / flow_done / flow_exp / flow_gate / flow_heartbeat / flow_list / flow_new / flow_status / flow_subtask / flow_task / flow_veto`。
-- **CLI**：全量命令。条数以 `node -e "import('./lib/cli/contract.mjs').then(m=>console.log(m.commandKeys().length))"` 为准（不手写数字）。
+- **CLI**：全量命令。条数以 `node -e "import('./packages/core/lib/cli/contract.mjs').then(m=>console.log(m.commandKeys().length))"` 为准（不手写数字）。
 - **门禁**：`canGate=true`；`precommit`/`verify` 全量可跑；步骤以 `flow gate show precommit --json` 为准。
 
 ## 4 查看与切换

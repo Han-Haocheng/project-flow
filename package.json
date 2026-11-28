@@ -40,7 +40,7 @@
     "icon.svg",
     "README.md",
     "CONTRACT.md",
-    "lib/",
+    "packages/core/lib/",
     "bin/",
     "test/",
     "skills/",

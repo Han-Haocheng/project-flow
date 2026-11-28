@@ -10,7 +10,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { initProject, loadContract } from '../lib/core.mjs'
+import { initProject, loadContract } from '../packages/core/lib/core.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const BIN = path.resolve(HERE, '..', 'bin', 'flow.mjs')
@@ -19,7 +19,7 @@ const BIN_SOURCE = fs.readFileSync(BIN, 'utf8')
 
 /** CLI 实现源码：bin 入口 +（拆分后）lib/cli 命令模块；缺失目录时只扫 bin。 */
 function cliSourceForFlags() {
-  const dir = path.join(ROOT, 'lib', 'cli')
+  const dir = path.join(ROOT, 'packages', 'core', 'lib', 'cli')
   const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter((name) => name.endsWith('.mjs')).sort() : []
   return [BIN_SOURCE, ...files.map((name) => fs.readFileSync(path.join(dir, name), 'utf8'))].join('\n')
 }

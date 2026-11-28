@@ -19,8 +19,8 @@ after(() => {
   }
 })
 
-import { initProject } from '../lib/core.mjs'
-import { checkWriteScope, readScopeSuggestions, validateCard } from '../lib/gates/card-format.mjs'
+import { initProject } from '../packages/core/lib/core.mjs'
+import { checkWriteScope, readScopeSuggestions, validateCard } from '../packages/core/lib/gates/card-format.mjs'
 
 function fresh(label) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'flow-cardfmt-' + label + '-'))

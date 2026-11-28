@@ -7,8 +7,8 @@ import path from 'node:path'
 
 import { apply } from '../index.js'
 import { apply as applyTasks } from '../tasks.js'
-import { allowedNamesFor, ensureAgentMode, findPluginRoot, guardToolCall, resolveForAgent } from '../lib/host/mode-runtime.mjs'
-import { notePresetSelected, restrictRoleSurface, roleDenyNames, roleSurfaceReason } from '../lib/host/enforce.mjs'
+import { allowedNamesFor, ensureAgentMode, findPluginRoot, guardToolCall, resolveForAgent } from '../packages/core/lib/host/mode-runtime.mjs'
+import { notePresetSelected, restrictRoleSurface, roleDenyNames, roleSurfaceReason } from '../packages/core/lib/host/enforce.mjs'
 
 process.env.PF_MODE_DEBUG = '1'
 

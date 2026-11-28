@@ -26,7 +26,7 @@ import { fileURLToPath } from 'node:url'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const REPO = path.resolve(HERE, '..')
-const LIB = path.join(REPO, 'lib')
+const LIB = path.join(REPO, 'packages', 'core', 'lib')
 const PROC = path.join(LIB, 'proc.mjs')
 
 const readLib = (name) => fs.readFileSync(path.join(LIB, name), 'utf8')

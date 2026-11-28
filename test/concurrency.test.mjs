@@ -15,9 +15,9 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { addTask, initProject, loadContract, storePaths } from '../lib/core.mjs'
+import { addTask, initProject, loadContract, storePaths } from '../packages/core/lib/core.mjs'
 
-const CORE_PATH = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'lib', 'core.mjs')
+const CORE_PATH = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'packages', 'core', 'lib', 'core.mjs')
 const HOST_TAG = `${os.hostname()}|${process.platform}`
 const CHILD_TIMEOUT_MS = 20_000
 

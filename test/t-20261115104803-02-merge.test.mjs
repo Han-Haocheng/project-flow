@@ -5,8 +5,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
-import { addTask, getTask, initProject, loadContract, updateTask } from '../lib/core.mjs'
-import { dispatchTask, resetBuilderAgentsForTests } from '../lib/dispatch.mjs'
+import { addTask, getTask, initProject, loadContract, updateTask } from '../packages/core/lib/core.mjs'
+import { dispatchTask, resetBuilderAgentsForTests } from '../packages/core/lib/dispatch.mjs'
 
 const ROOTS = []
 after(() => { for (const root of ROOTS) { try { fs.rmSync(root, { recursive: true, force: true }) } catch { /* best effort */ } } })

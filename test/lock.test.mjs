@@ -21,7 +21,7 @@ import {
   renameWithRetrySync,
   storePaths,
   withLock,
-} from '../lib/core.mjs'
+} from '../packages/core/lib/core.mjs'
 
 /** T-15: `addTask` now requires `type`; fixtures default to feat (use addTaskCore to test the missing-type error). */
 function addTask(root, contract, input = {}, options) {
@@ -29,8 +29,8 @@ function addTask(root, contract, input = {}, options) {
 }
 
 const TEST_DIR = path.dirname(fileURLToPath(import.meta.url))
-const CORE_PATH = path.join(TEST_DIR, '..', 'lib', 'core.mjs')
-const LIB_DIR = path.join(TEST_DIR, '..', 'lib')
+const CORE_PATH = path.join(TEST_DIR, '..', 'packages', 'core', 'lib', 'core.mjs')
+const LIB_DIR = path.join(TEST_DIR, '..', 'packages', 'core', 'lib')
 
 /**
  * 全部 `lib/**` 源码按**固定顺序**拼接成的文本（task-51）。

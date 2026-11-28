@@ -21,7 +21,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-import { buildSnapshot } from '../lib/state-snapshot.mjs'
+import { buildSnapshot } from '../packages/core/lib/state-snapshot.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const REPO = path.resolve(HERE, '..')

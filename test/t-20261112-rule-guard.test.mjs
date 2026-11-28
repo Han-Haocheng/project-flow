@@ -21,8 +21,8 @@ function runCli(cwd, args) {
   return { code: result.status, stdout: result.stdout, stderr: result.stderr }
 }
 
-import { initProject, loadContract } from '../lib/core.mjs'
-import { configAuditPath } from '../lib/store/contract.mjs'
+import { initProject, loadContract } from '../packages/core/lib/core.mjs'
+import { configAuditPath } from '../packages/core/lib/store/contract.mjs'
 import {
   MIN_REASON_CHARS,
   RULE_GUARD_FILE,
@@ -33,7 +33,7 @@ import {
   recordRuleChange,
   ruleGuardPath,
   snapshotRules,
-} from '../lib/gates/rules.mjs'
+} from '../packages/core/lib/gates/rules.mjs'
 
 const TEMP_ROOTS = []
 

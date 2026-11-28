@@ -25,7 +25,7 @@ import path from 'node:path'
 import { syncBuiltinESMExports } from 'node:module'
 import { pathToFileURL } from 'node:url'
 
-import { contractRevision } from '../lib/store/contract.mjs'
+import { contractRevision } from '../packages/core/lib/store/contract.mjs'
 
 const ROUTE = '/api/project-flow/state'
 const ORIGIN = 'http://127.0.0.1:3080'

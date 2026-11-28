@@ -20,7 +20,7 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 import { apply } from '../index.js'
-import { addTask, initProject, listTasks, loadContract } from '../lib/core.mjs'
+import { addTask, initProject, listTasks, loadContract } from '../packages/core/lib/core.mjs'
 
 const TEMP_ROOTS = []
 const HARNESSES = []
@@ -307,7 +307,7 @@ test('⑦ 开与关的钩子都与 capture 开关无关：capture:false 时仍�
 // --------------------------------- ⑧ 能力仍在：core 的 start/end 不许删
 
 test('⑧ 收回入口不是删能力：core 仍导出 startHeartbeat / endHeartbeat', async () => {
-  const core = await import('../lib/core.mjs')
+  const core = await import('../packages/core/lib/core.mjs')
   assert.equal(typeof core.startHeartbeat, 'function')
   assert.equal(typeof core.endHeartbeat, 'function')
   assert.ok(listTasks !== undefined)
@@ -361,7 +361,7 @@ test('⑪ update 仍正常（会话唯一能写的心跳动作）', async () => 
   const agent = harness.addAgent('session-t81-update')
   addTask(root, contract, { type: 'feat', title: '更新用例' })
   // 心跳由插件（此处等价地由 core）先开好
-  const core = await import('../lib/core.mjs')
+  const core = await import('../packages/core/lib/core.mjs')
   core.startHeartbeat(root, contract, { session: agent.id, goal: '初始目标' })
 
   const tool = harness.tools.get('flow_heartbeat')
@@ -378,7 +378,7 @@ test('⑪ update 仍正常（会话唯一能写的心跳动作）', async () => 
 })
 
 test('⑫ 联合断言：入口收回 **且** 能力仍在（两条同时成立才算对）', async () => {
-  const core = await import('../lib/core.mjs')
+  const core = await import('../packages/core/lib/core.mjs')
   const { root } = freshProject('joint')
   const harness = makeHarness(root)
   const enumValues = harness.tools.get('flow_heartbeat').parameters.properties.action.enum
@@ -502,7 +502,7 @@ test('⑰ 重复 agent/created（resume/clear）：不重复 start，turn 不涨
 test('⑱ 后台任务会话前缀不建心跳；遗留文件 GC 一次清掉且 reason=synthetic', async () => {
   const { root, contract } = freshProject('synthetic')
   const harness = makeHarness(root)
-  const core = await import('../lib/core.mjs')
+  const core = await import('../packages/core/lib/core.mjs')
 
   // 1) 三种前缀都不建心跳（它们的会话照样能让 rootSessionVerdict 判成根）
   for (const id of ['mnemon-task-abc', 'bg-task-abc', 'task-subagent-abc']) {

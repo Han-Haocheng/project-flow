@@ -6,10 +6,10 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
-import { getTask, initProject, loadContract } from '../lib/core.mjs'
-import { writeContractConfig } from '../lib/store/contract.mjs'
+import { getTask, initProject, loadContract } from '../packages/core/lib/core.mjs'
+import { writeContractConfig } from '../packages/core/lib/store/contract.mjs'
 import { apply as applyTasks } from '../tasks.js'
-import { dispatchTask } from '../lib/dispatch.mjs'
+import { dispatchTask } from '../packages/core/lib/dispatch.mjs'
 
 const ROOTS = []
 after(() => { for (const root of ROOTS) { try { fs.rmSync(root, { recursive: true, force: true }) } catch { /* best effort */ } } })
@@ -101,7 +101,7 @@ test('无 exec.agent 且无 agents 注册表 → 不发非法参数，给可读�
 test('parent 候选校验：不可解析 requester → 不带 parent；可解析 requester/roots → 用活 agent', async () => {
   const { root, contract } = fresh('parent-validate')
   const mainAgent = { id: 'session-main', session: { cwd: root } }
-  const ghostTask = { ...getTask(root, contract, (await import('../lib/core.mjs')).addTask(root, contract, { type: 'feat', title: '候选', stage: 'queued-analysis' }).id), dispatch: { requester: 'session-ghost' } }
+  const ghostTask = { ...getTask(root, contract, (await import('../packages/core/lib/core.mjs')).addTask(root, contract, { type: 'feat', title: '候选', stage: 'queued-analysis' }).id), dispatch: { requester: 'session-ghost' } }
 
   const mk = (agents) => {
     const calls = []
@@ -144,7 +144,7 @@ test('fake 宿主身份校验：parent 缺失→TypeError、非同一实例→UN
     },
   }
   const ctx = { get: (name) => (name === 'agents' ? agents : name === 'subagents' ? service : undefined) }
-  const task = (await import('../lib/core.mjs')).addTask(root, contract, { type: 'feat', title: '身份', stage: 'queued-analysis' })
+  const task = (await import('../packages/core/lib/core.mjs')).addTask(root, contract, { type: 'feat', title: '身份', stage: 'queued-analysis' })
 
   await assert.rejects(() => service.startActivation({ prompt: [], parent: { ...mainAgent } }), /UNAUTHORIZED/)
   await assert.rejects(() => service.startActivation({ prompt: [] }), /reading 'id'/)
@@ -167,8 +167,8 @@ test('preset：默认不传（等工具落地后再切默认）；config 显式�
     },
   }
   const ctx = { get: (name) => (name === 'agents' ? agents : name === 'subagents' ? service : name === 'agentPresets' ? agentPresets : undefined) }
-  const impl = (await import('../lib/core.mjs')).addTask(root, contract, { type: 'feat', title: '实现', stage: 'queued-implementation' })
-  const ana = (await import('../lib/core.mjs')).addTask(root, contract, { type: 'feat', title: '分析', stage: 'queued-analysis' })
+  const impl = (await import('../packages/core/lib/core.mjs')).addTask(root, contract, { type: 'feat', title: '实现', stage: 'queued-implementation' })
+  const ana = (await import('../packages/core/lib/core.mjs')).addTask(root, contract, { type: 'feat', title: '分析', stage: 'queued-analysis' })
   await dispatchTask({ ctx, agent: main, task: impl, root, provider: 'spawn' })
   assert.equal(Object.prototype.hasOwnProperty.call(calls[0], 'agentPreset'), false, '默认不配置时不得传 agentPreset')
   assert.equal(typeof calls[0].signal?.throwIfAborted, 'function', '未传 signal 时也必须给宿主一个 AbortSignal（T-20261115103404）')

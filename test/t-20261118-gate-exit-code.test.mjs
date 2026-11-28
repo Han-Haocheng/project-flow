@@ -10,7 +10,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url))
 const BIN = path.resolve(HERE, '..', 'bin', 'flow.mjs')
 const roots = []
 after(() => { for (const d of roots) { try { fs.rmSync(d, { recursive: true, force: true }) } catch {} } })
-import { addGate, initProject, loadContract } from '../lib/core.mjs'
+import { addGate, initProject, loadContract } from '../packages/core/lib/core.mjs'
 function fresh() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'flow-exit-'))
   roots.push(root)

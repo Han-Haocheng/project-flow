@@ -15,8 +15,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { syncBuiltinESMExports } from 'node:module'
 
-import * as core from '../lib/core.mjs'
-import { buildSnapshot } from '../lib/state-snapshot.mjs'
+import * as core from '../packages/core/lib/core.mjs'
+import { buildSnapshot } from '../packages/core/lib/state-snapshot.mjs'
 
 // 静态导入已完成，此时还没有任何 patch。
 const plugin = await import('../index.js')

@@ -5,11 +5,11 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 
-import { initProject } from '../lib/core.mjs'
-import { loadContract } from '../lib/store/contract.mjs'
-import { addTask } from '../lib/tasks/records.mjs'
-import { planRealization, globMatcher } from '../lib/desc.mjs'
-import { setDescriptionPlan, getDescriptionPlan } from '../lib/description/records.mjs'
+import { initProject } from '../packages/core/lib/core.mjs'
+import { loadContract } from '../packages/core/lib/store/contract.mjs'
+import { addTask } from '../packages/core/lib/tasks/records.mjs'
+import { planRealization, globMatcher } from '../packages/core/lib/desc.mjs'
+import { setDescriptionPlan, getDescriptionPlan } from '../packages/core/lib/description/records.mjs'
 
 const BIN = path.resolve('bin/flow.mjs')
 

@@ -24,7 +24,7 @@ import {
   initProject,
   loadContract,
   updateTask,
-} from '../lib/core.mjs'
+} from '../packages/core/lib/core.mjs'
 import {
   STAGE_EDGE_DOCTRINE,
   STAGE_MACHINE,
@@ -34,9 +34,9 @@ import {
   edgeOf,
   nextStages,
   stageNextStep,
-} from '../lib/stage.mjs'
+} from '../packages/core/lib/stage.mjs'
 import { apply as applyTasks } from '../tasks.js'
-import * as core from '../lib/core.mjs'
+import * as core from '../packages/core/lib/core.mjs'
 import {
   DEFAULT_DISPATCH_MODEL,
   DISPATCH_ROLES,
@@ -57,8 +57,8 @@ import {
   analyzerSplitIssues,
   resolveAutoDispatch,
   settleDispatchAfterClose,
-} from '../lib/dispatch.mjs'
-import { buildDefinition as buildSubtaskDefinition } from '../lib/tools/subtasks.mjs'
+} from '../packages/core/lib/dispatch.mjs'
+import { buildDefinition as buildSubtaskDefinition } from '../packages/core/lib/tools/subtasks.mjs'
 
 const TEMP_ROOTS = []
 
@@ -1324,7 +1324,7 @@ test('派工模型：阶段入口自动派工也按角色透传模型（autoDisp
 // 正常路径收口为 done；中途被 CAS 拦住时保持 open（spawn 已打勾），恢复扫描能发现
 // 孤儿子代理并留痕——而不是只把 childId 写进抛出的错误消息里。
 
-const { listIntents, readIntent, recoverIntents } = await import('../lib/tasks/intents.mjs')
+const { listIntents, readIntent, recoverIntents } = await import('../packages/core/lib/tasks/intents.mjs')
 
 test('saga intent ①：派工成功 → intent 收口 done 且带 childId/stage', async () => {
   const { root, contract } = freshProject('intent-dispatch-ok')
@@ -1371,7 +1371,7 @@ test('saga intent ②：spawn 成功后写回执被 CAS 拦住 → intent 留在
 // 自动占用相关 aspect；有界排队（config.aspectLock.waitMs，缺省 1500ms）；等不到**不阻断**，
 // 结果与 warning 里都能看见 pending（谁在占、等了多久）。
 
-const { acquireAspectLock, listAspectLocks } = await import('../lib/host/aspect-lock.mjs')
+const { acquireAspectLock, listAspectLocks } = await import('../packages/core/lib/host/aspect-lock.mjs')
 
 function writeAspectDocs(root, aspects) {
   fs.mkdirSync(path.join(root, 'docs'), { recursive: true })

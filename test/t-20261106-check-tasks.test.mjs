@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url'
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const REPO = path.resolve(HERE, '..')
 const BIN = path.join(REPO, 'bin', 'flow.mjs')
-const CORE = path.join(REPO, 'lib', 'core.mjs')
+const CORE = path.join(REPO, 'packages', 'core', 'lib', 'core.mjs')
 
 const TEMP_ROOTS = []
 after(() => {
@@ -314,7 +314,7 @@ test('A9：check list 收录第 8 项 description 与第 9 项 git-sync（精确
   assert.deepEqual(tasks, {
     name: 'tasks',
     interpreter: 'core',
-    script: 'lib/core.mjs#normalizeTaskFormat',
+    script: 'packages/core/lib/core.mjs#normalizeTaskFormat',
     description: '旧任务记录未归一（残留 goal 键 / 缺 type）时失败（内置检查：bin 特判路由 core，只读）',
     args: '[--type-map <file.json>]',
   })
@@ -322,7 +322,7 @@ test('A9：check list 收录第 8 项 description 与第 9 项 git-sync（精确
   assert.deepEqual(description, {
     name: 'description',
     interpreter: 'core',
-    script: 'lib/core.mjs#checkDescription',
+    script: 'packages/core/lib/core.mjs#checkDescription',
     description: '描述台账漂移（缺记录/陈旧 hash/未归属声明/模块图不一致/缺语义）时失败（内置检查：bin 特判路由 core，只读）',
     args: '[--task <T-id>] [--strict]',
   })
@@ -330,7 +330,7 @@ test('A9：check list 收录第 8 项 description 与第 9 项 git-sync（精确
   assert.deepEqual(gitSync, {
     name: 'git-sync',
     interpreter: 'core',
-    script: 'lib/core.mjs#checkGitSync',
+    script: 'packages/core/lib/core.mjs#checkGitSync',
     description: '任务卡与 git 分支/工作树记录不一致时逐条报告（内置检查：只读，恒 exit 0，只报不红）',
     args: '[--strict]',
   })

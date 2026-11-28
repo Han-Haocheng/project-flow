@@ -7,10 +7,10 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 
-import { initProject } from '../lib/core.mjs'
-import { buildSnapshot } from '../lib/state-snapshot.mjs'
-import { readInbox } from '../lib/instructions.mjs'
-import { isoAt as localIsoAt } from '../lib/util/time.mjs'
+import { initProject } from '../packages/core/lib/core.mjs'
+import { buildSnapshot } from '../packages/core/lib/state-snapshot.mjs'
+import { readInbox } from '../packages/core/lib/instructions.mjs'
+import { isoAt as localIsoAt } from '../packages/core/lib/util/time.mjs'
 
 const BIN = path.resolve('bin/flow.mjs')
 const ROOTS = []

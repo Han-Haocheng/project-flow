@@ -8,11 +8,11 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
-import * as core from '../lib/core.mjs'
-import { addTask, closeDispatch, getTask, initProject, loadContract } from '../lib/core.mjs'
+import * as core from '../packages/core/lib/core.mjs'
+import { addTask, closeDispatch, getTask, initProject, loadContract } from '../packages/core/lib/core.mjs'
 import { apply as applyTasks } from '../tasks.js'
-import { buildDefinition as buildSubtaskDefinition } from '../lib/tools/subtasks.mjs'
-import { closeDispatchedChild, settleDispatchAfterClose } from '../lib/dispatch.mjs'
+import { buildDefinition as buildSubtaskDefinition } from '../packages/core/lib/tools/subtasks.mjs'
+import { closeDispatchedChild, settleDispatchAfterClose } from '../packages/core/lib/dispatch.mjs'
 
 const TEMP_ROOTS = []
 after(() => {

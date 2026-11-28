@@ -15,8 +15,8 @@ import {
   listTasks,
   loadContract,
   readStoreState,
-} from '../lib/core.mjs'
-import { buildSnapshot, deriveTrend } from '../lib/state-snapshot.mjs'
+} from '../packages/core/lib/core.mjs'
+import { buildSnapshot, deriveTrend } from '../packages/core/lib/state-snapshot.mjs'
 
 /** 固定基准时刻：所有日期从它派生，测试不读真实挂钟（T-20261114000336）。 */
 const BASE_NOW = Date.parse('2026-11-05T12:00:00+08:00')

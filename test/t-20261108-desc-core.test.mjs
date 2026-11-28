@@ -47,8 +47,8 @@ import {
   setDescriptionProject,
   storePaths,
   updateTask,
-} from '../lib/core.mjs'
-import { encodePath } from '../lib/desc.mjs'
+} from '../packages/core/lib/core.mjs'
+import { encodePath } from '../packages/core/lib/desc.mjs'
 
 // spec §1 的默认 include/exclude（契约回退必须逐字回到这里）。
 /* 历史用例验的是描述门而不是派工门：进程级把 claim 门降为 warn，断言语义不变。 */
@@ -361,7 +361,7 @@ test('契约默认值：description.exclude 含 .scratch/**（本机实验目录
   assert.ok(onDisk.description.exclude.includes('.scratch/**'))
 })
 
-test('buildDescription：.scratch/ 下的 .mjs 不被收进台账（listSourceFiles + build 双证）', async () => {  const { listSourceFiles } = await import('../lib/desc.mjs')
+test('buildDescription：.scratch/ 下的 .mjs 不被收进台账（listSourceFiles + build 双证）', async () => {  const { listSourceFiles } = await import('../packages/core/lib/desc.mjs')
   const { root, contract } = projectWith('build-scratch', {
     'lib/a.mjs': 'export function alpha() {}\n',
     // 复制整仓做实验的典型产物：大量无名语义的副本。
@@ -378,7 +378,7 @@ test('buildDescription：.scratch/ 下的 .mjs 不被收进台账（listSourceFi
 })
 
 test('契约兼容：用户显式配置了不含 .scratch 的 exclude → 原样生效，不注入默认条目', async () => {
-  const { listSourceFiles } = await import('../lib/desc.mjs')
+  const { listSourceFiles } = await import('../packages/core/lib/desc.mjs')
   const root = tempRoot('contract-exclude-user')
   initProject(root, { name: 'contract', noGates: true })
   const userExclude = ['**/node_modules/**', 'test/**']

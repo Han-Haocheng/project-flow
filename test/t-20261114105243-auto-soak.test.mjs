@@ -7,9 +7,9 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
-import * as core from '../lib/core.mjs'
-import { addTask, getTask, initProject, listTasks, loadContract } from '../lib/core.mjs'
-import { closeDispatchedChild, settleDispatchAfterClose } from '../lib/dispatch.mjs'
+import * as core from '../packages/core/lib/core.mjs'
+import { addTask, getTask, initProject, listTasks, loadContract } from '../packages/core/lib/core.mjs'
+import { closeDispatchedChild, settleDispatchAfterClose } from '../packages/core/lib/dispatch.mjs'
 
 const ROUNDS = 20
 const WINDOW_MS = 5 * 60 * 1000
@@ -102,7 +102,7 @@ test('dispatch.auto 浸泡 20 轮：混合场景 + 四条不变量', async () =>
   for (let round = 1; round <= ROUNDS; round += 1) {
     // ① 正常链：analyzer → 合格子卡 → settle 派实现者 → reviewer 批准 done。
     const normal = addTask(root, contract, { type: 'feat', title: '正常 ' + round, stage: 'queued-analysis' })
-    const a = await import('../lib/dispatch.mjs')
+    const a = await import('../packages/core/lib/dispatch.mjs')
     await a.autoDispatchTask({ c: core, ctx, agent, root, contract, task: getTask(root, contract, normal.id), config })
     const aSession = openClaimSession(getTask(root, contract, normal.id), 'analyzer')
     const childTask = addTask(root, contract, { type: 'feat', title: '实现 ' + round, parent: normal.id, stage: 'queued-implementation', mount: { kind: 'module', id: 'dispatch' }, scope: { allow: ['lib/dispatch.mjs'] } })

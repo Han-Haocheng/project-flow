@@ -5,10 +5,10 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
-import * as core from '../lib/core.mjs'
-import { addTask, getTask, initProject, loadContract } from '../lib/core.mjs'
-import { dispatchTaskRecord, resetBuilderAgentsForTests } from '../lib/dispatch.mjs'
-import { writeContractConfig } from '../lib/store/contract.mjs'
+import * as core from '../packages/core/lib/core.mjs'
+import { addTask, getTask, initProject, loadContract } from '../packages/core/lib/core.mjs'
+import { dispatchTaskRecord, resetBuilderAgentsForTests } from '../packages/core/lib/dispatch.mjs'
+import { writeContractConfig } from '../packages/core/lib/store/contract.mjs'
 
 const ROOTS = []
 after(() => { for (const root of ROOTS) { try { fs.rmSync(root, { recursive: true, force: true }) } catch { /* best effort */ } } })

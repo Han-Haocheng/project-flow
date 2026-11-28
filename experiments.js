@@ -10,8 +10,8 @@
 // One npm package, several independently mountable entries: a host profile adds
 // the line that matches the tool surface it wants.
 
-import { mountModule } from './lib/plugin/mount.mjs'
-import { buildDefinition } from './lib/tools/experiments.mjs'
+import { mountModule } from './packages/core/lib/plugin/mount.mjs'
+import { buildDefinition } from './packages/core/lib/tools/experiments.mjs'
 
 export function apply(ctx, config) {
   mountModule(ctx, { label: 'experiments', buildDefinition })

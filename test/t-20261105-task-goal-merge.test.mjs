@@ -25,7 +25,7 @@ import {
   loadContract,
   normalizeTaskFormat,
   updateTask,
-} from '../lib/core.mjs'
+} from '../packages/core/lib/core.mjs'
 import { apply } from '../index.js'
 // `flow_task` is mounted by its own module entry since the plugin split.
 import { apply as applyTasks } from '../tasks.js'

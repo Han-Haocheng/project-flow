@@ -40,7 +40,7 @@ import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 
-import { ALWAYS_IGNORED_DIRS } from '../lib/ignore.mjs'
+import { ALWAYS_IGNORED_DIRS } from '../packages/core/lib/ignore.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 let ROOT = path.resolve(HERE, '..')
@@ -52,7 +52,7 @@ const IGNORED_FILES = new Set(['icon.svg', 'LICENSE', 'dsh-desktop.log', 'packag
 /** 不属于任何模块的路径前缀（台账数据 / 会话工作目录 / 构建产物）：反查时直接算豁免。 */
 const NON_MODULE_PREFIXES = ['.dsh/', '.dsh-ops/', '.selftest/', '.github/', 'node_modules/', '.worktrees/', '.agents/', '.agents-backups/']
 /** 归属宇宙的扫描根：仓库根出现别的目录时 verify 告警。 */
-const WATCH_DIRS = new Set(['lib', 'bin', 'test', 'scripts', 'locale', 'skills', 'docs'])
+const WATCH_DIRS = new Set(['packages', 'bin', 'test', 'scripts', 'locale', 'skills', 'docs'])
 /** aspect 数量上限（刹车，不是目标）。 */
 const ASPECT_MAX = 6
 /** role / aspect 的 id 形态。 */
@@ -108,7 +108,7 @@ function walk(dir, out = []) {
 /** 实际参与模块归属的文件集合（源码 / 测试 / 数据 / 文档 / 技能）。 */
 function actualFiles() {
   const files = [
-    ...walk(path.join(ROOT, 'lib')),
+    ...walk(path.join(ROOT, 'packages')),
     ...walk(path.join(ROOT, 'bin')),
     ...walk(path.join(ROOT, 'test')),
     ...walk(path.join(ROOT, 'scripts')),

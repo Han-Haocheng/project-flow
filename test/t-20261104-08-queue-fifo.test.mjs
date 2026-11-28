@@ -19,13 +19,13 @@ import {
   saveContract,
   startHeartbeat,
   updateTask,
-} from '../lib/core.mjs'
+} from '../packages/core/lib/core.mjs'
 
 /** T-15: `addTask` now requires `type`; fixtures default to feat (use addTaskCore to test the missing-type error). */
 function addTask(root, contract, input = {}, options) {
   return addTaskCore(root, contract, { type: 'feat', ...input }, options)
 }
-import { buildSnapshot } from '../lib/state-snapshot.mjs'
+import { buildSnapshot } from '../packages/core/lib/state-snapshot.mjs'
 
 const TEMP_ROOTS = []
 

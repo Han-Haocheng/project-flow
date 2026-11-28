@@ -38,7 +38,7 @@ import {
   setDescriptionFile,
   setDescriptionPlan,
   updateTask,
-} from '../lib/core.mjs'
+} from '../packages/core/lib/core.mjs'
 
 /* claim 协议切换点后新建的卡不再享受 legacy：测试夹具种上已闭合回执（内部写，不跑门）。 */
 const CLAIM_FIXTURE_AT = '2026-11-13T16:00:00+08:00'
@@ -56,8 +56,8 @@ import {
   DESCRIPTION_STAGE_POLICY,
   descriptionApplyStages,
   descriptionPlanStages,
-} from '../lib/description/records.mjs'
-import { STAGE_IDS } from '../lib/stage.mjs'
+} from '../packages/core/lib/description/records.mjs'
+import { STAGE_IDS } from '../packages/core/lib/stage.mjs'
 
 const PROJECT_SEMANTICS = '项目语义：描述阶段门的测试工程。'
 const NOW = '2026-11-08T12:00:00+08:00'

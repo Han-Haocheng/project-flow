@@ -6,7 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 
-import { initProject } from '../lib/core.mjs'
+import { initProject } from '../packages/core/lib/core.mjs'
 import {
   appendToolTrace,
   argSummary,
@@ -18,7 +18,7 @@ import {
   traceDiagnostics,
   TRACE_DEBUG_REL,
   TRACE_REL,
-} from '../lib/host/tool-trace.mjs'
+} from '../packages/core/lib/host/tool-trace.mjs'
 
 const ROOTS = []
 after(() => { for (const root of ROOTS) { try { fs.rmSync(root, { recursive: true, force: true }) } catch { /* best effort */ } } })

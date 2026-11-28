@@ -10,8 +10,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { initProject, livenessOf, loadContract, readHeartbeatSection, startHeartbeat } from '../lib/core.mjs'
-import { applyAgentLiveness } from '../lib/host/session.mjs'
+import { initProject, livenessOf, loadContract, readHeartbeatSection, startHeartbeat } from '../packages/core/lib/core.mjs'
+import { applyAgentLiveness } from '../packages/core/lib/host/session.mjs'
 import { panelModel } from '../tui-panel.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -309,7 +309,7 @@ test('GET state：dead 心跳带 liveness/reason，TUI 视图不计入 working',
     assert.equal(payload.ok, true)
     assert.equal(heartbeatRow(payload, 'dead-session'), undefined, 'GET state 默认 payload 不含 dead 行')
     assert.equal(heartbeatRow(payload, 'live-session').liveness, 'live')
-    const core = await import('../lib/core.mjs')
+    const core = await import('../packages/core/lib/core.mjs')
     const all = core.readHeartbeatSection(root, contract, { visibility: 'all' })
     const dead = all.items.find((item) => item.file === 'dead-session.json')
     assert.equal(dead.liveness, 'dead')
@@ -340,7 +340,7 @@ test('GET state：agents 命中把 >6h 旧心跳标为 live/agent-live；无 age
     const before = await panelPayload(plain.ctx, root)
     assert.equal(heartbeatRow(before, 'busy-session'), undefined, 'stale 且无 agents 证据 → 隐藏')
     assert.equal(before.heartbeatsHidden, 1, '被隐藏条数要暴露给面板')
-    const core = await import('../lib/core.mjs')
+    const core = await import('../packages/core/lib/core.mjs')
     const all = core.readHeartbeatSection(root, contract, { visibility: 'all' })
     assert.equal(all.items.find((item) => item.file === 'busy-session.json').liveness, 'stale')
   } finally {

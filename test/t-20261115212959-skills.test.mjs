@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 
-import { readSkillFrontmatter } from '../lib/host/skills.mjs'
+import { readSkillFrontmatter } from '../packages/core/lib/host/skills.mjs'
 
 // 从磁盘派生技能集（平铺 .md + 目录 SKILL.md），不再写死条数。
 const EXPECTED = fs.readdirSync('skills')

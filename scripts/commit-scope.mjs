@@ -27,7 +27,7 @@
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import process from 'node:process'
-import { checkWriteScope, readScopeSuggestions } from '../lib/gates/card-format.mjs'
+import { checkWriteScope, readScopeSuggestions } from '../packages/core/lib/gates/card-format.mjs'
 
 /** 台账（store）路径前缀：`.agents/flow/` 下的一切。 */
 const STORE_PREFIX = '.agents/flow/'
@@ -36,7 +36,7 @@ const STORE_PREFIX = '.agents/flow/'
  * 源码/测试路径：这些一旦和台账同提交，就无法用「只回退台账」或「只回退代码」的
  * 单笔 revert 止损。
  */
-const CODE_PREFIXES = ['lib/', 'bin/', 'test/', '.selftest/', 'skills/', 'scripts/']
+const CODE_PREFIXES = ['packages/core/lib/', 'bin/', 'test/', '.selftest/', 'skills/', 'scripts/']
 const CODE_FILES = new Set([
   'index.js',
   'client.js',
