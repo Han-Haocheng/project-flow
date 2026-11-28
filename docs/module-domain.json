@@ -599,6 +599,7 @@
         "test/t-20261111-gate-expect-docs.test.mjs",
         "test/t-20261111-gate-expect-tool.test.mjs",
         "test/t-20261112-gate-kinds.test.mjs",
+        "test/t-20261128152344-gate-update-guard.test.mjs",
         "test/t-20261112-rule-guard.test.mjs",
         "test/t-20261114-gate-scope.test.mjs",
         "test/t-20261114211710-decision-trailer.test.mjs",

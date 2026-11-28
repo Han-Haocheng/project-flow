@@ -990,7 +990,10 @@ reject 后写 `[needs-human]` 并停止自动重试。reviewer 结束但卡仍�
   `step.allowUnknownExpect: true`、定义期记 `gate-expect-unknown` warning，运行时按
   `exit 0` 放行并每次留 warning。历史记录里没有该标记的未知 `expect` 在运行时**判失败**
   并记 `gate-expect-invalid` warning——绝不再静默当成 `exit 0`。
-- `gate update` 的 `--step` 是**整体替换** `steps`，不是追加。
+- `gate update` 的 `--step` 是**整体替换** `steps`，不是追加。写盘前先比较前后步骤：
+  **数量减少**或**已有步骤 id 消失**（数量增加时替换+新增混写也算）→ `usage` 拒绝并打印
+  `步骤 N → M；缺失: <id>, …`；显式 `--force` 才放行，放行后仍打印同一差异。数量不变但 id
+  集合变化（重命名/替换）不拦，打印 `id 变更: a → b`。成功路径统一打印一行 `步骤 N → M`。
 - `enabled` 是真实开关，不只是面板标记：
   - `runGate(...)`（单条）在 `enabled === false` 时抛
     `FlowError('usage', 'gate <id> is disabled; pass --force to run it')`，
@@ -1880,7 +1883,8 @@ flow gate add    --id SLUG --title T --phase commit|release|manual
                  [--step 'id=run>>expect' ...] [--allow-unknown-expect]
 flow gate update <id> [--title T] [--phase commit|release|manual]
                  [--enabled true|false] [--step 'id=run>>expect' ...]
-                 [--allow-unknown-expect]
+                 [--allow-unknown-expect] [--force]
+                 # --step 整体替换：删步/换 id 默认拒绝；--force 放行且仍打印差异
 flow gate enable <id>
 flow gate disable <id>
 flow gate rm <id> [--yes]

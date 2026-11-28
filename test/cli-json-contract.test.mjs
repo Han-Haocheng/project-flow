@@ -452,7 +452,7 @@ test('契约形状：每条命令真实 --json 输出都符合登记形状', () 
   expectErrorRun('check.doc', ['check', 'doc', '--file', 'lib/a.mjs', '--type', 'task'])
 
   // productize 需要 release 门禁有一次通过运行，且 finished_at 晚于实验进入 confirmed 的时刻。
-  run(root, ['gate', 'update', 'release', '--step', 'pass=exit 0', '--json'])
+  run(root, ['gate', 'update', 'release', '--step', 'pass=exit 0', '--force', '--json'])
   run(root, ['gate', 'run', 'release', '--force', '--json'])
   const productized = run(root, ['exp', 'productize', expId, '--json'])
   covered.add('exp.productize')
@@ -656,7 +656,7 @@ test('字段出现条件：变体路径的形状（archive closed / heartbeat cr
     '--primary-metric', 'M', '--guardrail', 'G', '--falsify', 'F', '--window-days', '7', '--stop-loss', 'S', '--json'])
   const expId = exp.json.data.id
   run(root, ['exp', 'update', expId, '--status', 'confirmed', '--measured', 'm', '--metrics', '{"x":1}', '--json'])
-  run(root, ['gate', 'update', 'release', '--step', 'pass=exit 0', '--json'])
+  run(root, ['gate', 'update', 'release', '--step', 'pass=exit 0', '--force', '--json'])
   run(root, ['gate', 'run', 'release', '--force', '--json'])
   const first = run(root, ['exp', 'productize', expId, '--json'])
   assert.equal(first.code, 0, first.stderr)

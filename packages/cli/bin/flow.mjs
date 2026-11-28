@@ -205,7 +205,8 @@ export const SPEC = Object.freeze({
       repeat: ['step'],
     },
     update: {
-      flags: ['id', 'title', 'phase', 'enabled', 'kind', 'mount-level', 'mount-target', 'fail-fast', 'allow-unknown-expect'],
+      // T-20261128152344：--force 放行「删步/换 id」的整体替换（仍打印差异）。
+      flags: ['id', 'title', 'phase', 'enabled', 'kind', 'mount-level', 'mount-target', 'fail-fast', 'allow-unknown-expect', 'force'],
       repeat: ['step'],
     },
     enable: { flags: ['id'] },
