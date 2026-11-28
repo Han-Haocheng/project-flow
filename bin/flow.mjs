@@ -81,6 +81,8 @@ const BOOL_FLAGS = new Set([
   'no-dispatch', 'force-unlock', 'verbose', 'warn-only',
   // T-20261115110334：`flow instruction list --unread`（inbox 里未归档即未读）。
   'unread',
+  // T-20261128085512：`flow task add --branch` 是开关（分支名由卡号推导，不接受值）。
+  'branch',
 ])
 const VALUE_FLAGS = new Set([
   'root', 'name', 'keep', 'stale-hours', 'limit',
@@ -154,7 +156,8 @@ export const SPEC = Object.freeze({
   task: Object.freeze({
     list: { flags: ['verbose', 'limit'] },
     show: { flags: ['id'] },
-    add: { flags: ['id', 'title', 'type', 'status', 'owner', 'notes', 'experiment', 'parent', 'stage', 'reason', 'merged-into', 'mount', 'mount-kind'] },
+    // T-20261128085512：`--branch` 建卡即开线（默认关）；`--base` 分支起点（默认 main）。
+    add: { flags: ['id', 'title', 'type', 'status', 'owner', 'notes', 'experiment', 'parent', 'stage', 'reason', 'merged-into', 'mount', 'mount-kind', 'branch', 'base'] },
     // `--commits` 与 `flow exp update` 对齐（T-20261113110938 ①）：逗号分隔的短 sha 列表。
     update: { flags: ['id', 'title', 'type', 'status', 'owner', 'notes', 'experiment', 'parent', 'stage', 'commits', 'no-dispatch', 'no-artifact', 'reason', 'merged-into', 'mount', 'mount-kind', 'role'] },
     // T-20261116-card-schema：分析/审查结果 append-only。
@@ -210,6 +213,8 @@ export const SPEC = Object.freeze({
   }),
   worktree: Object.freeze({
     new: { flags: ['name', 'card', 'base'] },
+    // T-20261128085512：把已存在但未登记的线登记进 worktrees.json（幂等）。
+    adopt: { flags: ['name', 'card', 'base'] },
     // T-20261115195135-02：--stale 只列「卡已 done 但树还活」的线。
     list: { flags: ['stale', 'verbose', 'limit'] },
     merge: { flags: ['name', 'skip-gates', 'message'] },
