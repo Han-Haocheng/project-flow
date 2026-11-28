@@ -1,4 +1,4 @@
-import { apply } from '../index.js'
+import { apply } from '../packages/dsh-plugin/index.js'
 
 const routes = []
 const ctx = {

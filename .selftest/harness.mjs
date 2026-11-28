@@ -28,7 +28,7 @@ const STRANGER = join(TMP, 'stranger')
 const ORIGIN = 'http://127.0.0.1:44453'
 const TITLES = { [PLAIN]: 'PlainWorkspace', [INIT]: 'InitWorkspace' }
 
-const { apply } = await import(join(pkgRoot, 'index.js'))
+const { apply } = await import(join(pkgRoot, 'packages', 'dsh-plugin', 'index.js'))
 
 // ------------------------------------------------------------- fake context
 

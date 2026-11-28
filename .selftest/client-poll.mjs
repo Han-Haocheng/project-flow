@@ -42,7 +42,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const SRC = fileURLToPath(new URL('../client.js', import.meta.url));
+const SRC = fileURLToPath(new URL('../packages/dsh-plugin/client.js', import.meta.url));
 const PROBE_DIR = fileURLToPath(new URL('./.client-probe/', import.meta.url));
 const PROBE = PROBE_DIR + 'client.poll.js';
 const SOURCE = readFileSync(SRC, 'utf8');

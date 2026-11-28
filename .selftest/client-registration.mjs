@@ -26,7 +26,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const CLIENT_URL = new URL('../client.js', import.meta.url);
+const CLIENT_URL = new URL('../packages/dsh-plugin/client.js', import.meta.url);
 const CLIENT_PATH = fileURLToPath(CLIENT_URL);
 const SOURCE = readFileSync(CLIENT_PATH, 'utf8');
 const results = [];
