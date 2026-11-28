@@ -66,7 +66,7 @@ flow exp add --title T --direction '降低 tie 率' --expected E --primary-metri
 flow exp review <id>            # 只读自查分流还缺什么（恒 exit 0）
 flow exp productize <id>        # 门禁通过后写产品化；失败实验用 flow exp cleanup <id> --flag …
 flow task add --title T --type feat [--status draft|active|done|archived] [--parent T-id]
-                [--branch [--base main]]          # 建卡即开线（默认关；失败补偿回滚）
+                [--branch [--base main]]          # 建卡即开线：分支 + 工作树（默认关；失败补偿回滚）
                              # --parent ''|none|null 清空为根；task update 同
 flow task archive [--older-than N]   # 归档到期任务（默认 tasks.archiveAfterDays=7，0 关闭）
 flow task normalize [--type-map <file.json>] [--dry-run]

@@ -1012,7 +1012,9 @@ reject 后写 `[needs-human]` 并停止自动重试。reviewer 结束但卡仍�
 | `release` | release | false | `"<包内绝对路径>/bin/flow.mjs" check release-baseline --marker RELEASE` + `"<包内绝对路径>/bin/flow.mjs" check experiments` + `"<包内绝对路径>/bin/flow.mjs" check description --strict` | 发布基线检查（占位）+ 实验结果/产品化检查 + 描述严格检查 |
 
 引用本插件 CLI 的两个步骤用 `import.meta.url` 在运行时解析出的**包内绝对路径**
-（`PLUGIN_BIN`），因为门禁的 cwd 是项目根，不能假设根下存在 `bin/flow.mjs`。
+（`pluginBinPath()` / `cliEntryPath()`），因为门禁的 cwd 是项目根，不能假设根下存在
+`bin/flow.mjs`。T-20261128105323 起这条路径可注入：非空环境变量 `PROJECT_FLOW_CLI_BIN`
+优先于包内相对路径（单仓多包后 CLI 与 core 分处不同包时用），未设置时默认值与历史逐字节一致。
 `tests` / `staged-files` / `release` 默认关闭：`node --test test/` 与 `--allow src`
 只是模板，必须由项目改成自己的命令/路径后再 `gate enable`。`precommit` 的第二步
 `check decisions` 是内置检查（见 §6.1.1）：阻塞决策命中暂存文件时提交被拦下；第三步
@@ -1831,7 +1833,8 @@ flow task list | show <id>
 flow task add    --title T --type <t> [--status draft|active|done|archived|cancelled]
                  [--stage <s>] [--owner <会话|none>] [--notes N] [--experiment E-id] [--parent T-id]
                  [--mount-kind module|aspect --mount <id>] [--branch [--base <rev>]]
-                 # --branch：建卡即开线（分支 line/<id 小写>，默认关；失败补偿回滚并打印已回滚项）
+                 # --branch：建卡即开线（分支 line/<id 小写> + 工作树 .worktrees/<id 小写>，默认关；
+                 #          失败补偿回滚并打印已回滚项）
 flow task update <id> [--title T] [--type <t>] [--status draft|active|done|archived|cancelled]
                  [--stage <s>] [--owner <会话|none>] [--notes N] [--experiment E-id] [--parent T-id]
                  [--mount-kind module|aspect --mount <id>]
