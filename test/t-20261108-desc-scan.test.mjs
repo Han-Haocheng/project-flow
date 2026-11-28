@@ -24,11 +24,11 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { languageOf, scanSource } from '../lib/source-scan.mjs'
+import { languageOf, scanSource } from '../packages/core/lib/source-scan.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const REPO = path.resolve(HERE, '..')
-const SELF = path.join(REPO, 'lib', 'source-scan.mjs')
+const SELF = path.join(REPO, 'packages', 'core', 'lib', 'source-scan.mjs')
 
 const specsOf = (scan) => scan.imports.map((entry) => entry.specifier)
 const namesOf = (scan) => scan.declarations.map((entry) => entry.name)

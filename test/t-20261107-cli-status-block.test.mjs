@@ -17,9 +17,9 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { buildStatusBlock } from '../lib/capture.mjs'
-import { STAGE_IDS } from '../lib/stage.mjs'
-import { initProject, listTasks, loadContract } from '../lib/core.mjs'
+import { buildStatusBlock } from '../packages/core/lib/capture.mjs'
+import { STAGE_IDS } from '../packages/core/lib/stage.mjs'
+import { initProject, listTasks, loadContract } from '../packages/core/lib/core.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const BIN = path.resolve(HERE, '..', 'bin', 'flow.mjs')

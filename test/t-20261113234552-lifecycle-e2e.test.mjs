@@ -9,8 +9,8 @@ import path from 'node:path'
 
 import { apply } from '../index.js'
 import { apply as applyTasks } from '../tasks.js'
-import { getTask, initProject, listTasks, loadContract } from '../lib/core.mjs'
-import { writeContractConfig } from '../lib/store/contract.mjs'
+import { getTask, initProject, listTasks, loadContract } from '../packages/core/lib/core.mjs'
+import { writeContractConfig } from '../packages/core/lib/store/contract.mjs'
 
 const ROOTS = []
 after(() => { for (const root of ROOTS) { try { fs.rmSync(root, { recursive: true, force: true }) } catch { /* best effort */ } } })

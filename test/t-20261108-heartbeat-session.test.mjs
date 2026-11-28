@@ -26,10 +26,10 @@ import {
   removeHeartbeat,
   startHeartbeat,
   updateHeartbeat,
-} from '../lib/core.mjs'
-import { buildSnapshot } from '../lib/state-snapshot.mjs'
-import { describeHeartbeatSupply, heartbeatGuardReason } from '../lib/host/session.mjs'
-import { collectHealth } from '../lib/cli/health.mjs'
+} from '../packages/core/lib/core.mjs'
+import { buildSnapshot } from '../packages/core/lib/state-snapshot.mjs'
+import { describeHeartbeatSupply, heartbeatGuardReason } from '../packages/core/lib/host/session.mjs'
+import { collectHealth } from '../packages/core/lib/cli/health.mjs'
 
 const TEMP_ROOTS = []
 const HARNESSES = []

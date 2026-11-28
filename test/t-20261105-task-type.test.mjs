@@ -20,11 +20,11 @@ import {
   listTasks,
   loadContract,
   updateTask,
-} from '../lib/core.mjs'
+} from '../packages/core/lib/core.mjs'
 import { apply } from '../index.js'
 // `flow_task` is mounted by its own module entry since the plugin split.
 import { apply as applyTasks } from '../tasks.js'
-import { TASK_ADD_FIELDS, TASK_UPDATE_FIELDS } from '../lib/plugin/shared.mjs'
+import { TASK_ADD_FIELDS, TASK_UPDATE_FIELDS } from '../packages/core/lib/plugin/shared.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const BIN = path.resolve(HERE, '..', 'bin', 'flow.mjs')
@@ -33,7 +33,7 @@ const ROOT = path.resolve(HERE, '..')
 
 /** CLI 实现源码：bin 入口 +（拆分后）lib/cli 命令模块；缺失目录时只扫 bin。 */
 function cliImplementationSource() {
-  const dir = path.join(ROOT, 'lib', 'cli')
+  const dir = path.join(ROOT, 'packages', 'core', 'lib', 'cli')
   const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter((name) => name.endsWith('.mjs')).sort() : []
   return [BIN_SOURCE, ...files.map((name) => fs.readFileSync(path.join(dir, name), 'utf8'))].join('\n')
 }

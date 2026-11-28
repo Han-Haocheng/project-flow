@@ -9,9 +9,9 @@ import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
-import { addTask, getTask, initProject, listTasks, loadContract, updateTask } from '../lib/core.mjs'
-import { linkTask, readTeamBoard, reconcile, teamStatusOf, teamTaskIdOf, unlinkTask } from '../lib/team-sync.mjs'
-import { buildStatusBlock } from '../lib/capture.mjs'
+import { addTask, getTask, initProject, listTasks, loadContract, updateTask } from '../packages/core/lib/core.mjs'
+import { linkTask, readTeamBoard, reconcile, teamStatusOf, teamTaskIdOf, unlinkTask } from '../packages/core/lib/team-sync.mjs'
+import { buildStatusBlock } from '../packages/core/lib/capture.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const BIN = path.resolve(HERE, '..', 'bin', 'flow.mjs')
@@ -122,7 +122,7 @@ test('① team：可更新，但只走专用入口——core patch 仍做形状�
   assert.equal(getTask(root, contract, task.id).team.revision, 4, '被拒的 patch 不得写盘')
 
   // 工具面白名单不含 team：会话无法通过 flow_task 改链接（源文本断言，防"两处口径"）
-  const toolsSource = fs.readFileSync(path.resolve(import.meta.dirname, '..', 'lib', 'plugin', 'shared.mjs'), 'utf8')
+  const toolsSource = fs.readFileSync(path.resolve(import.meta.dirname, '..', 'packages', 'core', 'lib', 'plugin', 'shared.mjs'), 'utf8')
   const updateFields = /TASK_UPDATE_FIELDS = Object\.freeze\(\[([^\]]*)\]/.exec(toolsSource)
   assert.ok(updateFields, '找不到 TASK_UPDATE_FIELDS 定义')
   assert.equal(/['"]team['"]/.test(updateFields[1]), false, '工具面不得暴露 team')

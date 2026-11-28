@@ -11,7 +11,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url))
 const REPO = path.resolve(HERE, '..')
 const BIN = path.join(REPO, 'bin', 'flow.mjs')
 
-import { addGate, initProject, loadContract } from '../lib/core.mjs'
+import { addGate, initProject, loadContract } from '../packages/core/lib/core.mjs'
 
 const TEMP_ROOTS = []
 after(() => {

@@ -9,7 +9,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 
-import { porcelainDirty } from '../lib/worktree.mjs'
+import { porcelainDirty } from '../packages/core/lib/worktree.mjs'
 
 function fail(message, code = 2) {
   console.error('worktree-new: ' + message)

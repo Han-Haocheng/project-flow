@@ -8,10 +8,10 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { addTask, initProject, loadContract } from '../lib/core.mjs'
-import { buildSnapshot, stageProjectionOf } from '../lib/state-snapshot.mjs'
-import { contractRevision } from '../lib/store/contract.mjs'
-import { STAGE_IDS, legacyStageFromStatus } from '../lib/stage.mjs'
+import { addTask, initProject, loadContract } from '../packages/core/lib/core.mjs'
+import { buildSnapshot, stageProjectionOf } from '../packages/core/lib/state-snapshot.mjs'
+import { contractRevision } from '../packages/core/lib/store/contract.mjs'
+import { STAGE_IDS, legacyStageFromStatus } from '../packages/core/lib/stage.mjs'
 
 const ROW_KEYS = [
   'id', 'type', 'title', 'status', 'owner', 'notes', 'scope',

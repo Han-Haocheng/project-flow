@@ -18,9 +18,9 @@ import {
   readHeartbeatSection,
   startHeartbeat,
   updateHeartbeat,
-} from '../lib/core.mjs'
-import { foreignClaimOwner } from '../lib/host/session.mjs'
-import { hostTag } from '../lib/lock.mjs'
+} from '../packages/core/lib/core.mjs'
+import { foreignClaimOwner } from '../packages/core/lib/host/session.mjs'
+import { hostTag } from '../packages/core/lib/lock.mjs'
 
 const TEMP_ROOTS = []
 const HARNESSES = []
@@ -661,7 +661,7 @@ test('判活加固：agents.list 不穷举子会话时，agents.get 仍证明子
 // 占用方 release / 租约到期 / 判活说死。判活复用 heartbeats 的 livenessOf，绝不允许
 // 「死会话占域 6 小时」重演。
 
-const aspectLocks = await import('../lib/host/aspect-lock.mjs')
+const aspectLocks = await import('../packages/core/lib/host/aspect-lock.mjs')
 const { acquireAspectLock, listAspectLocks, releaseAspectLock, renewAspectLock, sweepAspectLocks, ASPECT_LOCK_DEFAULT_TTL_SECONDS } = aspectLocks
 
 async function withFlowProject(label, run) {
@@ -784,9 +784,9 @@ function writeAspectDocs(root, aspects) {
   fs.writeFileSync(path.join(root, 'docs', 'module-domain.json'), JSON.stringify({ schema: 1, aspects }, null, 2))
 }
 
-const aspectModule = await import('../lib/host/aspect-lock.mjs')
+const aspectModule = await import('../packages/core/lib/host/aspect-lock.mjs')
 const { readAspectDefinitions, aspectsForFiles, releaseAspectLocksForSession, acquireTaskAspects } = aspectModule
-const { cmdAspect } = await import('../lib/cli/aspect.mjs')
+const { cmdAspect } = await import('../packages/core/lib/cli/aspect.mjs')
 
 test('aspect 定义：只读解析 docs/module-domain.json，文件域交集按双向前缀匹配', async () => {
   const { root, contract } = freshProject('aspect-defs')
@@ -946,7 +946,7 @@ test('aspect：force 释放必须给 reason，并写审计日志（谁/为什么
 
 test('aspect 租约：turn-stopping 级别的整会话续租（停止续期 = 放弃）', async () => {
   await withFlowProject('aspect-session-renew', async ({ root, contract }) => {
-    const module = await import('../lib/host/aspect-lock.mjs')
+    const module = await import('../packages/core/lib/host/aspect-lock.mjs')
     const { renewAspectLocksForSession, sweepAspectLocks } = module
     await acquireAspectLock(root, contract, { aspect: 'state-machine', session: 'session-r', ttlSeconds: 600 })
     await acquireAspectLock(root, contract, { aspect: 'liveness', session: 'session-r', ttlSeconds: 600 })

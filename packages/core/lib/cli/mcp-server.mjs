@@ -31,13 +31,13 @@ const HERE = path.dirname(fileURLToPath(import.meta.url))
 
 /**
  * flow CLI 入口（T-20261128105323 monorepo P0：可注入）。
- * 优先级：`PROJECT_FLOW_CLI_BIN`（非空）> 本包相对 `../../bin/flow.mjs`；
+ * 优先级：`PROJECT_FLOW_CLI_BIN`（非空）> 本包相对 `../../../../bin/flow.mjs`；
  * 每次 spawn 时解析，默认值与改动前逐字节一致。
  */
 export function cliEntryPath(env = process.env) {
   const raw = env === null || env === undefined ? undefined : env.PROJECT_FLOW_CLI_BIN
   const override = typeof raw === 'string' ? raw.trim() : ''
-  return override !== '' ? override : path.resolve(HERE, '../../bin/flow.mjs')
+  return override !== '' ? override : path.resolve(HERE, '../../../../bin/flow.mjs')
 }
 const DEFAULT_PROTOCOL_VERSION = '2024-11-05'
 const DEFAULT_TIMEOUT_MS = 30_000

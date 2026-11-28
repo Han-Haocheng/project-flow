@@ -31,13 +31,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { addTask as addTaskCore, initProject, loadContract } from '../lib/core.mjs';
+import { addTask as addTaskCore, initProject, loadContract } from '../packages/core/lib/core.mjs';
 
 /** T-15 fixtures: default type unless the call supplies one. */
 function addTask(root, contract, input = {}, options) {
   return addTaskCore(root, contract, { type: 'feat', ...input }, options);
 }
-import { buildSnapshot, legacyExperimentsWarning } from '../lib/state-snapshot.mjs';
+import { buildSnapshot, legacyExperimentsWarning } from '../packages/core/lib/state-snapshot.mjs';
 
 const SRC = fileURLToPath(new URL('../client.js', import.meta.url));
 const PROBE_DIR = fileURLToPath(new URL('./.client-probe/', import.meta.url));

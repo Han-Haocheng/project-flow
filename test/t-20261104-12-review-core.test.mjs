@@ -15,7 +15,7 @@ import {
   loadContract,
   reviewExperimentRecord,
   saveContract,
-} from '../lib/core.mjs'
+} from '../packages/core/lib/core.mjs'
 
 const TEMP_ROOTS = []
 

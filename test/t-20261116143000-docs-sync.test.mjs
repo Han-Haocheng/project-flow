@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 const roots=[]
 after(()=>{for(const d of roots){try{fs.rmSync(d,{recursive:true,force:true})}catch{}}})
-import { checkDocsSync } from '../lib/gates/docs-sync.mjs'
+import { checkDocsSync } from '../packages/core/lib/gates/docs-sync.mjs'
 
 function tmp(label){
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'docs-sync-'+label+'-')); roots.push(root)

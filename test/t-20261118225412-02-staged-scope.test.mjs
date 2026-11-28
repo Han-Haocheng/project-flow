@@ -5,9 +5,9 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 
-import { initProject } from '../lib/core.mjs'
-import { loadContract } from '../lib/store/contract.mjs'
-import { addTask } from '../lib/tasks/records.mjs'
+import { initProject } from '../packages/core/lib/core.mjs'
+import { loadContract } from '../packages/core/lib/store/contract.mjs'
+import { addTask } from '../packages/core/lib/tasks/records.mjs'
 
 const BIN = path.resolve('bin/flow.mjs')
 

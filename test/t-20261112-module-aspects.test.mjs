@@ -103,7 +103,7 @@ test('真实数据 verify 通过，且 --json 形状稳定', () => {
 
 test('aspect 指向不存在的文件必须报红', () => {
   const file = withData((copy) => {
-    copy.aspects['state-machine'].files = copy.aspects['state-machine'].files.concat('lib/does-not-exist.mjs')
+    copy.aspects['state-machine'].files = copy.aspects['state-machine'].files.concat('packages/core/lib/does-not-exist.mjs')
   })
   const result = run(['verify', '--data', file])
   assert.equal(result.status, 1)
@@ -170,7 +170,7 @@ test('在自己的写域之外声明区段必须报红', () => {
 
 test('unmanaged 条目与模块归属冲突必须报红（不许当逃生舱）', () => {
   const file = withData((copy) => {
-    copy.unmanaged[0] = { path: 'lib/stage.mjs', reason: '偷渡测试：这个文件其实归 tasks' }
+    copy.unmanaged[0] = { path: 'packages/core/lib/stage.mjs', reason: '偷渡测试：这个文件其实归 tasks' }
   })
   const result = run(['verify', '--data', file])
   assert.equal(result.status, 1)
@@ -207,13 +207,13 @@ test('锚点多次命中要列出全部命中行号', () => {
 
 test('区段顺序漂移必须报红并打印前后行号', () => {
   const file = withData((copy) => {
-    const sections = copy.sections['lib/core.mjs']
+    const sections = copy.sections['packages/core/lib/core.mjs']
     const keys = Object.keys(sections)
     const swapped = {}
     swapped[keys[1]] = sections[keys[1]]
     swapped[keys[0]] = sections[keys[0]]
     for (const key of keys.slice(2)) swapped[key] = sections[key]
-    copy.sections['lib/core.mjs'] = swapped
+    copy.sections['packages/core/lib/core.mjs'] = swapped
   })
   const result = run(['verify', '--data', file])
   assert.equal(result.status, 1)

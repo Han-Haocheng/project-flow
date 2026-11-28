@@ -100,9 +100,9 @@
       "semantics": "任务只能沿九阶段的合法边迁移；任何写 stage 的路径都必须过同一处校验。",
       "ownerRole": "tasks-owner",
       "files": [
-        "lib/stage.mjs",
-        "lib/tasks/records.mjs",
-        "lib/state-snapshot.mjs",
+        "packages/core/lib/stage.mjs",
+        "packages/core/lib/tasks/records.mjs",
+        "packages/core/lib/state-snapshot.mjs",
         "CONTRACT.md",
         "client.js"
       ],
@@ -113,10 +113,10 @@
       "semantics": "心跳存活判定决定面板、任务与 claims 的「活」与「死」，只有一套口径。",
       "ownerRole": "heartbeats-owner",
       "files": [
-        "lib/heartbeats/records.mjs",
-        "lib/host/session.mjs",
-        "lib/state-snapshot.mjs",
-        "lib/cli/heartbeat.mjs",
+        "packages/core/lib/heartbeats/records.mjs",
+        "packages/core/lib/host/session.mjs",
+        "packages/core/lib/state-snapshot.mjs",
+        "packages/core/lib/cli/heartbeat.mjs",
         "client.js"
       ],
       "rationale": "已有 t-20261104-10-heartbeat-liveness 与 t-20261107-heartbeat-keepalive 两条守卫；跨 heartbeats/host/panel 三个模块；判错会把死会话当活、把活会话当死（正确性事故）。"
@@ -128,9 +128,9 @@
       "files": [
         "docs/module-domain.json",
         "docs/units.json",
-        "lib/units/derive.mjs",
-        "lib/units/register.mjs",
-        "lib/cli/units.mjs"
+        "packages/core/lib/units/derive.mjs",
+        "packages/core/lib/units/register.mjs",
+        "packages/core/lib/cli/units.mjs"
       ],
       "rationale": "单元模型落地后，新增单元/切片的归类会直接决定写域与评审人；漏审会写错边界（T-20261114213659 用户明确要求）。"
     },
@@ -151,12 +151,12 @@
       "semantics": "所有写盘走同一把锁与原子写；CAS / 补偿不得绕过这一层。",
       "ownerRole": "store-owner",
       "files": [
-        "lib/lock.mjs",
-        "lib/atomic.mjs",
-        "lib/store/records.mjs",
-        "lib/store/contract.mjs",
-        "lib/backup.mjs",
-        "lib/tasks/records.mjs"
+        "packages/core/lib/lock.mjs",
+        "packages/core/lib/atomic.mjs",
+        "packages/core/lib/store/records.mjs",
+        "packages/core/lib/store/contract.mjs",
+        "packages/core/lib/backup.mjs",
+        "packages/core/lib/tasks/records.mjs"
       ],
       "rationale": "已有 test/concurrency.test.mjs、test/lock.test.mjs 与 t-20261111-04-task-cas-core 三条守卫；跨 store/tasks/backup 三个模块；漏了会静默丢写或写坏台账（正确性事故）。"
     }
@@ -238,13 +238,13 @@
         "test/t-20261116-card-schema.test.mjs"
       ],
       "shared": [
-        "lib/core.mjs",
+        "packages/core/lib/core.mjs",
         "bin/flow.mjs",
         "README.md",
         "CONTRACT.md"
       ],
       "sections": {
-        "lib/core.mjs": [
+        "packages/core/lib/core.mjs": [
           "aggregate"
         ],
         "bin/flow.mjs": [
@@ -276,7 +276,7 @@
       "owns": [
         "index.js",
         "tui-host.js",
-        "lib/host/",
+        "packages/core/lib/host/",
         "test/t-20261118-memory-bridge.test.mjs",
         "test/t-20261116-preset-composition.test.mjs",
         "test/fixtures/standard-preset-plugins.json",
@@ -288,14 +288,14 @@
         "index.js": [
           "entry"
         ],
-        "lib/host/shared.mjs": [
+        "packages/core/lib/host/shared.mjs": [
           "workspace",
           "http"
         ],
-        "lib/host/session.mjs": [
+        "packages/core/lib/host/session.mjs": [
           "switches"
         ],
-        "lib/host/enforce.mjs": [
+        "packages/core/lib/host/enforce.mjs": [
           "enforce"
         ]
       },
@@ -308,8 +308,8 @@
         "tasks.js",
         "gates.js",
         "experiments.js",
-        "lib/plugin/mount.mjs",
-        "lib/plugin/shared.mjs",
+        "packages/core/lib/plugin/mount.mjs",
+        "packages/core/lib/plugin/shared.mjs",
         "dsh-plugin.json",
         "cordis.patch.yml",
         "package.json",
@@ -343,14 +343,14 @@
     "store": {
       "title": "存储基础（契约骨架 / 锁 / 原子写 / 路径 / 进程）",
       "owns": [
-        "lib/store/",
-        "lib/core.mjs",
-        "lib/util.mjs",
-        "lib/util/time.mjs",
-        "lib/paths.mjs",
-        "lib/atomic.mjs",
-        "lib/lock.mjs",
-        "lib/proc.mjs"
+        "packages/core/lib/store/",
+        "packages/core/lib/core.mjs",
+        "packages/core/lib/util.mjs",
+        "packages/core/lib/util/time.mjs",
+        "packages/core/lib/paths.mjs",
+        "packages/core/lib/atomic.mjs",
+        "packages/core/lib/lock.mjs",
+        "packages/core/lib/proc.mjs"
       ],
       "shared": [],
       "sections": {},
@@ -380,42 +380,42 @@
     },
     "backend": {
       "title": "后端单一 API 层（adapter 唯一入口）",
-      "owns": ["lib/backend/"],
+      "owns": ["packages/core/lib/backend/"],
       "shared": [],
       "sections": {},
       "tests": ["test/t-20261113-backend-api.test.mjs", "test/t-20261113-api-soft-load.test.mjs"],
-      "semantics": "后端 API 层（T-20261112154526）：CLI/工具/MCP 等 adapter 只调本层；本层是 lib/ 下唯一 import lib/core.mjs 的 adapter 入口，只做按命名空间转发（锁、校验、写盘、警告仍在 core），不做 DTO/缓存/跨调用事务。"
+      "semantics": "后端 API 层（T-20261112154526）：CLI/工具/MCP 等 adapter 只调本层；本层是 packages/core/lib/ 下唯一 import packages/core/lib/core.mjs 的 adapter 入口，只做按命名空间转发（锁、校验、写盘、警告仍在 core），不做 DTO/缓存/跨调用事务。"
     },
     "tasks": {
       "title": "任务模块（任务 CRUD / 九阶段状态机 / 捕获 / 子任务 / 团队板对账）",
       "owns": [
-        "lib/tasks/",
-        "lib/stage.mjs",
-        "lib/capture.mjs",
-        "lib/team-sync.mjs",
-        "lib/tools/tasks.mjs",
-        "lib/tools/subtasks.mjs",
-        "lib/tools/testing.mjs",
-        "lib/tools/edit_unit.mjs",
-        "lib/tools/simple.mjs",
-        "lib/tools/memory.mjs",
+        "packages/core/lib/tasks/",
+        "packages/core/lib/stage.mjs",
+        "packages/core/lib/capture.mjs",
+        "packages/core/lib/team-sync.mjs",
+        "packages/core/lib/tools/tasks.mjs",
+        "packages/core/lib/tools/subtasks.mjs",
+        "packages/core/lib/tools/testing.mjs",
+        "packages/core/lib/tools/edit_unit.mjs",
+        "packages/core/lib/tools/simple.mjs",
+        "packages/core/lib/tools/memory.mjs",
         "test/t-20261116-simple-tools.test.mjs",
-        "lib/dispatch.mjs"
+        "packages/core/lib/dispatch.mjs"
       ],
       "shared": [
-        "lib/core.mjs",
-        "lib/state-snapshot.mjs",
+        "packages/core/lib/core.mjs",
+        "packages/core/lib/state-snapshot.mjs",
         "client.js",
         "bin/flow.mjs",
         "CONTRACT.md",
-        "lib/host/session.mjs",
-        "lib/host/team.mjs"
+        "packages/core/lib/host/session.mjs",
+        "packages/core/lib/host/team.mjs"
       ],
       "sections": {
-        "lib/core.mjs": [
+        "packages/core/lib/core.mjs": [
           "aggregate"
         ],
-        "lib/state-snapshot.mjs": [
+        "packages/core/lib/state-snapshot.mjs": [
           "snapshot-tasks"
         ],
         "bin/flow.mjs": [
@@ -424,10 +424,10 @@
         "CONTRACT.md": [
           "c3.2"
         ],
-        "lib/host/session.mjs": [
+        "packages/core/lib/host/session.mjs": [
           "capture"
         ],
-        "lib/host/team.mjs": [
+        "packages/core/lib/host/team.mjs": [
           "team"
         ],
         "client.js": [
@@ -461,20 +461,20 @@
     "decisions": {
       "title": "决策模块（决策台账 / 否决 / 命令解析）",
       "owns": [
-        "lib/decisions/",
-        "lib/veto.mjs",
-        "lib/commands.mjs"
+        "packages/core/lib/decisions/",
+        "packages/core/lib/veto.mjs",
+        "packages/core/lib/commands.mjs"
       ],
       "shared": [
-        "lib/core.mjs",
+        "packages/core/lib/core.mjs",
         "client.js",
         "bin/flow.mjs",
         "CONTRACT.md",
-        "lib/host/session.mjs",
-        "lib/host/tools.mjs"
+        "packages/core/lib/host/session.mjs",
+        "packages/core/lib/host/tools.mjs"
       ],
       "sections": {
-        "lib/core.mjs": [
+        "packages/core/lib/core.mjs": [
           "decisions",
           "decisions-2"
         ],
@@ -484,10 +484,10 @@
         "CONTRACT.md": [
           "c3.6"
         ],
-        "lib/host/session.mjs": [
+        "packages/core/lib/host/session.mjs": [
           "reminder"
         ],
-        "lib/host/tools.mjs": [
+        "packages/core/lib/host/tools.mjs": [
           "tools"
         ],
         "client.js": [
@@ -506,21 +506,21 @@
     "heartbeats": {
       "title": "心跳模块（存活判定 / 自动开关 / 面板行）",
       "owns": [
-        "lib/heartbeats/"
+        "packages/core/lib/heartbeats/"
       ],
       "shared": [
-        "lib/core.mjs",
-        "lib/state-snapshot.mjs",
+        "packages/core/lib/core.mjs",
+        "packages/core/lib/state-snapshot.mjs",
         "client.js",
         "bin/flow.mjs",
         "CONTRACT.md",
-        "lib/host/session.mjs"
+        "packages/core/lib/host/session.mjs"
       ],
       "sections": {
-        "lib/core.mjs": [
+        "packages/core/lib/core.mjs": [
           "aggregate"
         ],
-        "lib/state-snapshot.mjs": [
+        "packages/core/lib/state-snapshot.mjs": [
           "snapshot-heartbeats"
         ],
         "bin/flow.mjs": [
@@ -529,7 +529,7 @@
         "CONTRACT.md": [
           "c3.5"
         ],
-        "lib/host/session.mjs": [
+        "packages/core/lib/host/session.mjs": [
           "heartbeats"
         ],
         "client.js": [
@@ -548,11 +548,11 @@
     "gates": {
       "title": "门禁模块（门禁定义 / 步骤执行 / flow check 检查器）",
       "owns": [
-        "lib/gates/",
-        "lib/runner.mjs",
-        "lib/checks.mjs",
-        "lib/checks/",
-        "lib/tools/gates.mjs",
+        "packages/core/lib/gates/",
+        "packages/core/lib/runner.mjs",
+        "packages/core/lib/checks.mjs",
+        "packages/core/lib/checks/",
+        "packages/core/lib/tools/gates.mjs",
         "test/t-20261114-gate-scope.test.mjs",
         "test/t-20261114211710-decision-trailer.test.mjs",
         "test/t-20261115214400-rule-guard-hint.test.mjs",
@@ -570,12 +570,12 @@
         "test/t-20261128-git-sync.test.mjs"
       ],
       "shared": [
-        "lib/core.mjs",
+        "packages/core/lib/core.mjs",
         "bin/flow.mjs",
         "CONTRACT.md"
       ],
       "sections": {
-        "lib/core.mjs": [
+        "packages/core/lib/core.mjs": [
           "default-gate-seeds"
         ],
         "bin/flow.mjs": [
@@ -604,17 +604,17 @@
     "experiments": {
       "title": "实验模块（实验树 / 七字段 / 分流）",
       "owns": [
-        "lib/experiments/",
-        "lib/tools/experiments.mjs"
+        "packages/core/lib/experiments/",
+        "packages/core/lib/tools/experiments.mjs"
       ],
       "shared": [
-        "lib/core.mjs",
+        "packages/core/lib/core.mjs",
         "client.js",
         "bin/flow.mjs",
         "CONTRACT.md"
       ],
       "sections": {
-        "lib/core.mjs": [
+        "packages/core/lib/core.mjs": [
           "experiments"
         ],
         "bin/flow.mjs": [
@@ -634,20 +634,20 @@
     "description": {
       "title": "项目描述模块（文件图 / 模块图 / 语义 / 漂移）",
       "owns": [
-        "lib/description/",
-        "lib/desc.mjs",
-        "lib/source-scan.mjs",
-        "lib/ignore.mjs"
+        "packages/core/lib/description/",
+        "packages/core/lib/desc.mjs",
+        "packages/core/lib/source-scan.mjs",
+        "packages/core/lib/ignore.mjs"
       ],
       "shared": [
-        "lib/core.mjs",
-        "lib/state-snapshot.mjs",
+        "packages/core/lib/core.mjs",
+        "packages/core/lib/state-snapshot.mjs",
         "bin/flow.mjs",
         "CONTRACT.md",
         "README.md"
       ],
       "sections": {
-        "lib/core.mjs": [
+        "packages/core/lib/core.mjs": [
           "description"
         ],
         "bin/flow.mjs": [
@@ -657,7 +657,7 @@
           "c3.7",
           "c6.1.4"
         ],
-        "lib/state-snapshot.mjs": [
+        "packages/core/lib/state-snapshot.mjs": [
           "description-projection"
         ],
         "README.md": [
@@ -678,7 +678,7 @@
     "panel": {
       "title": "面板模块（只读快照投影 / Web 面板 / TUI 面板）",
       "owns": [
-        "lib/state-snapshot.mjs",
+        "packages/core/lib/state-snapshot.mjs",
         "client.js",
         "tui-panel.js",
         "locale/en.json",
@@ -687,16 +687,16 @@
       "shared": [
         "CONTRACT.md",
         "README.md",
-        "lib/host/state.mjs"
+        "packages/core/lib/host/state.mjs"
       ],
       "sections": {
         "CONTRACT.md": [
           "c9"
         ],
-        "lib/host/state.mjs": [
+        "packages/core/lib/host/state.mjs": [
           "state"
         ],
-        "lib/state-snapshot.mjs": [
+        "packages/core/lib/state-snapshot.mjs": [
           "primitives",
           "payload"
         ],
@@ -739,18 +739,18 @@
     "backup": {
       "title": "台账备份与体检（本地快照 / flow doctor 完整性报告）",
       "owns": [
-        "lib/backup.mjs"
+        "packages/core/lib/backup.mjs"
       ],
       "shared": [
         "bin/flow.mjs",
-        "lib/host/session.mjs",
+        "packages/core/lib/host/session.mjs",
         "CONTRACT.md"
       ],
       "sections": {
         "bin/flow.mjs": [
           "commands"
         ],
-        "lib/host/session.mjs": [
+        "packages/core/lib/host/session.mjs": [
           "capture"
         ],
         "CONTRACT.md": [
@@ -765,13 +765,13 @@
     "cli": {
       "title": "CLI 与 MCP（单一可执行 flow / mcp-serve 子命令 / --json 契约 / 编排）",
       "owns": [
-        "lib/cli/",
-        "lib/simple/",
-        "lib/mcp/",
+        "packages/core/lib/cli/",
+        "packages/core/lib/simple/",
+        "packages/core/lib/mcp/",
         "bin/flow.mjs",
         "bin/mcp.mjs",
-        "lib/instructions.mjs",
-        "lib/worktree.mjs",
+        "packages/core/lib/instructions.mjs",
+        "packages/core/lib/worktree.mjs",
         "test/t-20261114212916-e2e-real.test.mjs",
         "test/t-20261115202000-instruction-cli.test.mjs",
         "test/t-20261113153750-worktree.test.mjs",
@@ -812,7 +812,7 @@
     "modes": {
       "title": "插件模式（uninitialized / simple / multi）",
       "owns": [
-        "lib/modes/"
+        "packages/core/lib/modes/"
       ],
       "shared": [],
       "sections": {},
@@ -826,7 +826,7 @@
     "units": {
       "title": "单元与切片模型",
       "owns": [
-        "lib/units/"
+        "packages/core/lib/units/"
       ],
       "shared": [],
       "sections": {},
@@ -853,7 +853,7 @@
     }
   },
   "sections": {
-    "lib/core.mjs": {
+    "packages/core/lib/core.mjs": {
       "decisions": {
         "from": "// ---------------------------------------------------------------- decisions",
         "to": "// ------------------------------------------------------ default gate seeds"
@@ -903,7 +903,7 @@
         "to": null
       }
     },
-    "lib/state-snapshot.mjs": {
+    "packages/core/lib/state-snapshot.mjs": {
       "primitives": {
         "from": "// ---------------------------------------------------------------- primitives",
         "to": "// --------------------------------------------------------- path containment"
@@ -989,7 +989,7 @@
         "to": "## 许可证"
       }
     },
-    "lib/host/shared.mjs": {
+    "packages/core/lib/host/shared.mjs": {
       "workspace": {
         "from": "// ------------------------------------------------------- workspace inspection",
         "to": "// ----------------------------------------------------------------------- HTTP"
@@ -999,7 +999,7 @@
         "to": null
       }
     },
-    "lib/host/session.mjs": {
+    "packages/core/lib/host/session.mjs": {
       "heartbeats": {
         "from": "// --------------------------------------------------------------- heartbeats",
         "to": "// ------------------------------------------------------------------- reminder"
@@ -1017,25 +1017,25 @@
         "to": null
       }
     },
-    "lib/host/state.mjs": {
+    "packages/core/lib/host/state.mjs": {
       "state": {
         "from": "// ------------------------------------------------------- state read isolation",
         "to": null
       }
     },
-    "lib/host/team.mjs": {
+    "packages/core/lib/host/team.mjs": {
       "team": {
         "from": "// ------------------------------------------------- P3a: read-only team board",
         "to": null
       }
     },
-    "lib/host/enforce.mjs": {
+    "packages/core/lib/host/enforce.mjs": {
       "enforce": {
         "from": "// ------------------------------------------------------- P2 permission surface",
         "to": null
       }
     },
-    "lib/host/tools.mjs": {
+    "packages/core/lib/host/tools.mjs": {
       "tools": {
         "from": "// ---------------------------------------------------------------- decisions",
         "to": null

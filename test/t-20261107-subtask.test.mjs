@@ -9,7 +9,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { apply } from '../index.js'
-import { addTask, getTask, initProject, loadContract, updateTask } from '../lib/core.mjs'
+import { addTask, getTask, initProject, loadContract, updateTask } from '../packages/core/lib/core.mjs'
 
 /* claim 协议切换点后新建的卡不再享受 legacy：测试夹具种上已闭合回执（内部写，不跑门）。 */
 const CLAIM_FIXTURE_AT = '2026-11-13T16:00:00+08:00'

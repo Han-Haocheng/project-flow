@@ -139,13 +139,13 @@ export {
  * as cwd, so a project-local `bin/flow.mjs` cannot be assumed.
  *
  * T-20261128105323（monorepo P0）：路径可注入。优先级
- * `PROJECT_FLOW_CLI_BIN`（非空）> 本包相对 `../bin/flow.mjs`。默认值与历史逐字节一致；
+ * `PROJECT_FLOW_CLI_BIN`（非空）> 本包相对 `../../../bin/flow.mjs`。默认值与历史逐字节一致；
  * 每次调用都重新读 env，所以 seed 时设置或覆盖都能生效。
  */
 export function pluginBinPath(env = process.env) {
   const raw = env === null || env === undefined ? undefined : env.PROJECT_FLOW_CLI_BIN
   const override = typeof raw === 'string' ? raw.trim() : ''
-  return override !== '' ? override : fileURLToPath(new URL('../bin/flow.mjs', import.meta.url))
+  return override !== '' ? override : fileURLToPath(new URL('../../../bin/flow.mjs', import.meta.url))
 }
 
 /** D4：把运行时目录写进项目 .gitignore（已存在则不重复；缺 .gitignore 则新建）。 */

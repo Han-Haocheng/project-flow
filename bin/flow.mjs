@@ -21,25 +21,25 @@ import {
   pendingWarnings,
   printWarnings,
   setJsonMode,
-} from '../lib/cli/shared.mjs'
-import { cmdExp } from '../lib/cli/exp.mjs'
-import { cmdTask } from '../lib/cli/tasks.mjs'
-import { cmdGate } from '../lib/cli/gates.mjs'
-import { cmdHeartbeat } from '../lib/cli/heartbeat.mjs'
-import { cmdDecision } from '../lib/cli/decisions.mjs'
-import { cmdInstruction } from '../lib/cli/instructions.mjs'
-import { cmdDesc } from '../lib/cli/desc.mjs'
-import { cmdCheck } from '../lib/cli/check.mjs'
-import { cmdAspect } from '../lib/cli/aspect.mjs'
-import { cmdBackup, cmdDoctor, cmdInit, cmdStatus, USAGE } from '../lib/cli/misc.mjs'
-import { cmdConfig } from '../lib/cli/config.mjs'
-import { cmdMode } from '../lib/cli/mode.mjs'
-import { cmdTrace } from '../lib/cli/trace.mjs'
-import { cmdDone, cmdList, cmdNew } from '../lib/cli/simple.mjs'
-import { modeOf, writeMode } from '../lib/simple/cards.mjs'
+} from '../packages/core/lib/cli/shared.mjs'
+import { cmdExp } from '../packages/core/lib/cli/exp.mjs'
+import { cmdTask } from '../packages/core/lib/cli/tasks.mjs'
+import { cmdGate } from '../packages/core/lib/cli/gates.mjs'
+import { cmdHeartbeat } from '../packages/core/lib/cli/heartbeat.mjs'
+import { cmdDecision } from '../packages/core/lib/cli/decisions.mjs'
+import { cmdInstruction } from '../packages/core/lib/cli/instructions.mjs'
+import { cmdDesc } from '../packages/core/lib/cli/desc.mjs'
+import { cmdCheck } from '../packages/core/lib/cli/check.mjs'
+import { cmdAspect } from '../packages/core/lib/cli/aspect.mjs'
+import { cmdBackup, cmdDoctor, cmdInit, cmdStatus, USAGE } from '../packages/core/lib/cli/misc.mjs'
+import { cmdConfig } from '../packages/core/lib/cli/config.mjs'
+import { cmdMode } from '../packages/core/lib/cli/mode.mjs'
+import { cmdTrace } from '../packages/core/lib/cli/trace.mjs'
+import { cmdDone, cmdList, cmdNew } from '../packages/core/lib/cli/simple.mjs'
+import { modeOf, writeMode } from '../packages/core/lib/simple/cards.mjs'
 import { parseArgs } from 'node:util'
-import { cmdUnit } from '../lib/cli/units.mjs'
-import { cmdWorktree } from '../lib/cli/worktree.mjs'
+import { cmdUnit } from '../packages/core/lib/cli/units.mjs'
+import { cmdWorktree } from '../packages/core/lib/cli/worktree.mjs'
 
 // A closed downstream pipe (`flow status | head`) must end quietly, not throw.
 process.stdout.on('error', (error) => {
@@ -124,7 +124,7 @@ const REPEAT_FLAGS = new Set([
  * lists flags the parser collects into arrays (`--step`, `--claim`, ...).
  *
  * Keep this table in sync with the handlers: `test/t-20261030-15-flag-spec.test.mjs`
- * cross-checks it against the literal flag reads in `bin/flow.mjs` + `lib/cli/*.mjs`.
+ * cross-checks it against the literal flag reads in `bin/flow.mjs` + `packages/core/lib/cli/*.mjs`.
  */
 export const SPEC = Object.freeze({
   init: Object.freeze({ flags: ['name', 'force', 'no-gates'] }),
@@ -445,35 +445,35 @@ const BUILTIN_CHECKS = Object.freeze([
   Object.freeze({
     name: 'decisions',
     interpreter: 'core',
-    script: 'lib/core.mjs#checkDecisions',
+    script: 'packages/core/lib/core.mjs#checkDecisions',
     description: '阻塞决策的 affects 命中暂存文件时失败（内置检查：bin 特判路由 core，只读）',
     args: '（无额外参数）',
   }),
   Object.freeze({
     name: 'experiments',
     interpreter: 'core',
-    script: 'lib/core.mjs#checkExperiments',
+    script: 'packages/core/lib/core.mjs#checkExperiments',
     description: '实验分流未闭环（schema2 缺字段/confirmed 未产品化/refuted·pivoted 缺 learned·cleanup）时失败（内置检查，只读）',
     args: '（无额外参数；experiments.enabled=false 时跳过）',
   }),
   Object.freeze({
     name: 'tasks',
     interpreter: 'core',
-    script: 'lib/core.mjs#normalizeTaskFormat',
+    script: 'packages/core/lib/core.mjs#normalizeTaskFormat',
     description: '旧任务记录未归一（残留 goal 键 / 缺 type）时失败（内置检查：bin 特判路由 core，只读）',
     args: '[--type-map <file.json>]',
   }),
   Object.freeze({
     name: 'description',
     interpreter: 'core',
-    script: 'lib/core.mjs#checkDescription',
+    script: 'packages/core/lib/core.mjs#checkDescription',
     description: '描述台账漂移（缺记录/陈旧 hash/未归属声明/模块图不一致/缺语义）时失败（内置检查：bin 特判路由 core，只读）',
     args: '[--task <T-id>] [--strict]',
   }),
   Object.freeze({
     name: 'git-sync',
     interpreter: 'core',
-    script: 'lib/core.mjs#checkGitSync',
+    script: 'packages/core/lib/core.mjs#checkGitSync',
     description: '任务卡与 git 分支/工作树记录不一致时逐条报告（内置检查：只读，恒 exit 0，只报不红）',
     args: '[--strict]',
   }),
@@ -566,7 +566,7 @@ let topCommand = ''
 async function runMcpServe(argv) {
   let server
   try {
-    server = await import(new URL('../lib/cli/mcp-server.mjs', import.meta.url).href)
+    server = await import(new URL('../packages/core/lib/cli/mcp-server.mjs', import.meta.url).href)
   } catch (error) {
     throw new CliError('io', `无法加载 MCP 服务端（lib/cli/mcp-server.mjs）：${error?.message || String(error)}`)
   }
@@ -614,7 +614,7 @@ function mcpServeInvocation(argv) {
 async function runState(ctx) {
   let mod
   try {
-    mod = await import(new URL('../lib/cli/state.mjs', import.meta.url).href)
+    mod = await import(new URL('../packages/core/lib/cli/state.mjs', import.meta.url).href)
   } catch (error) {
     throw new CliError('io', `无法加载面板快照模块（lib/cli/state.mjs）：${error?.message || String(error)}`)
   }

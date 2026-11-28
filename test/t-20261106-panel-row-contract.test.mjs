@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const REPO = path.resolve(HERE, '..')
-const LIB_DIR = path.join(REPO, 'lib')
+const LIB_DIR = path.join(REPO, 'packages', 'core', 'lib')
 
 /**
  * 全部 `lib/**` 源码按**固定顺序**拼接成的文本（task-56，与 task-51 同一形态）。
@@ -148,7 +148,7 @@ test('P2-2 A5：行里不许再出现 goal（§3.2 已合并进 title）', () =>
   assert.ok(keyLine.length > 0, '§9.1.4 找不到「15 键」引导句')
   assert.ok(!/goal/.test(keyLine), `15 键串里不许有 goal：${keyLine}`)
   // 源码侧：panelTaskRow 的键列表里也不许出现 goal。
-  const src = fs.readFileSync(path.join(REPO, 'lib', 'state-snapshot.mjs'), 'utf8')
+  const src = fs.readFileSync(path.join(REPO, 'packages', 'core', 'lib', 'state-snapshot.mjs'), 'utf8')
   const body = src.slice(src.indexOf('function panelTaskRow('))
   assert.ok(!/^ {4}goal:/m.test(body.slice(0, 900)), 'panelTaskRow 不许再返回 goal')
 })

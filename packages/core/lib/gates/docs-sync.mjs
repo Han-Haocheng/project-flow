@@ -126,8 +126,8 @@ export function collectToolNames(root) {
     const src = fs.readFileSync(abs, 'utf8')
     for (const m of src.matchAll(/name:\s*['"](flow_[a-zA-Z0-9_]+)['"]/g)) names.add(m[1])
   }
-  const dir = path.join(root, 'lib', 'tools')
-  if (fs.existsSync(dir)) for (const name of fs.readdirSync(dir)) if (name.endsWith('.mjs')) scan('lib/tools/' + name)
-  scan('lib/host/tools.mjs')
+  const dir = path.join(root, 'packages', 'core', 'lib', 'tools')
+  if (fs.existsSync(dir)) for (const name of fs.readdirSync(dir)) if (name.endsWith('.mjs')) scan('packages/core/lib/tools/' + name)
+  scan('packages/core/lib/host/tools.mjs')
   return [...names].sort()
 }

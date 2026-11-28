@@ -15,10 +15,10 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { buildStatusBlock } from '../lib/capture.mjs'
-import { legacyStageFromStatus, STAGE_IDS } from '../lib/stage.mjs'
-import { getTask, initProject, listTasks, loadContract } from '../lib/core.mjs'
-import { beginIntent } from '../lib/tasks/intents.mjs'
+import { buildStatusBlock } from '../packages/core/lib/capture.mjs'
+import { legacyStageFromStatus, STAGE_IDS } from '../packages/core/lib/stage.mjs'
+import { getTask, initProject, listTasks, loadContract } from '../packages/core/lib/core.mjs'
+import { beginIntent } from '../packages/core/lib/tasks/intents.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const REPO = path.resolve(HERE, '..')
@@ -231,7 +231,7 @@ test('legacyStageFromStatus 是唯一映射点：四个 status 的映射逐项�
 // ----------------------------- 8. 两处口径合并：effectiveStage 必须走同一映射
 
 test('effectiveStage 的 status 回退必须与 legacyStageFromStatus 逐项一致', async () => {
-  const { effectiveStage } = await import('../lib/capture.mjs')
+  const { effectiveStage } = await import('../packages/core/lib/capture.mjs')
   // 回归 task-68 报告里指出的第二处口径：capture.mjs 曾把无 stage 的 active
   // 映射成 'created'，而 stage.mjs 映射成 'queued-analysis'。经 core 的路径看不到
   // （core 先投影），但任何直接把**未投影记录**喂给 capture 的调用方会看到两个答案，

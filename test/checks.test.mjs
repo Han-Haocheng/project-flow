@@ -135,7 +135,7 @@ test('check list --json 暴露九项检查：四项脚本检查 + 内置 decisio
   const scriptChecks = checks.slice(0, 4)
   for (const item of scriptChecks) {
     assert.ok(['bash', 'python3'].includes(item.interpreter), `解释器异常：${item.interpreter}`)
-    assert.match(item.script, /^lib\/gates\/checks\//)
+    assert.match(item.script, /^packages\/core\/lib\/gates\/checks\//)
     assert.ok(item.description.length > 0)
     assert.ok(item.args.length > 0)
   }
@@ -149,35 +149,35 @@ test('check list --json 暴露九项检查：四项脚本检查 + 内置 decisio
     {
       name: 'decisions',
       interpreter: 'core',
-      script: 'lib/core.mjs#checkDecisions',
+      script: 'packages/core/lib/core.mjs#checkDecisions',
       description: '阻塞决策的 affects 命中暂存文件时失败（内置检查：bin 特判路由 core，只读）',
       args: '（无额外参数）',
     },
     {
       name: 'experiments',
       interpreter: 'core',
-      script: 'lib/core.mjs#checkExperiments',
+      script: 'packages/core/lib/core.mjs#checkExperiments',
       description: '实验分流未闭环（schema2 缺字段/confirmed 未产品化/refuted·pivoted 缺 learned·cleanup）时失败（内置检查，只读）',
       args: '（无额外参数；experiments.enabled=false 时跳过）',
     },
     {
       name: 'tasks',
       interpreter: 'core',
-      script: 'lib/core.mjs#normalizeTaskFormat',
+      script: 'packages/core/lib/core.mjs#normalizeTaskFormat',
       description: '旧任务记录未归一（残留 goal 键 / 缺 type）时失败（内置检查：bin 特判路由 core，只读）',
       args: '[--type-map <file.json>]',
     },
     {
       name: 'description',
       interpreter: 'core',
-      script: 'lib/core.mjs#checkDescription',
+      script: 'packages/core/lib/core.mjs#checkDescription',
       description: '描述台账漂移（缺记录/陈旧 hash/未归属声明/模块图不一致/缺语义）时失败（内置检查：bin 特判路由 core，只读）',
       args: '[--task <T-id>] [--strict]',
     },
     {
       name: 'git-sync',
       interpreter: 'core',
-      script: 'lib/core.mjs#checkGitSync',
+      script: 'packages/core/lib/core.mjs#checkGitSync',
       description: '任务卡与 git 分支/工作树记录不一致时逐条报告（内置检查：只读，恒 exit 0，只报不红）',
       args: '[--strict]',
     },

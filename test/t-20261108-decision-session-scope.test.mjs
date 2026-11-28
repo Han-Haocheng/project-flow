@@ -30,9 +30,9 @@ import {
   updateDecisionGate,
   updateTask,
   withdrawDecision,
-} from '../lib/core.mjs'
-import { composeTurnReminder } from '../lib/host/session.mjs'
-import { vetoTask } from '../lib/veto.mjs'
+} from '../packages/core/lib/core.mjs'
+import { composeTurnReminder } from '../packages/core/lib/host/session.mjs'
+import { vetoTask } from '../packages/core/lib/veto.mjs'
 
 
 /* 历史用例验的是决策会话隔离而不是派工门：进程级把 claim 门降为 warn。 */

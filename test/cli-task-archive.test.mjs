@@ -11,10 +11,10 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { addTask as addTaskCore, endHeartbeat, getTask, initProject, loadContract, startHeartbeat, updateTask } from '../lib/core.mjs'
-import { archiveNoiseTasks } from '../lib/tasks/records.mjs'
-import { listTitle } from '../lib/cli/tasks.mjs'
-import { textWidth } from '../lib/cli/shared.mjs'
+import { addTask as addTaskCore, endHeartbeat, getTask, initProject, loadContract, startHeartbeat, updateTask } from '../packages/core/lib/core.mjs'
+import { archiveNoiseTasks } from '../packages/core/lib/tasks/records.mjs'
+import { listTitle } from '../packages/core/lib/cli/tasks.mjs'
+import { textWidth } from '../packages/core/lib/cli/shared.mjs'
 
 /** T-15: `addTask` now requires `type`; fixtures default to feat (use addTaskCore to test the missing-type error). */
 function addTask(root, contract, input = {}, options) {

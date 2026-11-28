@@ -17,7 +17,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url))
 const REPO = path.resolve(HERE, '..')
 const BIN = path.join(REPO, 'bin', 'flow.mjs')
 
-import { ensureLineWorktree, lineNameForTask, worktreeNaming } from '../lib/worktree.mjs'
+import { ensureLineWorktree, lineNameForTask, worktreeNaming } from '../packages/core/lib/worktree.mjs'
 
 const TEMP_ROOTS = []
 after(() => {

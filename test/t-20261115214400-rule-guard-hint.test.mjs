@@ -17,8 +17,8 @@ after(() => {
   }
 })
 
-import { initProject, loadContract } from '../lib/core.mjs'
-import { initRules, readRuleGuard } from '../lib/gates/rules.mjs'
+import { initProject, loadContract } from '../packages/core/lib/core.mjs'
+import { initRules, readRuleGuard } from '../packages/core/lib/gates/rules.mjs'
 
 function runCli(root, args) {
   const env = { ...process.env }

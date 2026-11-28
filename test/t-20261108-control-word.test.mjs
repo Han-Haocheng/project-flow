@@ -7,10 +7,10 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { addTask, initProject, listTasks, loadContract, updateTask } from '../lib/core.mjs'
-import { buildSnapshot } from '../lib/state-snapshot.mjs'
-import { buildStatusBlock } from '../lib/capture.mjs'
-import { COMMANDS, commandNameOf, parseCommand } from '../lib/commands.mjs'
+import { addTask, initProject, listTasks, loadContract, updateTask } from '../packages/core/lib/core.mjs'
+import { buildSnapshot } from '../packages/core/lib/state-snapshot.mjs'
+import { buildStatusBlock } from '../packages/core/lib/capture.mjs'
+import { COMMANDS, commandNameOf, parseCommand } from '../packages/core/lib/commands.mjs'
 import { apply } from '../index.js'
 import {
   COMMAND_PREFIX,
@@ -18,7 +18,7 @@ import {
   flushCapture,
   recordPreStep,
   textOfContent,
-} from '../lib/capture.mjs'
+} from '../packages/core/lib/capture.mjs'
 
 const TEMP_ROOTS = []
 

@@ -19,7 +19,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const REPO = path.resolve(HERE, '..')
-const LIB = path.join(REPO, 'lib')
+const LIB = path.join(REPO, 'packages', 'core', 'lib')
 const TEMP_DIRS = []
 
 after(() => {
@@ -124,8 +124,8 @@ test('降级：core.mjs 缺失时 api 仍可 import，成员存在，调用抛�
 })
 
 test('正例对照：同一份 api 在真实仓库里 core 可用，成员仍是 core 原函数引用', async () => {
-  const api = await import('../lib/backend/api.mjs')
-  const core = await import('../lib/core.mjs')
+  const api = await import('../packages/core/lib/backend/api.mjs')
+  const core = await import('../packages/core/lib/core.mjs')
   assert.equal(api.tasks.listTasks, core.listTasks, '健康路径不得因软加载变成包装函数')
   assert.equal(api.contract.loadContract, core.loadContract)
   assert.equal(api.FlowError, core.FlowError)

@@ -17,12 +17,12 @@ import { Readable } from 'node:stream'
 import { syncBuiltinESMExports } from 'node:module'
 import { monitorEventLoopDelay } from 'node:perf_hooks'
 
-import * as core from '../lib/core.mjs'
+import * as core from '../packages/core/lib/core.mjs'
 
 const plugin = await import('../index.js')
 // The pool is reachable through `statePoolOf(ctx)`; the crash-vs-cap case inspects a
 // live pool (slot states) instead of only watching the HTTP answer.
-const { handleState, statePoolOf } = await import('../lib/host/state.mjs')
+const { handleState, statePoolOf } = await import('../packages/core/lib/host/state.mjs')
 
 const POSIX = process.platform !== 'win32'
 const LINUX = process.platform === 'linux'
@@ -1077,7 +1077,7 @@ test('心跳行透传 branch/worktree：面板分支徽标的数据前提（旧�
 // 注入实现契约：返回 {ok:true,payload} 或 {ok:false,code,message}，自己按 deadlineMs
 // 限时；**抛错**时宿主回退默认读并在 payload 上标 degraded（不白屏）。
 
-const seamModule = await import('../lib/host/state.mjs')
+const seamModule = await import('../packages/core/lib/host/state.mjs')
 const { STATE_DEADLINE_MS, stateSnapshot } = seamModule
 
 /** 不挂 pool 的最小 ctx：默认路径退化为进程内 buildSnapshot（与旧 unit double 一致）。 */

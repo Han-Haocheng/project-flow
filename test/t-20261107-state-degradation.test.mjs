@@ -31,11 +31,11 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-import * as snapshots from '../lib/state-snapshot.mjs'
+import * as snapshots from '../packages/core/lib/state-snapshot.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const REPO = path.resolve(HERE, '..')
-const SNAPSHOT_SRC = path.join(REPO, 'lib', 'state-snapshot.mjs')
+const SNAPSHOT_SRC = path.join(REPO, 'packages', 'core', 'lib', 'state-snapshot.mjs')
 
 const TEMP_DIRS = []
 function tempDir(label) {
@@ -75,8 +75,8 @@ function stageSnapshotCopy(label) {
   for (const dep of ['util.mjs', 'util/time.mjs', 'stage.mjs', 'gates/global.mjs', 'instructions.mjs']) {
     const depCopy = path.join(lib, dep)
     fs.mkdirSync(path.dirname(depCopy), { recursive: true })
-    fs.copyFileSync(path.join(REPO, 'lib', dep), depCopy)
-    assert.equal(sha256(depCopy), sha256(path.join(REPO, 'lib', dep)), `copied ${dep} differs from lib/${dep}`)
+    fs.copyFileSync(path.join(REPO, 'packages', 'core', 'lib', dep), depCopy)
+    assert.equal(sha256(depCopy), sha256(path.join(REPO, 'packages', 'core', 'lib', dep)), `copied ${dep} differs from lib/${dep}`)
   }
   const project = path.join(dir, 'project')
   fs.mkdirSync(project, { recursive: true })

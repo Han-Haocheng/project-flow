@@ -12,10 +12,10 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
-import { closeDispatch, getTask, initProject, listTasks, loadContract, releaseTask } from '../lib/core.mjs'
-import { putArtifact } from '../lib/tasks/records.mjs'
+import { closeDispatch, getTask, initProject, listTasks, loadContract, releaseTask } from '../packages/core/lib/core.mjs'
+import { putArtifact } from '../packages/core/lib/tasks/records.mjs'
 import { apply as applyTasks } from '../tasks.js'
-import { buildDefinition as buildSubtaskDefinition } from '../lib/tools/subtasks.mjs'
+import { buildDefinition as buildSubtaskDefinition } from '../packages/core/lib/tools/subtasks.mjs'
 
 const TEMP_ROOTS = []
 

@@ -30,7 +30,7 @@ const RULES = Object.freeze([
     effect: 'require',
     scope: 'repo',
     statement: 'check description 无 --task 时校验整仓：描述范围内 missing-semantics 直接 fail',
-    source: Object.freeze({ file: 'lib/cli/check.mjs', anchor: "const taskId = readString(ctx.flags, 'task')" }),
+    source: Object.freeze({ file: 'packages/core/lib/cli/check.mjs', anchor: "const taskId = readString(ctx.flags, 'task')" }),
     strengthFrom: Object.freeze({ kind: 'gate', matcher: 'description' }),
   }),
   Object.freeze({
@@ -43,7 +43,7 @@ const RULES = Object.freeze([
     scope: 'card',
     statement: '进入 reviewing 不跑描述门：DESCRIPTION_STAGE_POLICY.reviewing.gate=null（无条件跳过）',
     source: Object.freeze({
-      file: 'lib/description/records.mjs',
+      file: 'packages/core/lib/description/records.mjs',
       anchor: 'reviewing: Object.freeze({ gate: null, plan: false, apply: false, requireTests: false })',
     }),
     strengthFrom: Object.freeze({ kind: 'constant', value: 'hard' }),
@@ -57,7 +57,7 @@ const RULES = Object.freeze([
     effect: 'forbid',
     scope: 'commit',
     statement: 'gate staged-scope 对空 scope.write 判恒越界：暂存区任何文件都 fail',
-    source: Object.freeze({ file: 'lib/cli/gates.mjs', anchor: 'const violations = staged.filter((file) => inScope(file) === false)' }),
+    source: Object.freeze({ file: 'packages/core/lib/cli/gates.mjs', anchor: 'const violations = staged.filter((file) => inScope(file) === false)' }),
     strengthFrom: Object.freeze({ kind: 'gate', matcher: 'staged-scope' }),
   }),
   Object.freeze({
@@ -69,7 +69,7 @@ const RULES = Object.freeze([
     effect: 'permit',
     scope: 'card',
     statement: '卡记录归一化把空写域视为合法状态（write:[]，reason 默认「未声明文件域（默认）」）',
-    source: Object.freeze({ file: 'lib/tasks/records.mjs', anchor: "? '未声明文件域（默认）'" }),
+    source: Object.freeze({ file: 'packages/core/lib/tasks/records.mjs', anchor: "? '未声明文件域（默认）'" }),
     strengthFrom: Object.freeze({ kind: 'constant', value: 'hard' }),
   }),
   Object.freeze({
@@ -81,7 +81,7 @@ const RULES = Object.freeze([
     effect: 'require',
     scope: 'card',
     statement: 'done 要求 tests 通过记录不早于 floor=max(implemented_at, 计划内记录 updated_at)，早于则 tests-missing fail',
-    source: Object.freeze({ file: 'lib/desc.mjs', anchor: 'function testEvidenceFloor(plan, records) {' }),
+    source: Object.freeze({ file: 'packages/core/lib/desc.mjs', anchor: 'function testEvidenceFloor(plan, records) {' }),
     strengthFrom: Object.freeze({ kind: 'constant', value: 'hard' }),
   }),
   Object.freeze({
@@ -94,7 +94,7 @@ const RULES = Object.freeze([
     scope: 'card',
     statement: 'done 阶段计划已冻结（gate:full, plan:false, apply:false）：不能重开计划/apply 窗口',
     source: Object.freeze({
-      file: 'lib/description/records.mjs',
+      file: 'packages/core/lib/description/records.mjs',
       anchor: "done: Object.freeze({ gate: 'full', plan: false, apply: false, requireTests: true })",
     }),
     strengthFrom: Object.freeze({ kind: 'constant', value: 'hard' }),

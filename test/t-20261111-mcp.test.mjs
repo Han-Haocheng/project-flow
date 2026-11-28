@@ -14,7 +14,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { addTask, initProject, loadContract } from '../lib/core.mjs'
+import { addTask, initProject, loadContract } from '../packages/core/lib/core.mjs'
 import {
   TOOL_SPECS,
   cliArgsFor,
@@ -23,8 +23,8 @@ import {
   mcpToolList,
   parseServerArgs,
   resolveRoot,
-} from '../lib/cli/mcp-server.mjs'
-import { createOrchestrator } from '../lib/mcp/orchestrator.mjs'
+} from '../packages/core/lib/cli/mcp-server.mjs'
+import { createOrchestrator } from '../packages/core/lib/mcp/orchestrator.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const BIN = path.resolve(HERE, '..', 'bin', 'mcp.mjs')
@@ -181,7 +181,7 @@ test('MCP 编排：queued 任务被 runner 领取并推进到 working 阶段', a
   const task = addTask(root, contract, { title: '自动编排', type: 'feat', stage: 'queued-analysis' })
   const orchestrator = createOrchestrator({
     root,
-    core: await import('../lib/core.mjs'),
+    core: await import('../packages/core/lib/core.mjs'),
     contract,
     runner: {
       command: process.execPath,
@@ -199,7 +199,7 @@ test('MCP 编排：queued 任务被 runner 领取并推进到 working 阶段', a
   assert.equal(status.history.length, 1)
   assert.equal(status.history[0].taskId, task.id)
   assert.equal(status.history[0].role, 'analyzer')
-  assert.equal((await import('../lib/core.mjs')).getTask(root, contract, task.id).stage, 'analyzing')
+  assert.equal((await import('../packages/core/lib/core.mjs')).getTask(root, contract, task.id).stage, 'analyzing')
   await orchestrator.stop()
 })
 

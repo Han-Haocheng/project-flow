@@ -60,7 +60,7 @@ import {
   takeCoreWarnings,
   timeValue,
   toPosix,
-} from './lib/state-snapshot.mjs'
+} from './packages/core/lib/state-snapshot.mjs'
 // 入口不再声明静态 `inject`：所有服务都经 `provide` / `ctx.inject` 可选装配，
 // 没有 `webServer` 的宿主（TUI/headless）同样能注册工具/技能/守卫（2026-11-09）。
 
@@ -75,21 +75,21 @@ import {
   ROOT_PROPERTY,
   toolOutput,
   WRITE_TIMEOUT_MS,
-} from './lib/plugin/shared.mjs'
+} from './packages/core/lib/plugin/shared.mjs'
 // The one mount implementation: service lookup, ctx.effect registration, the
 // core-warning wrapper and the mount-warning channel are shared with the three
 // module sub-plugins (tasks.js / gates.js / experiments.js).
-import { STAGE_ZH, actorForEdge, edgeOf, nextStages } from './lib/stage.mjs'
-import { autoDispatchEnabled, dispatchProvider } from './lib/dispatch.mjs'
-import { allowMainDispatchOf } from './lib/host/enforce.mjs'
-import { readTeamBoard, reconcileLinks, teamStatusOf } from './lib/team-sync.mjs'
-import { buildDefinition as buildSubtaskDefinition } from './lib/tools/subtasks.mjs'
-import { buildGitReadTool, buildRunTestsTool } from './lib/tools/testing.mjs'
-import { buildEditUnitTool } from './lib/tools/edit_unit.mjs'
-import { buildFlowDoneTool, buildFlowListTool, buildFlowNewTool } from './lib/tools/simple.mjs'
-import { buildMemoryRecallTool, buildMemoryRememberTool } from './lib/tools/memory.mjs'
-import { answerDecisionAndApply, applyVetoAnswer, vetoSubtask, vetoTask } from './lib/veto.mjs'
-import { commandNameOf, parseCommand } from './lib/commands.mjs'
+import { STAGE_ZH, actorForEdge, edgeOf, nextStages } from './packages/core/lib/stage.mjs'
+import { autoDispatchEnabled, dispatchProvider } from './packages/core/lib/dispatch.mjs'
+import { allowMainDispatchOf } from './packages/core/lib/host/enforce.mjs'
+import { readTeamBoard, reconcileLinks, teamStatusOf } from './packages/core/lib/team-sync.mjs'
+import { buildDefinition as buildSubtaskDefinition } from './packages/core/lib/tools/subtasks.mjs'
+import { buildGitReadTool, buildRunTestsTool } from './packages/core/lib/tools/testing.mjs'
+import { buildEditUnitTool } from './packages/core/lib/tools/edit_unit.mjs'
+import { buildFlowDoneTool, buildFlowListTool, buildFlowNewTool } from './packages/core/lib/tools/simple.mjs'
+import { buildMemoryRecallTool, buildMemoryRememberTool } from './packages/core/lib/tools/memory.mjs'
+import { answerDecisionAndApply, applyVetoAnswer, vetoSubtask, vetoTask } from './packages/core/lib/veto.mjs'
+import { commandNameOf, parseCommand } from './packages/core/lib/commands.mjs'
 import {
   buildStatusBlock,
   createCaptureState,
@@ -98,7 +98,7 @@ import {
   recordPreStep,
   stackTop,
   textOfContent,
-} from './lib/capture.mjs'
+} from './packages/core/lib/capture.mjs'
 import {
   mountWarnings,
   provide,
@@ -106,7 +106,7 @@ import {
   service,
   toolDeps,
   warnMount,
-} from './lib/plugin/mount.mjs'
+} from './packages/core/lib/plugin/mount.mjs'
 import {
   CONFIG_ROUTE_PATH,
   DECISION_ANSWER_ROUTE_PATH,
@@ -134,7 +134,7 @@ import {
   sendError,
   sendJson,
   toolRoot,
-} from './lib/host/shared.mjs'
+} from './packages/core/lib/host/shared.mjs'
 import {
   agentRoot,
   applyAgentLiveness,
@@ -159,15 +159,15 @@ import {
   usableSessionId,
   ROOT_SESSION_DECISION_ONLY,
   ROOT_SESSION_HEARTBEAT_ONLY,
-} from './lib/host/session.mjs'
-import { registerToolTrace } from './lib/host/tool-trace.mjs'
-import { buildRolePresets, resolvePresetRowsAsync } from './lib/host/presets.mjs'
-import { ensureAgentMode, guardToolCall, setFallbackRoot, writeModeDebug } from './lib/host/mode-runtime.mjs'
-import { resolvePluginMode } from './lib/modes/index.mjs'
-import { filterToolsBySurface, surfaceOf } from './lib/host/surface.mjs'
-import { registerResumeScan } from './lib/host/resume.mjs'
-import { handleConfig, handleDecisionAnswer, handleGate, handleInit, handleInstruction, handleInstructionAck } from './lib/host/routes.mjs'
-import { applyTeamBoard, rememberTeamCaller, teamStatusFor } from './lib/host/team.mjs'
+} from './packages/core/lib/host/session.mjs'
+import { registerToolTrace } from './packages/core/lib/host/tool-trace.mjs'
+import { buildRolePresets, resolvePresetRowsAsync } from './packages/core/lib/host/presets.mjs'
+import { ensureAgentMode, guardToolCall, setFallbackRoot, writeModeDebug } from './packages/core/lib/host/mode-runtime.mjs'
+import { resolvePluginMode } from './packages/core/lib/modes/index.mjs'
+import { filterToolsBySurface, surfaceOf } from './packages/core/lib/host/surface.mjs'
+import { registerResumeScan } from './packages/core/lib/host/resume.mjs'
+import { handleConfig, handleDecisionAnswer, handleGate, handleInit, handleInstruction, handleInstructionAck } from './packages/core/lib/host/routes.mjs'
+import { applyTeamBoard, rememberTeamCaller, teamStatusFor } from './packages/core/lib/host/team.mjs'
 import {
   DISPATCH_TOOL_DENY,
   TEAM_TOOL_DENY,
@@ -176,9 +176,9 @@ import {
   resolveActorMode,
   resolveBoardMode,
   restrictMainSessionTools,
-} from './lib/host/enforce.mjs'
-import { registerTools } from './lib/host/tools.mjs'
-import { registerSkills } from './lib/host/skills.mjs'
+} from './packages/core/lib/host/enforce.mjs'
+import { registerTools } from './packages/core/lib/host/tools.mjs'
+import { registerSkills } from './packages/core/lib/host/skills.mjs'
 import {
   STATE_DEADLINE_MS,
   STATE_POOLS,
@@ -187,7 +187,7 @@ import {
   panelStateReader,
   statePoolOf,
   stateSnapshot,
-} from './lib/host/state.mjs'
+} from './packages/core/lib/host/state.mjs'
 
 export { panelStateReader }
 

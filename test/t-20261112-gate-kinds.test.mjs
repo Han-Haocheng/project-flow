@@ -31,8 +31,8 @@ import {
   runGate,
   runGatesByPhase,
   updateGate,
-} from '../lib/core.mjs'
-import { summarizeSegments } from '../lib/gates/records.mjs'
+} from '../packages/core/lib/core.mjs'
+import { summarizeSegments } from '../packages/core/lib/gates/records.mjs'
 
 const TEMP_ROOTS = []
 

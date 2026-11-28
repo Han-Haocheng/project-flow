@@ -14,7 +14,7 @@ import { makeToolRoot } from '../plugin/shared.mjs'
 import { service } from '../plugin/mount.mjs'
 
 export const toolRoot = makeToolRoot({ service })
-export const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
+export const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..')
 export const ROUTE_PATH = '/api/project-flow/state'
 export const INIT_ROUTE_PATH = '/api/project-flow/init'
 export const GATE_ROUTE_PATH = '/api/project-flow/gate'

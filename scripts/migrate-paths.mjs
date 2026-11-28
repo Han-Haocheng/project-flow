@@ -136,17 +136,22 @@ function collect() {
   return items
 }
 
-/** 就地替换一段文本里的两类模式，返回 {text, changed}。 */
-function rewrite(text) {
+/** 就地替换一段文本，返回 {text, changed}。patterns 决定这一组文件允许被哪几条规则改。 */
+function rewrite(text, patterns) {
   let changed = 0
-  let next = text.replace(SPECIFIER, (match, prefix) => {
-    changed += 1
-    return prefix + TARGET_PREFIX
-  })
-  next = next.replace(QUOTED_LITERAL, (match, quote, tail) => {
-    changed += 1
-    return quote + TARGET_PREFIX + tail + quote
-  })
+  let next = text
+  if (patterns.includes('specifier')) {
+    next = next.replace(SPECIFIER, (match, prefix) => {
+      changed += 1
+      return prefix + TARGET_PREFIX
+    })
+  }
+  if (patterns.includes('quoted')) {
+    next = next.replace(QUOTED_LITERAL, (match, quote, tail) => {
+      changed += 1
+      return quote + TARGET_PREFIX + tail + quote
+    })
+  }
   return { text: next, changed: changed }
 }
 
@@ -172,9 +177,12 @@ function writeAll(items) {
   }
   let changed = 0
   for (const file of plan.keys()) {
+    const ruleIds = new Set(plan.get(file).map((item) => item.rule))
+    // R3（test/）只改相对 import specifier：测试里还有大量 fixture 自己的 lib/ 字面量，不能碰。
+    const patterns = ruleIds.has('R3') ? ['specifier'] : ['specifier', 'quoted']
     const absolute = path.join(ROOT, file)
     const before = fs.readFileSync(absolute, 'utf8')
-    const after = rewrite(before)
+    const after = rewrite(before, patterns)
     if (after.text !== before) {
       fs.writeFileSync(absolute, after.text)
       changed += after.changed

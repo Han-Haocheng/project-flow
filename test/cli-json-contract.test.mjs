@@ -20,7 +20,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { initProject } from '../lib/core.mjs'
+import { initProject } from '../packages/core/lib/core.mjs'
 import {
   CLI_CONTRACT_VERSION,
   DATA_SHAPES,
@@ -33,7 +33,7 @@ import {
   validateShape,
   contractDocument,
   canonicalEnvelope,
-} from '../lib/cli/contract.mjs'
+} from '../packages/core/lib/cli/contract.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(HERE, '..')

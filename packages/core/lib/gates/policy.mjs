@@ -11,10 +11,10 @@ const POLICY_EXACT = Object.freeze([
   'CONTRACT.md',
   'docs/agent-context.md',
   '.agents/flow/flow.json',
-  'lib/stage.mjs',
+  'packages/core/lib/stage.mjs',
   // 「改默认值」的两个注册表：契约默认值 / CLI JSON 形状默认值。
-  'lib/store/contract.mjs',
-  'lib/cli/contract.mjs',
+  'packages/core/lib/store/contract.mjs',
+  'packages/core/lib/cli/contract.mjs',
 ])
 const POLICY_PREFIXES = Object.freeze(['.agents/gates/'])
 

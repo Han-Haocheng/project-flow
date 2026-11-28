@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 
-import { addGate, initProject, loadContract, runGate } from '../lib/core.mjs'
+import { addGate, initProject, loadContract, runGate } from '../packages/core/lib/core.mjs'
 
 const TEMP_ROOTS = []
 after(() => {

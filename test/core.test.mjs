@@ -72,7 +72,7 @@ import {
   updateTask,
   withLock,
   withdrawDecision,
-} from '../lib/core.mjs'
+} from '../packages/core/lib/core.mjs'
 
 /** T-15: `addTask` now requires `type`; fixtures default to feat (use addTaskCore to test the missing-type error). */
 function addTask(root, contract, input = {}, options) {
@@ -4211,7 +4211,7 @@ test('时间戳 id：生成不写 flow.json（字节不变），显式新旧 id 
 // T-20261114204654：统一时间口径（本地偏移，不用裸 toISOString 的 Z）
 
 test('时间口径：nowIso/isoAt 输出本地偏移（无 Z、带毫秒），旧 Z 记录仍可解析排序', async () => {
-  const { nowIso, isoAt, parseIso } = await import('../lib/util/time.mjs')
+  const { nowIso, isoAt, parseIso } = await import('../packages/core/lib/util/time.mjs')
   const now = nowIso()
   assert.match(now, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}[+-]\d{2}:\d{2}$/, '必须是带毫秒的本地偏移 ISO')
   assert.equal(now.endsWith('Z'), false, '台账时间戳不得是 UTC Z 后缀')
@@ -4230,7 +4230,7 @@ test('时间口径：nowIso/isoAt 输出本地偏移（无 Z、带毫秒），�
 })
 
 test('时间口径：capture/instruction 审计时间戳改走 nowIso（无 Z）', async () => {
-  const capture = await import('../lib/capture.mjs')
+  const capture = await import('../packages/core/lib/capture.mjs')
   // capture 内部时间函数不导出，只验证模块加载与导出面不报错；时间格式由 nowIso 单测覆盖。
   assert.equal(typeof capture, 'object')
 })

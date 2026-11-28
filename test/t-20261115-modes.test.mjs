@@ -10,9 +10,9 @@ import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
-import { addTask, initProject, loadContract } from '../lib/core.mjs'
-import { modeAllows, modeSkipMessage, resolveMode } from '../lib/store/contract.mjs'
-import { assertMountProcessingGate } from '../lib/tasks/records.mjs'
+import { addTask, initProject, loadContract } from '../packages/core/lib/core.mjs'
+import { modeAllows, modeSkipMessage, resolveMode } from '../packages/core/lib/store/contract.mjs'
+import { assertMountProcessingGate } from '../packages/core/lib/tasks/records.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const BIN = path.resolve(HERE, '..', 'bin', 'flow.mjs')
@@ -91,7 +91,7 @@ test('single：无 mount 主卡可跳过 mount 必填门（warning，不硬拦�
 })
 
 /* ---------------------------------------------------------------- T-20261118-modes */
-import { applyInitMode, resolvePluginMode, setPluginMode } from '../lib/modes/index.mjs'
+import { applyInitMode, resolvePluginMode, setPluginMode } from '../packages/core/lib/modes/index.mjs'
 
 function runMode(root, args) {
   const result = spawnSync(process.execPath, [BIN, '--root', root, ...args, '--json'], { cwd: root, encoding: 'utf8' })

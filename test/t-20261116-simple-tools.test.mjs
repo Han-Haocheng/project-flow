@@ -6,7 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 
-import { buildFlowDoneTool, buildFlowListTool, buildFlowNewTool } from '../lib/tools/simple.mjs'
+import { buildFlowDoneTool, buildFlowListTool, buildFlowNewTool } from '../packages/core/lib/tools/simple.mjs'
 
 const ROOTS = []
 after(() => { for (const root of ROOTS) { try { fs.rmSync(root, { recursive: true, force: true }) } catch { /* noop */ } } })

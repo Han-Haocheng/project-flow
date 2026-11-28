@@ -7,7 +7,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 
-import { buildGitReadTool, buildRunTestsTool } from '../lib/tools/testing.mjs'
+import { buildGitReadTool, buildRunTestsTool } from '../packages/core/lib/tools/testing.mjs'
 
 const ROOTS = []
 after(() => { for (const root of ROOTS) { try { fs.rmSync(root, { recursive: true, force: true }) } catch { /* best effort */ } } })

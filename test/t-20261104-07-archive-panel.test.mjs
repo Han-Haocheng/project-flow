@@ -20,7 +20,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { addTask as addTaskCore, archiveTasks, getTask, initProject, loadContract } from '../lib/core.mjs'
+import { addTask as addTaskCore, archiveTasks, getTask, initProject, loadContract } from '../packages/core/lib/core.mjs'
 
 /** T-15: `addTask` now requires `type`; fixtures default to feat (use addTaskCore to test the missing-type error). */
 function addTask(root, contract, input = {}, options) {

@@ -9,7 +9,7 @@
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { addTask, archiveTasks, drainWarnings, loadContract, updateTask } from '../lib/core.mjs'
+import { addTask, archiveTasks, drainWarnings, loadContract, updateTask } from '../packages/core/lib/core.mjs'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -23,7 +23,7 @@ const BIN_SOURCE = fs.readFileSync(BIN, 'utf8')
 
 /** CLI 实现源码：bin 入口 +（拆分后）lib/cli 命令模块；缺失目录时只扫 bin。 */
 function cliImplementationSource() {
-  const dir = path.join(ROOT, 'lib', 'cli')
+  const dir = path.join(ROOT, 'packages', 'core', 'lib', 'cli')
   const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter((name) => name.endsWith('.mjs')).sort() : []
   return [BIN_SOURCE, ...files.map((name) => fs.readFileSync(path.join(dir, name), 'utf8'))].join('\n')
 }

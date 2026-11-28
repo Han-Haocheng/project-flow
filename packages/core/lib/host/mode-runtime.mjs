@@ -114,7 +114,7 @@ export function writeModeDebug(payload) {
   const enabled = process.env.PF_MODE_DEBUG === '1' || inTest() === false
   if (enabled) {
     try {
-      const root = path.dirname(path.dirname(path.dirname(fileURLToPath(import.meta.url))))
+      const root = path.dirname(path.dirname(path.dirname(path.dirname(path.dirname(fileURLToPath(import.meta.url))))))
       const dir = path.join(root, '.agents/flow/mode-debug')
       if (inTest() === false) {
         fs.mkdirSync(dir, { recursive: true })

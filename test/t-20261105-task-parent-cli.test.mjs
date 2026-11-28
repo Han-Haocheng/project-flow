@@ -8,7 +8,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test, after } from 'node:test'
-import { initProject, loadContract } from '../lib/core.mjs'
+import { initProject, loadContract } from '../packages/core/lib/core.mjs'
 // `flow_task` is mounted by its own module entry since the plugin split.
 import { apply as applyTasks } from '../tasks.js'
 

@@ -13,8 +13,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
-import { addTask, getTask, initProject, listTasks, loadContract, updateTask } from '../lib/core.mjs'
-import { taskRevisionOf } from '../lib/tasks/records.mjs'
+import { addTask, getTask, initProject, listTasks, loadContract, updateTask } from '../packages/core/lib/core.mjs'
+import { taskRevisionOf } from '../packages/core/lib/tasks/records.mjs'
 import { apply as applyTasks } from '../tasks.js'
 
 const TEMP_ROOTS = []

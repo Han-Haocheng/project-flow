@@ -79,17 +79,17 @@ function git(cwd, args) {
 }
 
 test('owners --files 反查四类归属，有未归属时 exit 1', () => {
-  const result = run(['owners', '--files', 'lib/stage.mjs,lib/core.mjs,.gitignore,lib/new-thing.mjs'])
+  const result = run(['owners', '--files', 'packages/core/lib/stage.mjs,packages/core/lib/core.mjs,.gitignore,packages/core/lib/new-thing.mjs'])
   assert.equal(result.status, 1, result.stdout + result.stderr)
-  assert.match(result.stdout, /owned\s+lib\/stage\.mjs/)
-  assert.match(result.stdout, /shared\s+lib\/core\.mjs/)
+  assert.match(result.stdout, /owned\s+packages\/core\/lib\/stage\.mjs/)
+  assert.match(result.stdout, /shared\s+packages\/core\/lib\/core\.mjs/)
   assert.match(result.stdout, /exempt\s+\.gitignore/)
-  assert.match(result.stdout, /UNKNOWN lib\/new-thing\.mjs/)
+  assert.match(result.stdout, /UNKNOWN packages\/core\/lib\/new-thing\.mjs/)
   assert.match(result.stderr, /1 个文件未归属/)
 })
 
 test('owners 全部已知时 exit 0，并给出模块汇总', () => {
-  const result = run(['owners', '--files', 'lib/stage.mjs,lib/core.mjs,.gitignore'])
+  const result = run(['owners', '--files', 'packages/core/lib/stage.mjs,packages/core/lib/core.mjs,.gitignore'])
   assert.equal(result.status, 0, result.stdout + result.stderr)
   assert.match(result.stdout, /汇总：模块 /)
   assert.match(result.stdout, /exempt 1/)
@@ -97,7 +97,7 @@ test('owners 全部已知时 exit 0，并给出模块汇总', () => {
 })
 
 test('owners 的 shared 行列出「谁 owns + 可改哪些区段」', () => {
-  const result = run(['owners', '--files', 'lib/core.mjs'])
+  const result = run(['owners', '--files', 'packages/core/lib/core.mjs'])
   assert.equal(result.status, 0, result.stderr)
   assert.match(result.stdout, /store \(owns\)/)
   assert.match(result.stdout, /framework 可改: aggregate/)
@@ -115,7 +115,7 @@ test('owners 的 aspect 汇总来自 aspect.files 声明', () => {
 })
 
 test('owners --json 形状稳定：schema / files / summary / ok', () => {
-  const result = run(['owners', '--files', 'lib/stage.mjs', '--json'])
+  const result = run(['owners', '--files', 'packages/core/lib/stage.mjs', '--json'])
   assert.equal(result.status, 0, result.stderr)
   const payload = JSON.parse(result.stdout)
   assert.equal(payload.schema, 1)
@@ -123,17 +123,17 @@ test('owners --json 形状稳定：schema / files / summary / ok', () => {
   assert.equal(payload.ok, true)
   assert.equal(payload.files.length, 1)
   const row = payload.files[0]
-  assert.equal(row.path, 'lib/stage.mjs')
+  assert.equal(row.path, 'packages/core/lib/stage.mjs')
   assert.equal(row.attribution, 'owned')
   assert.deepEqual(row.owners, ['tasks'])
-  assert.ok(row.aspects.includes('state-machine'), 'lib/stage.mjs 属于 state-machine')
+  assert.ok(row.aspects.includes('state-machine'), 'packages/core/lib/stage.mjs 属于 state-machine')
   assert.ok(payload.summary.modules.tasks >= 1)
   assert.equal(payload.summary.aspects['state-machine'], 1)
   assert.equal(payload.summary.unknown, 0)
 })
 
 test('owners --json：shared 文件带 owners / sharedBy / sections', () => {
-  const result = run(['owners', '--files', 'lib/core.mjs', '--json'])
+  const result = run(['owners', '--files', 'packages/core/lib/core.mjs', '--json'])
   assert.equal(result.status, 0, result.stderr)
   const row = JSON.parse(result.stdout).files[0]
   assert.equal(row.attribution, 'shared')
@@ -145,14 +145,14 @@ test('owners --json：shared 文件带 owners / sharedBy / sections', () => {
 })
 
 test('owners --stdin 与 --files 等价', () => {
-  const result = run(['owners', '--stdin'], { input: 'lib/stage.mjs\nlib/core.mjs\n' })
+  const result = run(['owners', '--stdin'], { input: 'packages/core/lib/stage.mjs\npackages/core/lib/core.mjs\n' })
   assert.equal(result.status, 0, result.stderr)
-  assert.match(result.stdout, /owned\s+lib\/stage\.mjs/)
-  assert.match(result.stdout, /shared\s+lib\/core\.mjs/)
+  assert.match(result.stdout, /owned\s+packages\/core\/lib\/stage\.mjs/)
+  assert.match(result.stdout, /shared\s+packages\/core\/lib\/core\.mjs/)
 })
 
 test('已删除文件（磁盘上不存在）仍按 owns 前缀反查归属', () => {
-  const result = run(['owners', '--files', 'lib/tasks/gone.mjs,lib/core.mjs', '--json'])
+  const result = run(['owners', '--files', 'packages/core/lib/tasks/gone.mjs,packages/core/lib/core.mjs', '--json'])
   assert.equal(result.status, 0, result.stderr)
   const payload = JSON.parse(result.stdout)
   assert.equal(payload.files[0].attribution, 'owned')

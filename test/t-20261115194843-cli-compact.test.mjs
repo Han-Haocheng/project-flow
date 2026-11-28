@@ -17,8 +17,8 @@ after(() => {
   }
 })
 
-import { initProject } from '../lib/core.mjs'
-import { shortSha } from '../lib/cli/shared.mjs'
+import { initProject } from '../packages/core/lib/core.mjs'
+import { shortSha } from '../packages/core/lib/cli/shared.mjs'
 
 function fresh(label) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'flow-compact-' + label + '-'))

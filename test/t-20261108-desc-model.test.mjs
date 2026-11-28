@@ -46,8 +46,8 @@ import {
   scanSourceAt,
   summarize,
   validateFilePatch,
-} from '../lib/desc.mjs'
-import { FlowError } from '../lib/util.mjs'
+} from '../packages/core/lib/desc.mjs'
+import { FlowError } from '../packages/core/lib/util.mjs'
 
 const NOW = '2026-11-08T10:00:00+08:00'
 const LATER = '2026-11-08T11:00:00+08:00'

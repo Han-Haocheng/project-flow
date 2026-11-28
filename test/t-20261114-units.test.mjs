@@ -163,6 +163,6 @@ test('framework-owner：roles 定义 + framework aspect 引用 + 结构文件归
   assert.ok(aspect, 'aspects.framework 必须存在')
   assert.equal(aspect.ownerRole, 'framework-owner')
   assert.ok(aspect.files.includes('docs/module-domain.json'))
-  assert.ok(aspect.files.includes('lib/units/derive.mjs'))
+  assert.ok(aspect.files.includes('packages/core/lib/units/derive.mjs'))
 })
 

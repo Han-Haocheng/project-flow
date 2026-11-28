@@ -79,8 +79,8 @@ jobs:
       - name: structure (规则文件监视面可解析)
         run: |
           node --input-type=module -e "
-            import { snapshotRules } from './lib/gates/rules.mjs'
-            import { loadContract } from './lib/store/contract.mjs'
+            import { snapshotRules } from './packages/core/lib/gates/rules.mjs'
+            import { loadContract } from './packages/core/lib/store/contract.mjs'
             const root = process.cwd()
             const { contract } = loadContract(root)
             const snapshot = snapshotRules(root, contract)

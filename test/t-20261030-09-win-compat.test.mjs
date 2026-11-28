@@ -26,15 +26,15 @@ import {
   startHeartbeat,
   updateHeartbeat,
   writeJsonAtomic,
-} from '../lib/core.mjs'
+} from '../packages/core/lib/core.mjs'
 import {
   killProcessTree as killCheckProcessTree,
   superviseCheckChild,
-} from '../lib/checks.mjs'
+} from '../packages/core/lib/checks.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(HERE, '..')
-const LIB_DIR = path.join(REPO_ROOT, 'lib')
+const LIB_DIR = path.join(REPO_ROOT, 'packages', 'core', 'lib')
 
 /**
  * 全部 `lib/**` 源码按**固定顺序**拼接（task-51）。
@@ -520,7 +520,7 @@ test('契约同步：CONTRACT.md 与实现同改（保留名/ADS/结尾点空格
   const contractText = fs.readFileSync(path.join(REPO_ROOT, 'CONTRACT.md'), 'utf8')
   // task-51：读整个 `lib/**` 而不是只读 core.mjs —— 位置无关，语义不变。
   const coreText = readLibSource()
-  const checksText = fs.readFileSync(path.join(REPO_ROOT, 'lib', 'checks.mjs'), 'utf8')
+  const checksText = fs.readFileSync(path.join(REPO_ROOT, 'packages', 'core', 'lib', 'checks.mjs'), 'utf8')
 
   const required = [
     'Windows 保留设备名',
@@ -538,7 +538,7 @@ test('契约同步：CONTRACT.md 与实现同改（保留名/ADS/结尾点空格
   // task-52：checks 不再**内联**一份 win32 杀灭实现（那是真重复），改为从
   // lib/proc.mjs 取同一份。断言的意图不变——"checks 具备杀进程树的能力，且用的是
   // 带 /PID /T /F 的实现"——只是表达从"文本内联"换成"经 proc 可达 + 全 lib 唯一"。
-  const procText = fs.readFileSync(path.join(REPO_ROOT, 'lib', 'proc.mjs'), 'utf8')
+  const procText = fs.readFileSync(path.join(REPO_ROOT, 'packages', 'core', 'lib', 'proc.mjs'), 'utf8')
   assert.ok(/from '\.\/proc\.mjs'/.test(checksText), 'lib/checks.mjs 必须从 ./proc.mjs 取进程树杀灭能力')
   for (const needle of ['WIN32_KILL_GRACE_MS', "'taskkill', ['/PID'"]) {
     assert.ok(procText.includes(needle), `lib/proc.mjs 缺少实现：${needle}`)

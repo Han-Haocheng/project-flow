@@ -24,7 +24,7 @@ import {
   edgeOf,
   nextStages,
   stageToStatus,
-} from '../lib/stage.mjs'
+} from '../packages/core/lib/stage.mjs'
 import {
   FlowError,
   addTask,
@@ -33,7 +33,7 @@ import {
   listTasks,
   loadContract,
   updateTask,
-} from '../lib/core.mjs'
+} from '../packages/core/lib/core.mjs'
 
 
 /* claim 协议切换点后新建的卡不再享受 legacy：测试夹具种上已闭合回执（内部写，不跑门）。 */

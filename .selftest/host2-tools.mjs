@@ -17,7 +17,7 @@ const ORIGIN = 'http://127.0.0.1:44453'
 
 let core
 try {
-  core = await import(pathToFileURL(join(pkgRoot, 'lib', 'core.mjs')).href)
+  core = await import(pathToFileURL(join(pkgRoot, 'packages', 'core', 'lib', 'core.mjs')).href)
 } catch (error) {
   console.log(`SKIP core unavailable: ${error.message}`)
   process.exit(0)

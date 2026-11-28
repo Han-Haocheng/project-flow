@@ -30,10 +30,10 @@ import {
   taskRevision,
   taskRevisionOf,
   updateTask,
-} from '../lib/core.mjs'
+} from '../packages/core/lib/core.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
-const CORE_PATH = path.resolve(HERE, '..', 'lib', 'core.mjs')
+const CORE_PATH = path.resolve(HERE, '..', 'packages', 'core', 'lib', 'core.mjs')
 const TEMP_ROOTS = []
 
 after(() => {
@@ -445,7 +445,7 @@ test('并发：两个子进程带同一 revision 同时写，恰好一个成功�
 // 动作崩在中间时，台账就停在半截。intent 是 saga 的第一段：动作开始前落一条记录，
 // 每完成一步打勾；恢复扫描按 kind 的补偿器收口（done/aborted），且补偿必须幂等。
 
-const INTENT_FUNCS = await import('../lib/tasks/intents.mjs')
+const INTENT_FUNCS = await import('../packages/core/lib/tasks/intents.mjs')
 const { beginIntent, abortIntent, dispatchIntentCompensator, finishIntent, listIntents, pruneIntents, readIntent, recordIntentStep, recoverIntents } = INTENT_FUNCS
 
 test('intent ①：beginIntent 落盘动作类型/目标/预期步骤/会话证据，listIntents 可查', () => {

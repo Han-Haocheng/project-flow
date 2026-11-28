@@ -11,7 +11,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { initProject } from '../lib/core.mjs'
+import { initProject } from '../packages/core/lib/core.mjs'
 import { apply } from '../index.js'
 // `flow_exp` is mounted by its own module entry since the plugin split.
 import { apply as applyExperiments } from '../experiments.js'

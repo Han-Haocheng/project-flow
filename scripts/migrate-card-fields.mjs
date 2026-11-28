@@ -1,7 +1,7 @@
 // 迁移在途卡到卡结构 T-20261116-card-schema：只补缺失字段，不动 notes。
 import fs from 'node:fs'
 import path from 'node:path'
-import { writeJsonAtomic } from '../lib/atomic.mjs'
+import { writeJsonAtomic } from '../packages/core/lib/atomic.mjs'
 
 const root = process.argv.includes('--root') ? process.argv[process.argv.indexOf('--root') + 1] : process.cwd()
 const dryRun = process.argv.includes('--dry-run')
