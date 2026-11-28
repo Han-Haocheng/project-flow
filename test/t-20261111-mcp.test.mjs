@@ -18,6 +18,7 @@ import { addTask, initProject, loadContract } from '../lib/core.mjs'
 import {
   TOOL_SPECS,
   cliArgsFor,
+  cliEntryPath,
   handleMessage,
   mcpToolList,
   parseServerArgs,
@@ -325,4 +326,32 @@ test('单可执行：flow --help 列出 mcp-serve 入口', () => {
   const result = spawnSync(process.execPath, [FLOW_BIN, '--help'], { encoding: 'utf8' })
   assert.equal(result.status, 0)
   assert.match(result.stdout, /mcp-serve/)
+})
+
+// T-20261128105323：MCP 侧 CLI 入口可注入（monorepo P0），默认值不变。
+test('cliEntryPath：默认指向仓库 bin/flow.mjs；PROJECT_FLOW_CLI_BIN 注入后 runCli 真的调用它', async () => {
+  const expected = path.resolve(HERE, '..', 'bin', 'flow.mjs')
+  assert.equal(cliEntryPath({}), expected, '默认值必须与历史一致')
+  assert.equal(fs.existsSync(cliEntryPath({})), true, '默认入口必须存在：' + cliEntryPath({}))
+
+  const root = freshProject('cli-inject')
+  const fake = path.join(root, 'fake-flow.mjs')
+  const seen = path.join(root, 'seen-argv.json')
+  fs.writeFileSync(fake, [
+    "import { writeFileSync } from 'node:fs'",
+    `writeFileSync(${JSON.stringify(seen)}, JSON.stringify(process.argv.slice(2)))`,
+    "process.stdout.write(JSON.stringify({ ok: true, schemaVersion: 1, data: { injected: true }, warnings: [] }))",
+  ].join('\n'))
+  const previous = process.env.PROJECT_FLOW_CLI_BIN
+  process.env.PROJECT_FLOW_CLI_BIN = fake
+  try {
+    const response = await call(root, 'flow_status', {})
+    assert.equal(response.result.isError, false, textOf(response))
+    assert.equal(dataOf(response).injected, true, '注入的 CLI 必须被真正调用：' + textOf(response))
+    const argv = JSON.parse(fs.readFileSync(seen, 'utf8'))
+    assert.deepEqual(argv.slice(0, 4), ['--root', root, '--json', 'status'], '协议参数不变：' + argv.join(' '))
+  } finally {
+    if (previous === undefined) delete process.env.PROJECT_FLOW_CLI_BIN
+    else process.env.PROJECT_FLOW_CLI_BIN = previous
+  }
 })

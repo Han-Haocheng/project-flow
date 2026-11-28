@@ -43,6 +43,7 @@ import {
   getDecision,
   heartbeatStatus,
   initProject,
+  pluginBinPath,
   listExperiments,
   productizeExperiment,
   listGateRuns,
@@ -4232,5 +4233,29 @@ test('时间口径：capture/instruction 审计时间戳改走 nowIso（无 Z）
   const capture = await import('../lib/capture.mjs')
   // capture 内部时间函数不导出，只验证模块加载与导出面不报错；时间格式由 nowIso 单测覆盖。
   assert.equal(typeof capture, 'object')
+})
+
+// T-20261128105323：bin 路径可注入（monorepo P0）。默认值不变，env 覆盖生效且 seed 真的用它。
+test('pluginBinPath：默认指向本包 bin/flow.mjs；PROJECT_FLOW_CLI_BIN 可注入（种子门禁同步生效）', () => {
+  const expected = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'flow.mjs')
+  assert.equal(pluginBinPath({}), expected, '默认值必须与历史一致')
+  assert.equal(fs.existsSync(pluginBinPath({})), true, '默认入口必须存在：' + pluginBinPath({}))
+  assert.equal(pluginBinPath({ PROJECT_FLOW_CLI_BIN: '/tmp/fake-flow/bin/flow.mjs' }), '/tmp/fake-flow/bin/flow.mjs')
+  assert.equal(pluginBinPath({ PROJECT_FLOW_CLI_BIN: '   ' }), expected, '空白等于未设置')
+  assert.equal(pluginBinPath(null), expected, 'env 缺失时回落默认')
+
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-bin-inject-'))
+  const previous = process.env.PROJECT_FLOW_CLI_BIN
+  try {
+    process.env.PROJECT_FLOW_CLI_BIN = '/tmp/fake-flow/bin/flow.mjs'
+    initProject(root, { name: 'bin-inject' })
+    const gate = JSON.parse(fs.readFileSync(path.join(root, '.agents', 'gates', 'precommit.json'), 'utf8'))
+    const runs = gate.steps.map((step) => step.run).join('\n')
+    assert.match(runs, /\/tmp\/fake-flow\/bin\/flow\.mjs/, '种子门禁必须用注入路径：' + runs.slice(0, 200))
+  } finally {
+    if (previous === undefined) delete process.env.PROJECT_FLOW_CLI_BIN
+    else process.env.PROJECT_FLOW_CLI_BIN = previous
+    fs.rmSync(root, { recursive: true, force: true })
+  }
 })
 
