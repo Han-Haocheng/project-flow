@@ -8,7 +8,7 @@
 | 字段 | 类型 | 上限 | 说明 |
 |---|---|---|---|
 | `title` | string | 120 字 | 目标是也。一句话说清「做什么」；simple 卡 front matter 同名 |
-| `status` / `stage` | enum | — | full：阶段集以 `node -e "import('./lib/stage.mjs').then(m=>console.log(m.STAGE_IDS.join(',')))"` 为准（含 `cancelled`）；simple：`in_progress`/`pending-merge`/`done`（由 git 推导） |
+| `status` / `stage` | enum | — | full：阶段集以 `node -e "import('./packages/core/lib/stage.mjs').then(m=>console.log(m.STAGE_IDS.join(',')))"` 为准（含 `cancelled`）；simple：`in_progress`/`pending-merge`/`done`（由 git 推导） |
 | `scope.read` | string[] | 20 项 | **建议**范围：预期会读的文件/目录。advisory，事后审计，**不阻断** |
 | `scope.write` | string[] | 20 项 | **强制**写域：提交前比对暂存文件，越界即红 |
 | `scope.deny` | string[] | 20 项 | **强制**禁区：暂存命中即红 |

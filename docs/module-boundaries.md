@@ -21,10 +21,10 @@
 
 | 模块 | 职责 |
 |---|---|
-| `framework` | Host 装配：`apply`、路由、工具/技能/提示注册、权限面、子插件入口、清单；`lib/host/*`、`scripts/*`、`docs/` |
+| `framework` | Host 装配：`apply`、路由、工具/技能/提示注册、权限面、子插件入口、清单；`packages/core/lib/host/*`、`scripts/*`、`docs/` |
 | `store` | 存储基础：契约骨架、记录原语、锁、原子写、路径 containment、进程树 |
-| `backend` | 后端单一 API 层（`lib/backend/`）：adapter 唯一入口，按命名空间薄转发 core（锁/校验仍在 core） |
-| `tasks` | 任务 CRUD、阶段机（阶段集见 `lib/stage.mjs` 的 `STAGE_IDS`）、捕获流水线、子任务、P3b 派工、团队板对账 |
+| `backend` | 后端单一 API 层（`packages/core/lib/backend/`）：adapter 唯一入口，按命名空间薄转发 core（锁/校验仍在 core） |
+| `tasks` | 任务 CRUD、阶段机（阶段集见 `packages/core/lib/stage.mjs` 的 `STAGE_IDS`）、捕获流水线、子任务、P3b 派工、团队板对账 |
 | `decisions` | 决策台账、否决、命令解析、会话隔离 |
 | `heartbeats` | 心跳存活判定、自动开关、面板行 |
 | `gates` | 门禁定义/运行、`flow check` 检查器、规则文件监视 |
@@ -79,10 +79,10 @@
 
 | aspect | 一句话语义 | 复核角色 | 代表文件 |
 |---|---|---|---|
-| `state-machine` | 任务只能沿阶段表（`STAGE_IDS`）的合法边迁移；任何写 stage 的路径都必须过同一处校验。 | `tasks-owner` | `lib/stage.mjs`、`lib/tasks/records.mjs`、`CONTRACT.md`、`client.js` |
-| `liveness` | 心跳存活判定决定面板、任务与 claims 的「活」与「死」，只有一套口径。 | `heartbeats-owner` | `lib/heartbeats/records.mjs`、`lib/host/session.mjs`、`lib/state-snapshot.mjs` |
+| `state-machine` | 任务只能沿阶段表（`STAGE_IDS`）的合法边迁移；任何写 stage 的路径都必须过同一处校验。 | `tasks-owner` | `packages/core/lib/stage.mjs`、`packages/core/lib/tasks/records.mjs`、`CONTRACT.md`、`client.js` |
+| `liveness` | 心跳存活判定决定面板、任务与 claims 的「活」与「死」，只有一套口径。 | `heartbeats-owner` | `packages/core/lib/heartbeats/records.mjs`、`packages/core/lib/host/session.mjs`、`packages/core/lib/state-snapshot.mjs` |
 | `contract-text` | 契约正文、README、技能文档与写域文档是同一套口径，改一处必须同步另一处。 | `docs-owner` | `CONTRACT.md`、`README.md`、`docs/`、`skills/` |
-| `concurrency` | 所有写盘走同一把锁与原子写；CAS / 补偿不得绕过这一层。 | `store-owner` | `lib/lock.mjs`、`lib/atomic.mjs`、`lib/store/*`、`lib/backup.mjs` |
+| `concurrency` | 所有写盘走同一把锁与原子写；CAS / 补偿不得绕过这一层。 | `store-owner` | `packages/core/lib/lock.mjs`、`packages/core/lib/atomic.mjs`、`packages/core/lib/store/*`、`packages/core/lib/backup.mjs` |
 
 ### 4.1 `aspect` 与 `owns` 的区别（三句话）
 
@@ -184,7 +184,7 @@ node scripts/module-domain.mjs owners --files a.mjs,b.mjs --json
 
 ## 6 `unmanaged`：归属宇宙之外
 
-归属宇宙 = `lib/`、`bin/`、`test/`、`scripts/`、`locale/`、`skills/`、`docs/`，加上根目录白名单
+归属宇宙 = `packages/core/lib/`、`bin/`、`test/`、`scripts/`、`locale/`、`skills/`、`docs/`，加上根目录白名单
 （`*.js`、`CONTRACT.md`、`README.md`、`dsh-plugin.json`、`cordis.patch.yml`、`package.json`）。
 
 宇宙之外的 git 跟踪文件必须在 `unmanaged` 登记（当前 17 条：`.selftest/` 的 13 个探针 +
@@ -216,7 +216,7 @@ node scripts/module-domain.mjs verify --json          # 结构化 issues（kind/
 node scripts/module-domain.mjs verify --suggest       # 未登记 test/** 给出「建议登记到 <module>（依据：关键词）」；只建议不写回
 node scripts/module-domain.mjs matrix                 # 模块矩阵（owns/shared/tests 计数）
 node scripts/module-domain.mjs check --module tasks   # 按当前 git 改动判越界
-node scripts/module-domain.mjs check --module tasks --files lib/desc.mjs
+node scripts/module-domain.mjs check --module tasks --files packages/core/lib/desc.mjs
 node scripts/module-domain.mjs owners --files a.mjs,b.mjs   # 反查：文件 → 模块 / 区段 / aspect
 node scripts/module-domain.mjs owners --stdin
 node scripts/module-domain.mjs owners --cached              # 反查暂存区（提交前）
@@ -235,7 +235,7 @@ node scripts/module-domain.mjs owners --base main           # 反查 main...HEAD
 | 守卫 | 守什么 | 不守什么 |
 |---|---|---|
 | `t-20261107-module-boundaries` | 依赖方向：无环、`checks` 不 import `core`、`util` 是叶子、`taskkill` 一处 | 谁该改哪个文件 |
-| `t-20261107-module-map-drift` | `CONTRACT §1.1` 覆盖 `lib/*.mjs`，无幽灵行 | 区段归属、并行冲突 |
+| `t-20261107-module-map-drift` | `CONTRACT §1.1` 覆盖 `packages/core/lib/*.mjs`，无幽灵行 | 区段归属、并行冲突 |
 | `scripts/commit-scope.mjs` | 台账与源码不同提交 | 源码内部的模块归属 |
 | `t-20261112-module-aspects` / `t-20261112-module-owners` | aspect/role/unmanaged 的形状、严格归属检查、锚点诊断、`owners` 反查 | 代码正确性 |
 | **本文档 + `module-domain.mjs`** | **谁该改哪个文件、共享文件只能改哪段、改它要通知谁** | 代码正确性、依赖方向（交给上面几条） |
@@ -246,10 +246,10 @@ node scripts/module-domain.mjs owners --base main           # 反查 main...HEAD
 
 | 期 | 动作 | 状态 |
 |---|---|---|
-| 1 | `lib/core.mjs` 按 `sections` 拆成 `lib/store/*`，`core.mjs` 只做 re-export 聚合层 | ✅ 2026-11-11 完成（`core.mjs` 仅剩聚合与 6 个区段） |
-| 2 | `index.js` 拆成 `lib/host/*.mjs`，`index.js` 只剩 `apply` 装配 | ✅ 2026-11-08 完成 |
+| 1 | `packages/core/lib/core.mjs` 按 `sections` 拆成 `packages/core/lib/store/*`，`core.mjs` 只做 re-export 聚合层 | ✅ 2026-11-11 完成（`core.mjs` 仅剩聚合与 6 个区段） |
+| 2 | `index.js` 拆成 `packages/core/lib/host/*.mjs`，`index.js` 只剩 `apply` 装配 | ✅ 2026-11-08 完成 |
 | 3 | `client.js` 按面板区块拆 | **2026-11-11 判定：暂不物理拆分**（见 §10.1）；2026-11-12 起先登记区段 |
-| 4 | `bin/flow.mjs` 拆成薄入口 + `lib/cli/*` 命令模块 | ✅ 2026-11-11 完成 |
+| 4 | `bin/flow.mjs` 拆成薄入口 + `packages/core/lib/cli/*` 命令模块 | ✅ 2026-11-11 完成 |
 
 ### 10.1 `client.js` 为什么保持单文件
 
@@ -270,7 +270,7 @@ experiments——四个模块只能改各自在 §3 表里引用的 `#region` �
 - **采用**：把前四段纯逻辑按 `#region` 锚点抽到 `os.tmpdir()` 的临时 `.mjs`（补 export 与最小 stub）后 import，
   由 `test/t-20261112-client-pure.test.mjs` 覆盖 locale / defensive helpers / state normalization / icon 的**行为**；
   运行时零改动、无构建、无源码复制。
-- **不做**：不新建 `lib/panel/`、不写 `scripts/build-client.mjs`、不让 `client.js` 变生成物。
+- **不做**：不新建 `packages/core/lib/panel/`、不写 `scripts/build-client.mjs`、不让 `client.js` 变生成物。
 - **局限（必须知道）**：`client.js` 仍是 4510 行，物理体量**没有**变小；A 只是让前四段第一次可被 Node 单测。
   真正减行数只能走上面第 2 条的构建管线（已被否决），或等宿主支持多 client 文件。
 - **顺带修复**：原第 3038 行的畸形 `#region`+`#endregion` 同一行是合并残留，已**整行删除**。
@@ -303,12 +303,12 @@ experiments——四个模块只能改各自在 §3 表里引用的 `#region` �
 3. **逻辑层禁止直接 `node:fs`**；`node:child_process` 同禁（否则最容易被绕过的就是 `execSync('cat …')` 这类假 IO）。
 
 **`backend` 的归属**：归**逻辑层入口**，不再承担「adapter 唯一入口」的纪律。
-旧纪律写在 `lib/backend/api.mjs:4-5` 与本文 §2 模块表的 `backend` 行（`:26`）——
+旧纪律写在 `packages/core/lib/backend/api.mjs:4-5` 与本文 §2 模块表的 `backend` 行（`:26`）——
 **该纪律已由用户于 2026-11-22 裁决废除**（原话：「1的纪律造成了太多的麻烦了已经」）。
-它要求 `lib/tools/**`、`lib/host/**` 认识一个不存在的抽象，并造成了 Host 与 CLI 各写一份同一规则
-（`lib/host/session.mjs:576-578` 自述 two copies, because the Host and the CLI share no code）。
+它要求 `packages/core/lib/tools/**`、`packages/core/lib/host/**` 认识一个不存在的抽象，并造成了 Host 与 CLI 各写一份同一规则
+（`packages/core/lib/host/session.mjs:576-578` 自述 two copies, because the Host and the CLI share no code）。
 
-> **实现未同步前以本章为准。** `lib/backend/api.mjs` 头注释、`test/t-20261113-backend-api.test.mjs`
+> **实现未同步前以本章为准。** `packages/core/lib/backend/api.mjs` 头注释、`test/t-20261113-backend-api.test.mjs`
 > 的 `MIGRATED` 与 `CORE_IMPORT_ALLOWLIST` 仍是旧口径，由实现卡反转；在此之前新规与测试互斥，
 > 跑测试会红是预期的，不是本卡的回退理由。
 
@@ -316,27 +316,27 @@ experiments——四个模块只能改各自在 §3 表里引用的 `#region` �
 
 | 层 | 目录 / 文件 | 现状 |
 |---|---|---|
-| S | `lib/store/**`、`lib/atomic.mjs`、`lib/lock.mjs`、`lib/paths.mjs`、`lib/proc.mjs` | 现有 |
-| A | `lib/dao/**`（每领域一个文件） | **新增** |
-| L | `lib/{tasks,decisions,gates,experiments,description,heartbeats,units}/`、`lib/stage.mjs`、`lib/dispatch.mjs`、`lib/veto.mjs`、`lib/team-sync.mjs`、`lib/capture.mjs`、`lib/commands.mjs`、`lib/checks.mjs`、`lib/source-scan.mjs`、`lib/ignore.mjs`、`lib/core.mjs`、`lib/backend/**` | 现有，IO 待下沉 |
-| C-base | `bin/flow.mjs`、`bin/mcp.mjs`、`lib/cli/**`、`lib/simple/**`、`lib/mcp/**`、`lib/instructions.mjs`、`lib/worktree.mjs`、`lib/hook/**` | 现有 + 新增 `lib/hook/` |
-| C-plugin | `index.js`、`tasks.js`、`gates.js`、`experiments.js`、`tui-host.js`、`lib/host/**`、`lib/tools/**`、`lib/plugin/**`、`lib/modes/**` | 现有 |
+| S | `packages/core/lib/store/**`、`packages/core/lib/atomic.mjs`、`packages/core/lib/lock.mjs`、`packages/core/lib/paths.mjs`、`packages/core/lib/proc.mjs` | 现有 |
+| A | `packages/core/lib/dao/**`（每领域一个文件） | **新增** |
+| L | `packages/core/lib/{tasks,decisions,gates,experiments,description,heartbeats,units}/`、`packages/core/lib/stage.mjs`、`packages/core/lib/dispatch.mjs`、`packages/core/lib/veto.mjs`、`packages/core/lib/team-sync.mjs`、`packages/core/lib/capture.mjs`、`packages/core/lib/commands.mjs`、`packages/core/lib/checks.mjs`、`packages/core/lib/source-scan.mjs`、`packages/core/lib/ignore.mjs`、`packages/core/lib/core.mjs`、`packages/core/lib/backend/**` | 现有，IO 待下沉 |
+| C-base | `bin/flow.mjs`、`bin/mcp.mjs`、`packages/core/lib/cli/**`、`packages/core/lib/simple/**`、`packages/core/lib/mcp/**`、`packages/core/lib/instructions.mjs`、`packages/core/lib/worktree.mjs`、`packages/core/lib/hook/**` | 现有 + 新增 `packages/core/lib/hook/` |
+| C-plugin | `index.js`、`tasks.js`、`gates.js`、`experiments.js`、`tui-host.js`、`packages/core/lib/host/**`、`packages/core/lib/tools/**`、`packages/core/lib/plugin/**`、`packages/core/lib/modes/**` | 现有 |
 
 灰区（逐条裁决，不默认）：
 
-- `lib/core.mjs` → **L**，但要求只剩再导出聚合。它现在同时是「单一写者」（`CONTRACT.md:14`）与聚合面
+- `packages/core/lib/core.mjs` → **L**，但要求只剩再导出聚合。它现在同时是「单一写者」（`CONTRACT.md:14`）与聚合面
   （`:102` 起成片 re-export）；一个横跨四层的文件会把本章所有规则豁免掉。
-- `lib/state-snapshot.mjs` → **C-base**（只读投影，服务 `flow state`）。`index.js:63` 直接 import 它是存量违反，
-  `lib/state-snapshot.mjs:31` 还自建 core URL 绕开 CLI。
-- `lib/runner.mjs` → **S+L 双标签**，只豁免 `node:child_process`，不豁免 `node:fs`
+- `packages/core/lib/state-snapshot.mjs` → **C-base**（只读投影，服务 `flow state`）。`index.js:63` 直接 import 它是存量违反，
+  `packages/core/lib/state-snapshot.mjs:31` 还自建 core URL 绕开 CLI。
+- `packages/core/lib/runner.mjs` → **S+L 双标签**，只豁免 `node:child_process`，不豁免 `node:fs`
   （门禁步骤是 shell 子进程，见 `:100`）。
-- `lib/backup.mjs` → **A**：它是数据维护，不是原子写原语。
-- `lib/tools/**` → 写域上归领域模块（`module-domain.json` 里 `tasks` owns 等），层归属上是 **C-plugin**。
+- `packages/core/lib/backup.mjs` → **A**：它是数据维护，不是原子写原语。
+- `packages/core/lib/tools/**` → 写域上归领域模块（`module-domain.json` 里 `tasks` owns 等），层归属上是 **C-plugin**。
   两个维度并存、**不合并**：合并要么让写域失去并行语义，要么让分层失去约束力。
 
 ## 依赖方向
 
-行 = import 方，列 = 被 import 方。`V` = 登记的纯工具 / 词表（`lib/util.mjs`、`lib/stage.mjs` 常量面）。
+行 = import 方，列 = 被 import 方。`V` = 登记的纯工具 / 词表（`packages/core/lib/util.mjs`、`packages/core/lib/stage.mjs` 常量面）。
 
 | 行 \ 列 | Cp 插件 | Cb CLI | L 逻辑 | A 访问 | S 存储 | V 纯工具 |
 |---|---|---|---|---|---|---|
@@ -352,22 +352,22 @@ experiments——四个模块只能改各自在 §3 表里引用的 `#region` �
 | G2 同层允许，但不得成环（SCC 检测） | 静态可查 |
 | G3 `Cp → Cb` 是插件唯一出口；`Cb → Cp` 不存在——钩子机制只读注册表 JSON，不 import 插件代码 | 静态可查 |
 | G4 `Cb → A` 禁止：CLI 绕过逻辑层直读 DAO，会让校验 / 锁序 / 聚合分裂成两份 | 静态可查 |
-| G5 `L → S` 禁止：JSON 写原语（`lib/atomic.mjs`）与路径拼接（`lib/paths.mjs`）只由 DAO 使用，锁由 DAO 内部持有 | 静态可查 |
+| G5 `L → S` 禁止：JSON 写原语（`packages/core/lib/atomic.mjs`）与路径拼接（`packages/core/lib/paths.mjs`）只由 DAO 使用，锁由 DAO 内部持有 | 静态可查 |
 
 > **G5 的代价必须写明**：逻辑层因此拿不到「在一次锁内做多件事」的组合能力。
 > 缓解是让 DAO 提供**跨领域复合方法**（一个方法内一次锁做完），而不是把锁漏回逻辑层——
-> `withLock` 不可重入（`lib/backend/api.mjs:9-10`），漏回逻辑层就是把纪律变成死锁源。
+> `withLock` 不可重入（`packages/core/lib/backend/api.mjs:9-10`），漏回逻辑层就是把纪律变成死锁源。
 
 ## 钩子挂载点
 
 **「每一步」= 插件的钩子，时机是每轮任务前后。钩子不是一层**，它是控制层内部的注册与触发能力
-（实现落 `lib/hook/**`），插件只调一条 CLI 命令。
+（实现落 `packages/core/lib/hook/**`），插件只调一条 CLI 命令。
 
 | 钩子点 | 触发事件 | 引用 |
 |---|---|---|
-| `turn-pre` | 一轮开始前：`agent/pre-step` 且首步 | `lib/host/session.mjs:813`、`:822-823` |
-| `turn-post` | 一轮完成后：`agent/turn-stopping` | `lib/host/session.mjs:959` |
-| `turn-abort` | 一轮异常 / 中断：`agent/disposed` 兜底 | `lib/host/session.mjs:2306` |
+| `turn-pre` | 一轮开始前：`agent/pre-step` 且首步 | `packages/core/lib/host/session.mjs:813`、`:822-823` |
+| `turn-post` | 一轮完成后：`agent/turn-stopping` | `packages/core/lib/host/session.mjs:959` |
+| `turn-abort` | 一轮异常 / 中断：`agent/disposed` 兜底 | `packages/core/lib/host/session.mjs:2306` |
 
 **「一轮任务」= 一次 agent turn**（`agent/pre-step` 首步 → `agent/turn-stopping`）。依据：
 用户举的三类钩子（心跳、自动处理模块、决策提醒）全是 turn 级行为；仓库已有精确的 turn 边界；
@@ -375,7 +375,7 @@ experiments——四个模块只能改各自在 §3 表里引用的 `#region` �
 非宿主环境（纯 CLI 用户）退化为一次显式的 `flow hook run --point <pre|post|abort>`。
 
 **硬约束（实现会撞墙，必须先读）**：宿主对每个插件**只**接受一个 `agent/pre-step` 和一个
-`agent/turn-stopping` 监听器——`lib/host/session.mjs:803-804` 与 `:949-950` 分别自述 host2-tools
+`agent/turn-stopping` 监听器——`packages/core/lib/host/session.mjs:803-804` 与 `:949-950` 分别自述 host2-tools
 会断言「恰好一个」。所以钩子**不能新注册监听器**，只能串接进既有两个监听器的尾部。
 这也是「钩子单独成层」被否决、改选「新增数据访问层」的直接原因。
 
@@ -386,12 +386,12 @@ experiments——四个模块只能改各自在 §3 表里引用的 `#region` �
 
 | 现有能力 | 处理 |
 |---|---|
-| 心跳开场 / 存活 / 续期（`lib/host/session.mjs:275`、`:302`、`:907`） | 暴露为内置钩子，逻辑不变 |
-| 决策提醒（`lib/host/session.mjs:456`、`:543`、`:591`、`:655`、`:731`） | 同上 |
-| 捕获收口（`lib/host/session.mjs:967`） | 现有；保留为 `turn-post` 内置钩子 |
+| 心跳开场 / 存活 / 续期（`packages/core/lib/host/session.mjs:275`、`:302`、`:907`） | 暴露为内置钩子，逻辑不变 |
+| 决策提醒（`packages/core/lib/host/session.mjs:456`、`:543`、`:591`、`:655`、`:731`） | 同上 |
+| 捕获收口（`packages/core/lib/host/session.mjs:967`） | 现有；保留为 `turn-post` 内置钩子 |
 | 自动处理（archive / sweep / desc build） | 已是 CLI 命令，无自动触发 → 注册为**默认关**的 `turn-post` 钩子 |
-| resume 扫描（`lib/host/resume.mjs:551-567`） | 现有定时器保留，暴露为**默认关**钩子 |
-| `lib/hook/**`、`flow hook` 子命令、两份 hooks.json | **全部新增** |
+| resume 扫描（`packages/core/lib/host/resume.mjs:551-567`） | 现有定时器保留，暴露为**默认关**钩子 |
+| `packages/core/lib/hook/**`、`flow hook` 子命令、两份 hooks.json | **全部新增** |
 
 失败与超时：默认 **warn**（用户举的三类都是「应该做」而非「必须成功」）；`block` 只能显式声明并写理由。
 每个钩子给 `timeoutMs`，超时判失败并继续下一个。**同进程的已知弱点**：超时只能「放弃等待」，
@@ -405,15 +405,15 @@ experiments——四个模块只能改各自在 §3 表里引用的 `#region` �
 | **运行期可查** | 要真跑一轮或一条命令才能判定（对拍、断言、观测点） |
 | **无法判定** | 现有手段无法判定，只能靠评审——必须承认，不许删掉了当不存在 |
 
-- **R-FS**：只有 `lib/store/**` 与 `lib/dao/**` 可 import `node:fs` / `node:fs/promises` /
-  `node:child_process`。允许区（不算违规）：`scripts/**`、`test/**`、`lib/runner.mjs`（仅
-  `child_process`）、`lib/worktree.mjs`（仅 `child_process`）。**静态可查**，误报极低。
-- **R-RECORDS**：`lib/*/records.mjs` 默认 **L**，不是 A。要改成 A 必须同时满足：只做读 / 写 / 列、
+- **R-FS**：只有 `packages/core/lib/store/**` 与 `packages/core/lib/dao/**` 可 import `node:fs` / `node:fs/promises` /
+  `node:child_process`。允许区（不算违规）：`scripts/**`、`test/**`、`packages/core/lib/runner.mjs`（仅
+  `child_process`）、`packages/core/lib/worktree.mjs`（仅 `child_process`）。**静态可查**，误报极低。
+- **R-RECORDS**：`packages/core/lib/*/records.mjs` 默认 **L**，不是 A。要改成 A 必须同时满足：只做读 / 写 / 列、
   不含业务谓词、被逻辑层当作唯一 IO 出口、不依赖 CLI 与宿主。默认设 L 是刻意的——现状里它们都承载
   阶段机与门禁裁决，默认成 A 等于一次性给全部违规发豁免。
-- **写原语口径**：JSON 记录写只有 `lib/atomic.mjs:98` 的 `writeJsonAtomic`；
-  `lib/store/records.mjs` 是**只读**原语集。裸写残两处——`lib/gates/records.mjs:430`（门禁步骤日志）、
-  `lib/tasks/records.mjs:1641`（产物拷贝）——入基线。**静态可查**。
+- **写原语口径**：JSON 记录写只有 `packages/core/lib/atomic.mjs:98` 的 `writeJsonAtomic`；
+  `packages/core/lib/store/records.mjs` 是**只读**原语集。裸写残两处——`packages/core/lib/gates/records.mjs:430`（门禁步骤日志）、
+  `packages/core/lib/tasks/records.mjs:1641`（产物拷贝）——入基线。**静态可查**。
 - **插件直改文件**：静态只能挡一半（查插件文件里的台账路径字面量、是否 import L / A / S）；
   运行期闭环——在写原语处追加写日志，断言「台账的每一次变更都能在写日志里找到对应条目」，
   找不到即旁路写。**运行期可查**。
@@ -446,8 +446,8 @@ experiments——四个模块只能改各自在 §3 表里引用的 `#region` �
 | 3 | `description` | 读多写少 |
 | 4 | `decisions` | 语义重要，只搬 IO 不动判定 |
 | 5 | `units` | 一个领域对多个 DAO 方法组 |
-| 6 | `gates` | 顺带处理 `lib/runner.mjs` 的 `child_process` 与规则文件读 |
-| 7 | `tasks` | 最后：唯一阶段写入口（`lib/tasks/records.mjs:2607-2615`）、最大单文件、被最多方依赖 |
+| 6 | `gates` | 顺带处理 `packages/core/lib/runner.mjs` 的 `child_process` 与规则文件读 |
+| 7 | `tasks` | 最后：唯一阶段写入口（`packages/core/lib/tasks/records.mjs:2607-2615`）、最大单文件、被最多方依赖 |
 
 每批验收：违规数净减 → precommit 全绿 → 相关测试全绿 → 基线 `--shrink` 与代码**同一笔**提交。
 **不做顺手清理隔壁**：基线无法单调下降，就无法证明迁移在推进。
@@ -459,12 +459,12 @@ experiments——四个模块只能改各自在 §3 表里引用的 `#region` �
 | 1 | `backend` 旧纪律（adapter 只 import api）与新规相反 | **已裁决**（用户 2026-11-22 废除）；头注释与 `test/t-20261113-backend-api.test.mjs` 的反转 = 待实现卡 |
 | 2 | 逻辑层自有 IO | **已知债务**（入基线，按批次偿还） |
 | 3 | `CONTRACT.md` 的「单一写者 / 两个入口」 | **待实现卡**（改为「唯一写入口是 CLI，`core.mjs` 是逻辑层内部写者」） |
-| 4 | `lib/core.mjs` 既聚合又实现 | **待实现卡**（前置卡：不拆则 R-FS 无法判定） |
+| 4 | `packages/core/lib/core.mjs` 既聚合又实现 | **待实现卡**（前置卡：不拆则 R-FS 无法判定） |
 | 5 | 插件直写台账（诊断文件） | **待实现卡**（首批、低成本：迁出 `.agents/flow/`） |
 | 6 | 面板读有两条路径 | **待实现卡**（`index.js` 改经 `flow state`；worker 冷启动预算未实测） |
-| 7 | `lib/tools/**` 写域与层归属不一致 | **已裁决**：两维度并存，层 registry 独立于 `module-domain.json` |
+| 7 | `packages/core/lib/tools/**` 写域与层归属不一致 | **已裁决**：两维度并存，层 registry 独立于 `module-domain.json` |
 | 8 | 宿主「每插件一个监听器」vs 钩子机制 | **已裁决**：串接进既有监听器，不新注册 |
-| 9 | 「九阶段」说法与 `STAGE_IDS` 实际项数不符 | **已裁决**：一律引 `lib/stage.mjs:31`，不写死数量 |
+| 9 | 「九阶段」说法与 `STAGE_IDS` 实际项数不符 | **已裁决**：一律引 `packages/core/lib/stage.mjs:31`，不写死数量 |
 | 10 | `module-domain.json` 已有 `layers`（模块分组层） | **已裁决**：命名区分——既有叫「模块分组层」，本章叫「依赖分层」；不改 JSON 结构 |
 
 ## 失效条件
@@ -477,7 +477,7 @@ experiments——四个模块只能改各自在 §3 表里引用的 `#region` �
    的约束被放开（放开则「钩子单独成层」重新可行）。
 4. 「一轮任务」的定义变成一次工具调用或一次会话——钩子点与每轮钩子清单全部重算。
 5. 台账迁到数据库或远程 store——`node:fs` 不再是主判据，A 变成 ORM 层，R-FS 作废。
-6. 阶段机或门禁模型结构性变化（`STAGE_IDS` 移除、门禁步骤不再是 shell 命令）——影响 `lib/runner.mjs`
+6. 阶段机或门禁模型结构性变化（`STAGE_IDS` 移除、门禁步骤不再是 shell 命令）——影响 `packages/core/lib/runner.mjs`
    的归属与冲突 9 的判据。
 7. 按层拆成多个 npm 包——层边界改由包边界强制，import 图检查降级为跨包检查。
 8. 基线长期不缩（一个迭代周期内违规数无净减少）——冻结策略事实上变成永久豁免，须换硬手段。

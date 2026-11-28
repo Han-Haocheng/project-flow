@@ -21,6 +21,6 @@
 
 ## 落地顺序
 
-1. Intl：本轮完成（`lib/util.mjs#formatIso`）。
+1. Intl：本轮完成（`packages/core/lib/util.mjs#formatIso`）。
 2. parseArgs：需要专门卡——现有手写解析支持重复 flag、未知参数报错、`--k=v` 与 `--k v` 两种形态；`parseArgs(strict:false)` 会把未知 `--foo bar` 误收为 boolean+positional，需先补齐不变量测试再切。
 3. ajv：按上面结论暂缓，不新增依赖。

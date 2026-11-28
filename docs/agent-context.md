@@ -39,12 +39,12 @@
 
 - 面板指令只投递、不执行：优先会话注入（delivery=session），否则写 `.agents/flow/inbox/`（delivery=inbox）。
 - **Lead 每轮先执行 `flow instruction list --unread`（或看 `payload.inbox.suggestedCommand`），按对话协议逐条处理后执行 `flow instruction ack --id <I-id>`；多条待归档可用 `--all`**；归档后 `unreadCount` 递减。
-- ack 会把文件移到 `inbox/archive/`，审计写入 `instruction-audit.jsonl`（delivery=ack，CLI 的 actor=cli、HTTP 的 actor=panel）；两条入口共用 `lib/instructions.mjs` 的同一归档实现。
+- ack 会把文件移到 `inbox/archive/`，审计写入 `instruction-audit.jsonl`（delivery=ack，CLI 的 actor=cli、HTTP 的 actor=panel）；两条入口共用 `packages/core/lib/instructions.mjs` 的同一归档实现。
 - 面板仍有 `POST /api/project-flow/instruction/ack`（id 或 all:true）作为宿主侧逃生口；CLI 是会话/脚本的消费面，不要求会话直连 HTTP。
 
 ## 1.2 运行模式（三模；旧 runtime.mode 已废弃）
 
-模式由 `lib/modes/index.mjs` 的 `resolvePluginMode({root})` 判定，三模：`uninitialized` / `simple` / `multi`（详见 `docs/modes.md`）。
+模式由 `packages/core/lib/modes/index.mjs` 的 `resolvePluginMode({root})` 判定，三模：`uninitialized` / `simple` / `multi`（详见 `docs/modes.md`）。
 
 旧 `flow.json` 的 `runtime.mode`（off/single/multi）**已废弃**，只作只读别名映射：`off → uninitialized`（只读）、`single → simple`、`multi → multi`；缺字段按 `multi`。
 
@@ -232,7 +232,7 @@ needs: <一句话：要对方做什么；没有写 n/a>
 - **测试禁止写死历史日期**：窗口/趋势/归档断言用固定 `BASE_NOW` + 相对偏移（如 `done = now - 2d`），并把 `now` 显式传给被测函数；不要写死 `2026-10-31` 再依赖真实挂钟——时间一过窗口就红（T-20261114000336）。
 - **测试禁止读真实台账**：一律用 `os.tmpdir()` 下的一次性项目 + 固定 fixture（如 20 done + 1 active）断言口径/比例；禁止读本仓库 `.agents/`（并行建卡/取消随时改动，读真实值必然假红）。环境耦合用例应改成 fixture，而不是加 skip 兜底（T-20261114121700）。
 - **禁止整份快照深比较**：比较读路径一致性（如 memo/缓存是否改变结果）前先做稳定投影，排除 `ageSeconds`/`mtime`/`liveness`/`leaseExpiresAt`/`stale` 等读时按挂钟派生的字段；否则同一 HEAD 下也会时绿时红（T-20261114165828）。
-- **策略文件提交必须带决策 trailer**：改 `CONTRACT.md`、`docs/agent-context.md`、`.agents/flow/flow.json`、`.agents/gates/**`、`lib/stage.mjs` 或默认值注册表时，commit message 必须有 `Decision: D-…` 且该决策 `status=answered`；precommit 的 `decision-trailer` 步会拦下并列出 open 决策（merge/revert/chore(deps) 白名单，T-20261114211710-02）。
+- **策略文件提交必须带决策 trailer**：改 `CONTRACT.md`、`docs/agent-context.md`、`.agents/flow/flow.json`、`.agents/gates/**`、`packages/core/lib/stage.mjs` 或默认值注册表时，commit message 必须有 `Decision: D-…` 且该决策 `status=answered`；precommit 的 `decision-trailer` 步会拦下并列出 open 决策（merge/revert/chore(deps) 白名单，T-20261114211710-02）。
 - **Lead 单轮协议（T-20261115111549，第 9 条）**：一次调用内完成查→判→做→报；判定写进代码/台账而不是反复征询；台账一次聚合写完；派工后不轮询、不 sleep 等待，直接收尾交给下一轮唤醒。原因：每多一轮往返都在消耗全局上下文，单轮闭环才能把预算留给实质工作。
 - **信封瘦身（T-20261115110732，第 8 条）**：回执信封必填 `task/role/status/verdict/needs`；`sha256` 只写「N 个文件已改，hash 见卡」，不逐文件贴；单封 ≤40 行；不贴完整 diff/日志/测试清单；原始输出仅在 `status: blocked` 时贴且 ≤15 行，其余给结论与 `file:line`。原因：长信封挤占后续派工的上下文预算，换来的信息密度极低。
 - **门禁分 scope**：`global` 门禁是插件模板（不依赖 store，未初始化也能跑），`project` 门禁才落 `.agents/gates/`；项目可增不可减——不能 `rm`/`update` 全局门禁，禁用只能改契约 `gates.disabled.<id>` 写明理由（≥4 字）并 `flow gate rules --record` 留痕（T-20261114161527-02）。

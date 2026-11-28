@@ -393,8 +393,8 @@
       "aspects": []
     },
     {
-      "id": "lib/core.mjs#decisions",
-      "file": "lib/core.mjs",
+      "id": "packages/core/lib/core.mjs#decisions",
+      "file": "packages/core/lib/core.mjs",
       "anchor": "decisions",
       "range": {
         "from": 113,
@@ -404,8 +404,8 @@
       "aspects": []
     },
     {
-      "id": "lib/core.mjs#default-gate-seeds",
-      "file": "lib/core.mjs",
+      "id": "packages/core/lib/core.mjs#default-gate-seeds",
+      "file": "packages/core/lib/core.mjs",
       "anchor": "default-gate-seeds",
       "range": {
         "from": 213,
@@ -415,8 +415,8 @@
       "aspects": []
     },
     {
-      "id": "lib/core.mjs#experiments",
-      "file": "lib/core.mjs",
+      "id": "packages/core/lib/core.mjs#experiments",
+      "file": "packages/core/lib/core.mjs",
       "anchor": "experiments",
       "range": {
         "from": 312,
@@ -426,8 +426,8 @@
       "aspects": []
     },
     {
-      "id": "lib/core.mjs#decisions-2",
-      "file": "lib/core.mjs",
+      "id": "packages/core/lib/core.mjs#decisions-2",
+      "file": "packages/core/lib/core.mjs",
       "anchor": "decisions-2",
       "range": {
         "from": 334,
@@ -437,8 +437,8 @@
       "aspects": []
     },
     {
-      "id": "lib/core.mjs#aggregate",
-      "file": "lib/core.mjs",
+      "id": "packages/core/lib/core.mjs#aggregate",
+      "file": "packages/core/lib/core.mjs",
       "anchor": "aggregate",
       "range": {
         "from": 352,
@@ -448,8 +448,8 @@
       "aspects": []
     },
     {
-      "id": "lib/core.mjs#description",
-      "file": "lib/core.mjs",
+      "id": "packages/core/lib/core.mjs#description",
+      "file": "packages/core/lib/core.mjs",
       "anchor": "description",
       "range": {
         "from": 432,
@@ -459,8 +459,8 @@
       "aspects": []
     },
     {
-      "id": "lib/host/enforce.mjs#enforce",
-      "file": "lib/host/enforce.mjs",
+      "id": "packages/core/lib/host/enforce.mjs#enforce",
+      "file": "packages/core/lib/host/enforce.mjs",
       "anchor": "enforce",
       "range": {
         "from": 13,
@@ -470,8 +470,8 @@
       "aspects": []
     },
     {
-      "id": "lib/host/session.mjs#heartbeats",
-      "file": "lib/host/session.mjs",
+      "id": "packages/core/lib/host/session.mjs#heartbeats",
+      "file": "packages/core/lib/host/session.mjs",
       "anchor": "heartbeats",
       "range": {
         "from": 95,
@@ -483,8 +483,8 @@
       ]
     },
     {
-      "id": "lib/host/session.mjs#reminder",
-      "file": "lib/host/session.mjs",
+      "id": "packages/core/lib/host/session.mjs#reminder",
+      "file": "packages/core/lib/host/session.mjs",
       "anchor": "reminder",
       "range": {
         "from": 455,
@@ -496,8 +496,8 @@
       ]
     },
     {
-      "id": "lib/host/session.mjs#capture",
-      "file": "lib/host/session.mjs",
+      "id": "packages/core/lib/host/session.mjs#capture",
+      "file": "packages/core/lib/host/session.mjs",
       "anchor": "capture",
       "range": {
         "from": 992,
@@ -509,8 +509,8 @@
       ]
     },
     {
-      "id": "lib/host/session.mjs#switches",
-      "file": "lib/host/session.mjs",
+      "id": "packages/core/lib/host/session.mjs#switches",
+      "file": "packages/core/lib/host/session.mjs",
       "anchor": "switches",
       "range": {
         "from": 2335,
@@ -522,8 +522,8 @@
       ]
     },
     {
-      "id": "lib/host/shared.mjs#workspace",
-      "file": "lib/host/shared.mjs",
+      "id": "packages/core/lib/host/shared.mjs#workspace",
+      "file": "packages/core/lib/host/shared.mjs",
       "anchor": "workspace",
       "range": {
         "from": 56,
@@ -533,8 +533,8 @@
       "aspects": []
     },
     {
-      "id": "lib/host/shared.mjs#http",
-      "file": "lib/host/shared.mjs",
+      "id": "packages/core/lib/host/shared.mjs#http",
+      "file": "packages/core/lib/host/shared.mjs",
       "anchor": "http",
       "range": {
         "from": 196,
@@ -544,8 +544,8 @@
       "aspects": []
     },
     {
-      "id": "lib/host/state.mjs#state",
-      "file": "lib/host/state.mjs",
+      "id": "packages/core/lib/host/state.mjs#state",
+      "file": "packages/core/lib/host/state.mjs",
       "anchor": "state",
       "range": {
         "from": 117,
@@ -555,8 +555,8 @@
       "aspects": []
     },
     {
-      "id": "lib/host/team.mjs#team",
-      "file": "lib/host/team.mjs",
+      "id": "packages/core/lib/host/team.mjs#team",
+      "file": "packages/core/lib/host/team.mjs",
       "anchor": "team",
       "range": {
         "from": 13,
@@ -566,8 +566,8 @@
       "aspects": []
     },
     {
-      "id": "lib/host/tools.mjs#tools",
-      "file": "lib/host/tools.mjs",
+      "id": "packages/core/lib/host/tools.mjs#tools",
+      "file": "packages/core/lib/host/tools.mjs",
       "anchor": "tools",
       "range": {
         "from": 134,
@@ -577,8 +577,8 @@
       "aspects": []
     },
     {
-      "id": "lib/state-snapshot.mjs#primitives",
-      "file": "lib/state-snapshot.mjs",
+      "id": "packages/core/lib/state-snapshot.mjs#primitives",
+      "file": "packages/core/lib/state-snapshot.mjs",
       "anchor": "primitives",
       "range": {
         "from": 146,
@@ -591,8 +591,8 @@
       ]
     },
     {
-      "id": "lib/state-snapshot.mjs#snapshot-tasks",
-      "file": "lib/state-snapshot.mjs",
+      "id": "packages/core/lib/state-snapshot.mjs#snapshot-tasks",
+      "file": "packages/core/lib/state-snapshot.mjs",
       "anchor": "snapshot-tasks",
       "range": {
         "from": 535,
@@ -605,8 +605,8 @@
       ]
     },
     {
-      "id": "lib/state-snapshot.mjs#snapshot-heartbeats",
-      "file": "lib/state-snapshot.mjs",
+      "id": "packages/core/lib/state-snapshot.mjs#snapshot-heartbeats",
+      "file": "packages/core/lib/state-snapshot.mjs",
       "anchor": "snapshot-heartbeats",
       "range": {
         "from": 697,
@@ -619,8 +619,8 @@
       ]
     },
     {
-      "id": "lib/state-snapshot.mjs#payload",
-      "file": "lib/state-snapshot.mjs",
+      "id": "packages/core/lib/state-snapshot.mjs#payload",
+      "file": "packages/core/lib/state-snapshot.mjs",
       "anchor": "payload",
       "range": {
         "from": 913,
@@ -633,8 +633,8 @@
       ]
     },
     {
-      "id": "lib/state-snapshot.mjs#description-projection",
-      "file": "lib/state-snapshot.mjs",
+      "id": "packages/core/lib/state-snapshot.mjs#description-projection",
+      "file": "packages/core/lib/state-snapshot.mjs",
       "anchor": "description-projection",
       "range": {
         "from": 1640,
