@@ -1359,7 +1359,7 @@ worktree 即主工作区；失败时用 `git rev-parse --git-common-dir` 推导�
 
 **B. aspect 锁：回答「这个会话还在不在干这个 aspect」**
 
-真源 `packages/core/lib/host/aspect-lock.mjs` 的 `aspectLockStateOf(record, {now, sessionLive, host, bootId})`（:217-281）：
+真源 `packages/core/lib/aspect-lock.mjs` 的 `aspectLockStateOf(record, {now, sessionLive, host, bootId})`（:217-281）：
 
 1. **先按存活判据回收**：复用同一份 `livenessOf`（:237-252），`dead` / `foreign` 立即 `releasable = true`（:257-259）；
 2. **再判租约**：`leaseExpiresAt = renewed_at + ttl_seconds`（:149-154，缺 `renewed_at` 回退 `acquired_at`），`now > leaseExpiresAt` → `expired`、`releasable = true`（:253、:260-262）；
@@ -1369,9 +1369,9 @@ worktree 即主工作区；失败时用 `git rev-parse --git-common-dir` 推导�
 
 **关键差异：租约过期即 `expired`，哪怕 pid 还活着。** 锁是租约而不是存在证明——停止续期就等于放弃这个 aspect（:205-212 注释原文「停止续期即视为放弃」）。默认租约 **1800 秒**（`ASPECT_LOCK_DEFAULT_TTL_SECONDS`，:30），`acquire` 可逐次覆盖（:144-148）。
 
-- **续租**：宿主在 `agent/turn-stopping` 对**本会话全部锁**续一次（`packages/core/lib/host/session.mjs:934`（hook 入口 :906）→ `renewAspectLocksForSession`，`packages/core/lib/host/aspect-lock.mjs:708`）。因此**长于默认 1800s 的实现/审查必须靠 turn-stopping 续上**，否则做到一半会被别的会话接管。
-- **回收**：`sweepAspectLocks`（`packages/core/lib/host/aspect-lock.mjs:540-574`）只删 `releasable === true` 的锁，`held` 一律保留；活锁里 `since` 超期的排队者会被顺手清掉（:555-561），锁本身不动——清理不替人做决定。
-- **`waiters` 语义（排队可见 + 按 `since` 过期）**：被 `held` 挡住时，`acquire` 把 `{session, since}` 幂等登记进 `waiters`（`packages/core/lib/host/aspect-lock.mjs:361-375`；`since` 只记首次入队时间，轮询期间不刷新，内容没变时不写盘），最多保留最近 **20** 条（`ASPECT_WAITER_MAX`，:54；FIFO 上限截断）。排队登记超过 **10 分钟**按过期丢弃（`ASPECT_WAITER_TTL_MS`，:60；可用 `PROJECT_FLOW_ASPECT_WAITER_TTL_MS` 或调用参数 `waiterTtlMs` 覆盖，:157-163；`since` 解析不了也按过期处理、不抛错），读路径 `freshAspectWaiters`（:177-190）与清扫都会过滤。面板/CLI 只读展示「排队 n（最早 xx 前）」（`client.js:3929-3937`、`tui-panel.js:337-364`）。**排队仍只是可见性**：`acquire` 是轮询争抢（`ASPECT_POLL_MS = 100`，:50），不承诺严格 FIFO 交接。
+- **续租**：宿主在 `agent/turn-stopping` 对**本会话全部锁**续一次（`packages/core/lib/host/session.mjs:934`（hook 入口 :906）→ `renewAspectLocksForSession`，`packages/core/lib/aspect-lock.mjs:708`）。因此**长于默认 1800s 的实现/审查必须靠 turn-stopping 续上**，否则做到一半会被别的会话接管。
+- **回收**：`sweepAspectLocks`（`packages/core/lib/aspect-lock.mjs:540-574`）只删 `releasable === true` 的锁，`held` 一律保留；活锁里 `since` 超期的排队者会被顺手清掉（:555-561），锁本身不动——清理不替人做决定。
+- **`waiters` 语义（排队可见 + 按 `since` 过期）**：被 `held` 挡住时，`acquire` 把 `{session, since}` 幂等登记进 `waiters`（`packages/core/lib/aspect-lock.mjs:361-375`；`since` 只记首次入队时间，轮询期间不刷新，内容没变时不写盘），最多保留最近 **20** 条（`ASPECT_WAITER_MAX`，:54；FIFO 上限截断）。排队登记超过 **10 分钟**按过期丢弃（`ASPECT_WAITER_TTL_MS`，:60；可用 `PROJECT_FLOW_ASPECT_WAITER_TTL_MS` 或调用参数 `waiterTtlMs` 覆盖，:157-163；`since` 解析不了也按过期处理、不抛错），读路径 `freshAspectWaiters`（:177-190）与清扫都会过滤。面板/CLI 只读展示「排队 n（最早 xx 前）」（`client.js:3929-3937`、`tui-panel.js:337-364`）。**排队仍只是可见性**：`acquire` 是轮询争抢（`ASPECT_POLL_MS = 100`，:50），不承诺严格 FIFO 交接。
 - **`evidence`**：调用方没给注册表探针时整条标 `ttl-only`（:254），可靠性降一档；`flow aspect list` 是独立 CLI 进程，因此恒为 `ttl-only`（宿主富化层可用自己的 `agents` 服务升级，见 T-20261112183138 实现记录⑦）。
 
 **C. 不要把锁的 `expired` 类推到 claims（反之亦然）**

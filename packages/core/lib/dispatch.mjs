@@ -28,7 +28,7 @@ import { abortIntent, beginIntent, finishIntent, recordIntentStep } from './task
 // aspect 锁（T-20261112183138 裁定 6）：放行 queued-* 时按任务文件域自动占用相关 aspect，
 // 有界排队（默认 1500ms 来自 config.aspectLock.waitMs，缺省值定义在 aspect-lock.mjs）。
 // 等不到**不阻断**派工，只把 pending 带回结果 + warning，让人看见在等谁。
-import { acquireTaskAspects, aspectLockWaitMs } from './host/aspect-lock.mjs'
+import { acquireTaskAspects, aspectLockWaitMs } from './aspect-lock.mjs'
 import { noteWarning } from './util.mjs'
 // 工单队列（T-20261113155234 阶段 2）：台账（api∩core 同引用）唯一真源。
 import { contract as backendContract, tasks as ledgerTasks } from './backend/api.mjs'

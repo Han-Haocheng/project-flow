@@ -45,7 +45,7 @@ import { STAGE_ZH, actorForEdge, edgeOf, nextStages } from '../stage.mjs'
 import { readTeamBoard, reconcileLinks, teamStatusOf } from '../team-sync.mjs'
 // saga intent 的恢复入口（T-20261112183138-02）：会话创建 = 宿主"启动"一次。
 // aspect 锁（T-20261112183138）：会话创建时清扫死/过期的占用，死会话不再占 aspect。
-import { releaseAspectLocksForSession, renewAspectLocksForSession, sweepAspectLocks } from './aspect-lock.mjs'
+import { releaseAspectLocksForSession, renewAspectLocksForSession, sweepAspectLocks } from '../aspect-lock.mjs'
 import { buildDefinition as buildSubtaskDefinition } from '../tools/subtasks.mjs'
 import { answerDecisionAndApply, applyVetoAnswer, vetoSubtask, vetoTask } from '../veto.mjs'
 import { commandNameOf, parseCommand } from '../commands.mjs'

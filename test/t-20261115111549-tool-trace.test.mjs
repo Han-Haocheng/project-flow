@@ -18,7 +18,7 @@ import {
   traceDiagnostics,
   TRACE_DEBUG_REL,
   TRACE_REL,
-} from '../packages/core/lib/host/tool-trace.mjs'
+} from '../packages/core/lib/tool-trace.mjs'
 
 const ROOTS = []
 after(() => { for (const root of ROOTS) { try { fs.rmSync(root, { recursive: true, force: true }) } catch { /* best effort */ } } })

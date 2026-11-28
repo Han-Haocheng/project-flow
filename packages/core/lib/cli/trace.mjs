@@ -1,6 +1,6 @@
 // T-20261115111549：flow trace summary。
 import { CliError, out, readString, table } from './shared.mjs'
-import { summarizeToolTrace } from '../host/tool-trace.mjs'
+import { summarizeToolTrace } from '../tool-trace.mjs'
 
 function sinceMsOf(raw) {
   if (raw === undefined || raw === '') return 24 * 60 * 60 * 1000

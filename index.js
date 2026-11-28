@@ -160,7 +160,7 @@ import {
   ROOT_SESSION_DECISION_ONLY,
   ROOT_SESSION_HEARTBEAT_ONLY,
 } from './packages/core/lib/host/session.mjs'
-import { registerToolTrace } from './packages/core/lib/host/tool-trace.mjs'
+import { registerToolTrace } from './packages/core/lib/tool-trace.mjs'
 import { buildRolePresets, resolvePresetRowsAsync } from './packages/core/lib/host/presets.mjs'
 import { ensureAgentMode, guardToolCall, setFallbackRoot, writeModeDebug } from './packages/core/lib/host/mode-runtime.mjs'
 import { resolvePluginMode } from './packages/core/lib/modes/index.mjs'
