@@ -2,8 +2,8 @@
 // 返回形状与 CLI --json 的 data 同构，避免两套契约。
 import path from 'node:path'
 
-import { createCard, doneCard, listCards, modeOf } from '../../core/lib/simple/cards.mjs'
-import { isPlainObject } from '../../core/lib/util.mjs'
+import { createCard, doneCard, listCards, modeOf } from '../../core/entry/dispatch.mjs'
+import { isPlainObject } from '../../core/entry/fs.mjs'
 
 function rootOf(args, exec) {
   const session = exec !== null && exec !== undefined && exec.agent !== undefined ? exec.agent.session : undefined

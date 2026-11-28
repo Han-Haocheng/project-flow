@@ -6,7 +6,7 @@
 // through `deps`; every rule (store probe, core accessor, field whitelists,
 // caps) is imported from the single shared implementation.
 
-import { contract as backendContract, experiments } from '../../core/lib/backend/api.mjs'
+import { contract as backendContract, experiments } from '../../core/entry/backend.mjs'
 import {
   assertOnlyFields,
   EMPTY_STORE_NOTE,

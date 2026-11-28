@@ -8,9 +8,9 @@
 // never writes store files itself. `remove` is deliberately not a delete: core
 // has no physical delete, and a veto's history has to stay auditable.
 
-import { contract as backendContract, tasks } from '../../core/lib/backend/api.mjs'
-import { assertTransition } from '../../core/lib/stage.mjs'
-import { autoDispatchTask, resolveAutoDispatch } from '../../core/lib/dispatch.mjs'
+import { contract as backendContract, tasks } from '../../core/entry/backend.mjs'
+import { assertTransition } from '../../core/entry/state.mjs'
+import { autoDispatchTask, resolveAutoDispatch } from '../../core/entry/dispatch.mjs'
 import { assertOnlyFields, pickFields, requireId, requireStore, ROOT_PROPERTY, toolOutput, WRITE_TIMEOUT_MS } from '../plugin/shared.mjs'
 
 /** Only these fields may be patched through `flow_subtask update`. */

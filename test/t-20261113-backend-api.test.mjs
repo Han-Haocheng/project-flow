@@ -105,6 +105,12 @@ function isCoreSpecifier(spec) {
   return spec.endsWith('/core.mjs') || spec === './core.mjs'
 }
 
+// T-20261128134104：core 立公开面后，adapter 既可直接走 api，也可走 packages/core/entry/backend.mjs
+// 这一层 barrel（它只 re-export api 的同名成员）。两种都算「import api」。
+function isApiSpecifier(spec) {
+  return spec.endsWith('/backend/api.mjs') || spec.endsWith('/core/entry/backend.mjs')
+}
+
 // ------------------------------------------------------------------ 结构断言
 
 test('结构：api 是 core 的唯一 adapter 入口；已迁文件只 import api，不再 import core', () => {
@@ -126,7 +132,7 @@ test('结构：api 是 core 的唯一 adapter 入口；已迁文件只 import ap
     assert.doesNotMatch(source, /\bctx\.core\b/, `${file} 不得再使用 ctx.core`)
     if (NO_API_IMPORT_EXCEPTIONS.has(file) === false) {
       assert.ok(
-        importSpecifiers(source).some((spec) => spec.endsWith('/backend/api.mjs')),
+        importSpecifiers(source).some(isApiSpecifier),
         `${file} 必须 import api（正例：迁移真的发生了）`,
       )
     }
@@ -232,7 +238,7 @@ test('结构：降级网关保留在 state-snapshot，tools/host 不再走 requi
     'packages/dsh-plugin/host/routes.mjs',
   ]) {
     assert.ok(
-      importSpecifiers(readRepo(file)).some((spec) => spec.endsWith('/backend/api.mjs')),
+      importSpecifiers(readRepo(file)).some(isApiSpecifier),
       `${file} 必须 import api`,
     )
   }

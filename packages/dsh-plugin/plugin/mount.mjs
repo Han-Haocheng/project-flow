@@ -10,9 +10,9 @@
 //
 // `warnMount` writes into the one `mountWarnings` list the host payload reports.
 
-import { brief, isPlainObject, takeCoreWarnings } from '../../core/lib/state-snapshot.mjs'
+import { brief, isPlainObject, takeCoreWarnings } from '../../core/entry/state.mjs'
 import { makeToolRoot } from './shared.mjs'
-import { resolvePluginMode } from '../../core/lib/modes/index.mjs'
+import { resolvePluginMode } from '../../core/entry/dispatch.mjs'
 import { filterToolsBySurface } from '../host/surface.mjs'
 
 /**

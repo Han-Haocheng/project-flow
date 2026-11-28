@@ -7,12 +7,12 @@ import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { brief, isPlainObject } from '../../core/lib/state-snapshot.mjs'
-import { nowIso } from '../../core/lib/util/time.mjs'
-import { appendInstructionAudit, ackInstructions, inboxDir, readInbox } from '../../core/lib/instructions.mjs'
-import { contract as backendContract, decisions, gates } from '../../core/lib/backend/api.mjs'
-import { contractRevision, writeContractConfig } from '../../core/lib/store/contract.mjs'
-import { resolveProjectRoot } from '../../core/lib/store/git-root.mjs'
+import { brief, isPlainObject } from '../../core/entry/state.mjs'
+import { nowIso } from '../../core/entry/fs.mjs'
+import { appendInstructionAudit, ackInstructions, inboxDir, readInbox } from '../../core/entry/state.mjs'
+import { contract as backendContract, decisions, gates } from '../../core/entry/backend.mjs'
+import { contractRevision, writeContractConfig } from '../../core/entry/records.mjs'
+import { resolveProjectRoot } from '../../core/entry/records.mjs'
 import {
   MAX_INIT_BODY_BYTES,
   MAX_INIT_CREATED,

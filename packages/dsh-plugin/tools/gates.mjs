@@ -6,8 +6,8 @@
 // `deps`; every rule (store probe, core accessor, field whitelists, caps) is
 // imported from the single shared implementation.
 
-import { pickInteger } from '../../core/lib/state-snapshot.mjs'
-import { contract as backendContract, gates as gateApi } from '../../core/lib/backend/api.mjs'
+import { pickInteger } from '../../core/entry/state.mjs'
+import { contract as backendContract, gates as gateApi } from '../../core/entry/backend.mjs'
 import {
   assertOnlyFields,
   GATE_ACTION_FIELDS,

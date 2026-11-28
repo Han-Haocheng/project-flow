@@ -235,6 +235,7 @@
     "framework": {
       "title": "框架 / Host 装配",
       "owns": [
+        "packages/core/entry/",
         "test/t-20261116-card-schema.test.mjs"
       ],
       "shared": [
@@ -326,6 +327,8 @@
       "title": "治理工具链（仓库脚本与迁移）",
       "owns": [
         "scripts/module-domain.mjs",
+        "scripts/package-boundaries.mjs",
+        "test/t-20261128134104-package-boundaries.test.mjs",
         "test/t-20261121-module-suggest.test.mjs",
         "scripts/commit-scope.mjs",
         "scripts/doc-counts.mjs",

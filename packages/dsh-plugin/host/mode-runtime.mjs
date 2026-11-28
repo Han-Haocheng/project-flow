@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { resolvePluginMode } from '../../core/lib/modes/index.mjs'
+import { resolvePluginMode } from '../../core/entry/dispatch.mjs'
 import { SURFACE_TOOLS } from './surface.mjs'
 import { roleSurfaceReason, roleDenyNames } from './enforce.mjs'
 

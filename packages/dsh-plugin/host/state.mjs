@@ -26,7 +26,7 @@ import {
   takeCoreWarnings,
   timeValue,
   toPosix,
-} from '../../core/lib/state-snapshot.mjs'
+} from '../../core/entry/state.mjs'
 import {
   EMPTY_STORE_NOTE,
   hasStore,
@@ -42,11 +42,11 @@ import {
 // The one mount implementation: service lookup, ctx.effect registration, the
 // core-warning wrapper and the mount-warning channel are shared with the three
 // module sub-plugins (tasks.js / gates.js / experiments.js).
-import { STAGE_ZH, actorForEdge, edgeOf, nextStages } from '../../core/lib/stage.mjs'
-import { readTeamBoard, reconcileLinks, teamStatusOf } from '../../core/lib/team-sync.mjs'
+import { STAGE_ZH, actorForEdge, edgeOf, nextStages } from '../../core/entry/state.mjs'
+import { readTeamBoard, reconcileLinks, teamStatusOf } from '../../core/entry/state.mjs'
 import { buildDefinition as buildSubtaskDefinition } from '../tools/subtasks.mjs'
-import { answerDecisionAndApply, applyVetoAnswer, vetoSubtask, vetoTask } from '../../core/lib/veto.mjs'
-import { commandNameOf, parseCommand } from '../../core/lib/commands.mjs'
+import { answerDecisionAndApply, applyVetoAnswer, vetoSubtask, vetoTask } from '../../core/entry/state.mjs'
+import { commandNameOf, parseCommand } from '../../core/entry/dispatch.mjs'
 import {
   buildStatusBlock,
   createCaptureState,
@@ -55,7 +55,7 @@ import {
   recordPreStep,
   stackTop,
   textOfContent,
-} from '../../core/lib/capture.mjs'
+} from '../../core/entry/state.mjs'
 
 import { presetMeta } from './presets.mjs'
 import {

@@ -8,8 +8,8 @@
 
 import { isAbsolute, relative, resolve, sep } from 'node:path'
 
-import { taskCountsOf } from '../../core/lib/state-snapshot.mjs'
-import { contract as backendContract, tasks } from '../../core/lib/backend/api.mjs'
+import { taskCountsOf } from '../../core/entry/state.mjs'
+import { contract as backendContract, tasks } from '../../core/entry/backend.mjs'
 import {
   autoDispatchEnabled,
   autoDispatchTask,
@@ -21,9 +21,9 @@ import {
   dispatchProvider,
   dispatchRoleModel,
   dispatchTaskRecord,
-} from '../../core/lib/dispatch.mjs'
-import { completeBoardTask, mountTaskOnBoard, teamMountEnabled } from '../../core/lib/team-sync.mjs'
-import { FlowError, isPlainObject } from '../../core/lib/util.mjs'
+} from '../../core/entry/dispatch.mjs'
+import { completeBoardTask, mountTaskOnBoard, teamMountEnabled } from '../../core/entry/state.mjs'
+import { FlowError, isPlainObject } from '../../core/entry/fs.mjs'
 import {
   assertOnlyFields,
   EMPTY_STORE_NOTE,

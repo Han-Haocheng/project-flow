@@ -60,7 +60,7 @@ import {
   takeCoreWarnings,
   timeValue,
   toPosix,
-} from '../core/lib/state-snapshot.mjs'
+} from '../core/entry/state.mjs'
 // 入口不再声明静态 `inject`：所有服务都经 `provide` / `ctx.inject` 可选装配，
 // 没有 `webServer` 的宿主（TUI/headless）同样能注册工具/技能/守卫（2026-11-09）。
 
@@ -79,17 +79,17 @@ import {
 // The one mount implementation: service lookup, ctx.effect registration, the
 // core-warning wrapper and the mount-warning channel are shared with the three
 // module sub-plugins (tasks.js / gates.js / experiments.js).
-import { STAGE_ZH, actorForEdge, edgeOf, nextStages } from '../core/lib/stage.mjs'
-import { autoDispatchEnabled, dispatchProvider } from '../core/lib/dispatch.mjs'
+import { STAGE_ZH, actorForEdge, edgeOf, nextStages } from '../core/entry/state.mjs'
+import { autoDispatchEnabled, dispatchProvider } from '../core/entry/dispatch.mjs'
 import { allowMainDispatchOf } from './host/enforce.mjs'
-import { readTeamBoard, reconcileLinks, teamStatusOf } from '../core/lib/team-sync.mjs'
+import { readTeamBoard, reconcileLinks, teamStatusOf } from '../core/entry/state.mjs'
 import { buildDefinition as buildSubtaskDefinition } from './tools/subtasks.mjs'
 import { buildGitReadTool, buildRunTestsTool } from './tools/testing.mjs'
 import { buildEditUnitTool } from './tools/edit_unit.mjs'
 import { buildFlowDoneTool, buildFlowListTool, buildFlowNewTool } from './tools/simple.mjs'
 import { buildMemoryRecallTool, buildMemoryRememberTool } from './tools/memory.mjs'
-import { answerDecisionAndApply, applyVetoAnswer, vetoSubtask, vetoTask } from '../core/lib/veto.mjs'
-import { commandNameOf, parseCommand } from '../core/lib/commands.mjs'
+import { answerDecisionAndApply, applyVetoAnswer, vetoSubtask, vetoTask } from '../core/entry/state.mjs'
+import { commandNameOf, parseCommand } from '../core/entry/dispatch.mjs'
 import {
   buildStatusBlock,
   createCaptureState,
@@ -98,7 +98,7 @@ import {
   recordPreStep,
   stackTop,
   textOfContent,
-} from '../core/lib/capture.mjs'
+} from '../core/entry/state.mjs'
 import {
   mountWarnings,
   provide,
@@ -160,10 +160,10 @@ import {
   ROOT_SESSION_DECISION_ONLY,
   ROOT_SESSION_HEARTBEAT_ONLY,
 } from './host/session.mjs'
-import { registerToolTrace } from '../core/lib/tool-trace.mjs'
+import { registerToolTrace } from '../core/entry/records.mjs'
 import { buildRolePresets, resolvePresetRowsAsync } from './host/presets.mjs'
 import { ensureAgentMode, guardToolCall, setFallbackRoot, writeModeDebug } from './host/mode-runtime.mjs'
-import { resolvePluginMode } from '../core/lib/modes/index.mjs'
+import { resolvePluginMode } from '../core/entry/dispatch.mjs'
 import { filterToolsBySurface, surfaceOf } from './host/surface.mjs'
 import { registerResumeScan } from './host/resume.mjs'
 import { handleConfig, handleDecisionAnswer, handleGate, handleInit, handleInstruction, handleInstructionAck } from './host/routes.mjs'
