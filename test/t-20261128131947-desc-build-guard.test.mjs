@@ -20,10 +20,10 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { preserveSemantics } from '../packages/core/lib/description/records.mjs'
-import { validateInvocation } from '../packages/core/lib/cli/contract.mjs'
+import { validateInvocation } from '../packages/cli/lib/cli/contract.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
-const BIN = path.resolve(HERE, '..', 'bin', 'flow.mjs')
+const BIN = path.resolve(HERE, '..', 'packages', 'cli', 'bin', 'flow.mjs')
 const TEMP_ROOTS = []
 
 after(() => {

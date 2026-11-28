@@ -1,6 +1,6 @@
 // mode=simple：三个命令 flow new / done / list。
 import { CliError, out, readString, table } from './shared.mjs'
-import { createCard, doneCard, listCards } from '../simple/cards.mjs'
+import { createCard, doneCard, listCards } from '../../../core/entry/dispatch.mjs'
 
 export async function cmdNew(ctx, sub) {
   const title = sub

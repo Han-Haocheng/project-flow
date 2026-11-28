@@ -6,7 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 
-const BIN = path.resolve('bin/flow.mjs')
+const BIN = path.resolve('packages/cli/bin/flow.mjs')
 const ROOTS = []
 after(() => { for (const root of ROOTS) { try { fs.rmSync(root, { recursive: true, force: true }) } catch { /* noop */ } } })
 

@@ -11,7 +11,7 @@ import { beginIntent } from '../packages/core/lib/tasks/intents.mjs'
 import { BACKUP_DIR, backupHealthWarning, createBackup, doctorReport, listBackups } from '../packages/core/lib/backup.mjs'
 
 const TEMP_ROOTS = []
-const BIN = new URL('../bin/flow.mjs', import.meta.url).pathname
+const BIN = new URL('../packages/cli/bin/flow.mjs', import.meta.url).pathname
 
 function freshProject(label) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), `pf-backup-${label}-`))

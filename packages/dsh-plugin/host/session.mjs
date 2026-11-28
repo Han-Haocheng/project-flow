@@ -574,7 +574,7 @@ export function decisionContractOf(root) {
 /**
  * 挂起 display of one open decision: the turns it has waited for the session that
  * asked it, else the age since `asked_at`. Same rule as `decisionSuspended` in
- * bin/flow.mjs — two copies, because the Host and the CLI share no code. Only the
+ * packages/cli/bin/flow.mjs — two copies, because the Host and the CLI share no code. Only the
  * 3600 / 86400 thresholds are allowed; a change here must be mirrored there.
  */
 export function decisionSuspendedText(item) {

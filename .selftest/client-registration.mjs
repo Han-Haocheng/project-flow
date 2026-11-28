@@ -266,8 +266,8 @@ check('locale: new behaviour keys exist in both languages', () => {
   assert.equal(en['empty.title'], 'Not initialized');
   assert.equal(zh['error.notInitialized'], '这个工作区还没有项目流台账。');
   assert.equal(en['error.notInitialized'], 'This workspace has no project flow ledger yet.');
-  assert.ok(zh['error.initHint'].includes('node bin/flow.mjs init'), 'zh init hint has no command');
-  assert.ok(en['error.initHint'].includes('node bin/flow.mjs init'), 'en init hint has no command');
+  assert.ok(zh['error.initHint'].includes('node packages/cli/bin/flow.mjs init'), 'zh init hint has no command');
+  assert.ok(en['error.initHint'].includes('node packages/cli/bin/flow.mjs init'), 'en init hint has no command');
   assert.ok(zh['error.initHint'].includes('初始化'), 'zh init hint does not lead with the button');
   assert.ok(en['error.initHint'].includes('Initialize'), 'en init hint does not lead with the button');
   assert.equal(zh['empty.init'], '初始化');

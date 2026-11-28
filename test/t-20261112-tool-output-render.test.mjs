@@ -84,13 +84,13 @@ test('空态：列表为空时给中文空态，不是空文本也不是裸 JSON
 })
 
 test('空态：store 缺失时把 note 原样带出来（指向 init）', () => {
-  const note = 'no flow store in this workspace; run: node bin/flow.mjs init'
+  const note = 'no flow store in this workspace; run: node packages/cli/bin/flow.mjs init'
   const text = renderToolText(
     'flow_task',
     { root: '/r', store: false, total: 0, counts: {}, current: null, items: [], note },
     'list',
   )
-  assert.match(text, /node bin\/flow\.mjs init/, 'note 里的补救命令不能丢')
+  assert.match(text, /node packages\/cli\/bin\/flow\.mjs init/, 'note 里的补救命令不能丢')
 })
 
 // ---------------------------------------------------------------- 列表 / 单条 / 截断

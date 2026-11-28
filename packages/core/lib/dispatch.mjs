@@ -344,7 +344,7 @@ const ROLE_DUTIES = Object.freeze({
   ].join('\n'),
   implementer: [
     '按任务书实现改动，只动任务写域内的文件；提交用 pathspec，保持每笔提交单一模块。',
-    '跑相关测试与 node bin/flow.mjs gate run precommit，把真实输出留作证据。',
+    '跑相关测试与 node packages/cli/bin/flow.mjs gate run precommit，把真实输出留作证据。',
     '完成后把 stage 推进到 queued-review，并把提交 sha 写回任务的 commits 字段。',
   ].join('\n'),
   reviewer: [
@@ -586,7 +586,7 @@ function revalidateStage(c, root, contract, id, expectedStage) {
  * 的自动派工与显式 `dispatch` 并发、宿主重复捕获触发等），第二个调用等待并复用第一个
  * 的结果，不再起第二个 worker。
  *
- * 边界（如实记录，不要对外宣称更强的保证）：这张表**只在进程内**。CLI（`bin/flow.mjs`）
+ * 边界（如实记录，不要对外宣称更强的保证）：这张表**只在进程内**。CLI（`packages/cli/bin/flow.mjs`）
  * 与插件宿主是两个进程，跨进程同时派工仍然只靠闸 3 的 CAS 保证不覆盖写入，重复 spawn
  * 的风险已知并接受。根治要把「卡离开入口阶段」写进台账（`core.updateTask`），那是
  * 另一张卡；在那之前任何基于 `{checkpoints, stage}` 的台账判据都区分不了本轮与上一轮

@@ -1,4 +1,4 @@
-// 实验命令实现（自 bin/flow.mjs 原样搬出）
+// 实验命令实现（自 packages/cli/bin/flow.mjs 原样搬出）
 //
 // `flow exp *`。
 
@@ -6,7 +6,7 @@ import path from 'node:path'
 import { existsSync } from 'node:fs'
 
 import { CliError, clip, confirmDelete, fmtTime, loadContractFor, out, printRecord, printTree, readJsonObject, readList, readString, requireString, table } from './shared.mjs'
-import { experiments } from '../backend/api.mjs'
+import { experiments } from '../../../core/entry/backend.mjs'
 
 /** Split repeatable/comma flags into trimmed, non-empty entries. */
 export function splitEntries(values) {

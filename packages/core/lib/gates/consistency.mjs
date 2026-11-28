@@ -30,7 +30,7 @@ const RULES = Object.freeze([
     effect: 'require',
     scope: 'repo',
     statement: 'check description 无 --task 时校验整仓：描述范围内 missing-semantics 直接 fail',
-    source: Object.freeze({ file: 'packages/core/lib/cli/check.mjs', anchor: "const taskId = readString(ctx.flags, 'task')" }),
+    source: Object.freeze({ file: 'packages/cli/lib/cli/check.mjs', anchor: "const taskId = readString(ctx.flags, 'task')" }),
     strengthFrom: Object.freeze({ kind: 'gate', matcher: 'description' }),
   }),
   Object.freeze({
@@ -57,7 +57,7 @@ const RULES = Object.freeze([
     effect: 'forbid',
     scope: 'commit',
     statement: 'gate staged-scope 对空 scope.write 判恒越界：暂存区任何文件都 fail',
-    source: Object.freeze({ file: 'packages/core/lib/cli/gates.mjs', anchor: 'const violations = staged.filter((file) => inScope(file) === false)' }),
+    source: Object.freeze({ file: 'packages/cli/lib/cli/gates.mjs', anchor: 'const violations = staged.filter((file) => inScope(file) === false)' }),
     strengthFrom: Object.freeze({ kind: 'gate', matcher: 'staged-scope' }),
   }),
   Object.freeze({

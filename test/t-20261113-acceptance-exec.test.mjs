@@ -1,13 +1,13 @@
 // 2026-11-13（T-20261113110938）：验收 / 门禁执行面的三处收口。
 //
 //   ① `flow task update --commits a,b`：与 `flow exp update --commits` 对齐（参数面登记在
-//      bin/flow.mjs 的 SPEC，实现读写在 lib/cli/tasks.mjs）；
+//      packages/cli/bin/flow.mjs 的 SPEC，实现读写在 lib/cli/tasks.mjs）；
 //   ② acceptance 的 `cmd:` 里再包 `flow gate run` / `flow.mjs gate run` 是反模式：verify
 //      在执行任何步骤之前直接 usage 拒绝，并提示改写成 `gate:<gateId>`；
 //   ③ lib/runner.mjs 的 runStep：POSIX 上子进程 exit 后启动 drain 宽限（默认 2s，可用
 //      control.drainMs 注入），孙进程持有 stdout 时不再无限等 'close'。
 //
-// 只用 os.tmpdir() 下的一次性项目；CLI 用真实子进程（spawnSync bin/flow.mjs）。
+// 只用 os.tmpdir() 下的一次性项目；CLI 用真实子进程（spawnSync packages/cli/bin/flow.mjs）。
 
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -23,7 +23,7 @@ import { initProject, loadContract, updateTask } from '../packages/core/lib/core
 import { runStep } from '../packages/core/lib/runner.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
-const BIN = path.resolve(HERE, '..', 'bin', 'flow.mjs')
+const BIN = path.resolve(HERE, '..', 'packages', 'cli', 'bin', 'flow.mjs')
 const TEMP_ROOTS = []
 
 after(() => {
@@ -109,7 +109,7 @@ test('verify：cmd: 里包 flow.mjs gate run 在执行前 usage 拒绝，并提�
   // 命令体先写哨兵再包门禁：只要 verify 真的执行了它，哨兵就会出现。
   const command =
     `node -e "require('node:fs').writeFileSync(process.argv[1],'ran')" ${JSON.stringify(sentinel)}` +
-    ' && node bin/flow.mjs gate run precommit'
+    ' && node packages/cli/bin/flow.mjs gate run precommit'
   setAcceptance(root, contract, 'T-20261113120002', [`cmd:${command}`])
 
   const result = runCli(root, ['task', 'verify', 'T-20261113120002', '--json'])

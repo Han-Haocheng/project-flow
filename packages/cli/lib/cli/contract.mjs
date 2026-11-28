@@ -14,7 +14,7 @@
 //
 // 谁在用
 // ------
-//   - bin/flow.mjs：经 lib/cli/shared.mjs 的 emitJson 统一补 schemaVersion；
+//   - packages/cli/bin/flow.mjs：经 lib/cli/shared.mjs 的 emitJson 统一补 schemaVersion；
 //   - test/cli-json-contract.test.mjs：逐命令跑真实 CLI 并校验形状；
 //   - 前端（dsh-web / dsh-tui / 其他平台适配层）：可直接 import 本文件拿
 //     contractDocument() 的机器可读描述，或用 validateInvocation 做自检。
@@ -49,7 +49,7 @@ export const CHECK_EXIT_CODES = Object.freeze({
   4: '启动/IO 失败（含超时）',
 })
 
-/** error.code -> 退出码（bin/flow.mjs 的 EXIT_BY_CODE 的契约投影）。 */
+/** error.code -> 退出码（packages/cli/bin/flow.mjs 的 EXIT_BY_CODE 的契约投影）。 */
 export const EXIT_CODE_BY_ERROR_CODE = Object.freeze({
   usage: 1,
   invalid: 2,
@@ -1749,7 +1749,7 @@ export function commandKeys() {
 export function contractDocument() {
   return {
     schemaVersion: CLI_CONTRACT_VERSION,
-    surface: 'flow <command> --json（bin/flow.mjs 的 stdout，单行 JSON）',
+    surface: 'flow <command> --json（packages/cli/bin/flow.mjs 的 stdout，单行 JSON）',
     exitCodes: CLI_EXIT_CODES,
     checkExitCodes: CHECK_EXIT_CODES,
     errorCodeToExit: EXIT_CODE_BY_ERROR_CODE,

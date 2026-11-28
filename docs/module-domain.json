@@ -116,7 +116,7 @@
         "packages/core/lib/heartbeats/records.mjs",
         "packages/dsh-plugin/host/session.mjs",
         "packages/core/lib/state-snapshot.mjs",
-        "packages/core/lib/cli/heartbeat.mjs",
+        "packages/cli/lib/cli/heartbeat.mjs",
         "packages/dsh-plugin/client.js"
       ],
       "rationale": "已有 t-20261104-10-heartbeat-liveness 与 t-20261107-heartbeat-keepalive 两条守卫；跨 heartbeats/host/panel 三个模块；判错会把死会话当活、把活会话当死（正确性事故）。"
@@ -130,7 +130,7 @@
         "docs/units.json",
         "packages/core/lib/units/derive.mjs",
         "packages/core/lib/units/register.mjs",
-        "packages/core/lib/cli/units.mjs"
+        "packages/cli/lib/cli/units.mjs"
       ],
       "rationale": "单元模型落地后，新增单元/切片的归类会直接决定写域与评审人；漏审会写错边界（T-20261114213659 用户明确要求）。"
     },
@@ -240,7 +240,7 @@
       ],
       "shared": [
         "packages/core/lib/core.mjs",
-        "bin/flow.mjs",
+        "packages/cli/bin/flow.mjs",
         "README.md",
         "CONTRACT.md"
       ],
@@ -248,7 +248,7 @@
         "packages/core/lib/core.mjs": [
           "aggregate"
         ],
-        "bin/flow.mjs": [
+        "packages/cli/bin/flow.mjs": [
           "entry"
         ],
         "README.md": [
@@ -411,7 +411,7 @@
         "packages/core/lib/core.mjs",
         "packages/core/lib/state-snapshot.mjs",
         "packages/dsh-plugin/client.js",
-        "bin/flow.mjs",
+        "packages/cli/bin/flow.mjs",
         "CONTRACT.md",
         "packages/dsh-plugin/host/session.mjs",
         "packages/dsh-plugin/host/team.mjs"
@@ -423,7 +423,7 @@
         "packages/core/lib/state-snapshot.mjs": [
           "snapshot-tasks"
         ],
-        "bin/flow.mjs": [
+        "packages/cli/bin/flow.mjs": [
           "commands"
         ],
         "CONTRACT.md": [
@@ -473,7 +473,7 @@
       "shared": [
         "packages/core/lib/core.mjs",
         "packages/dsh-plugin/client.js",
-        "bin/flow.mjs",
+        "packages/cli/bin/flow.mjs",
         "CONTRACT.md",
         "packages/dsh-plugin/host/session.mjs",
         "packages/dsh-plugin/host/tools.mjs"
@@ -483,7 +483,7 @@
           "decisions",
           "decisions-2"
         ],
-        "bin/flow.mjs": [
+        "packages/cli/bin/flow.mjs": [
           "commands"
         ],
         "CONTRACT.md": [
@@ -517,7 +517,7 @@
         "packages/core/lib/core.mjs",
         "packages/core/lib/state-snapshot.mjs",
         "packages/dsh-plugin/client.js",
-        "bin/flow.mjs",
+        "packages/cli/bin/flow.mjs",
         "CONTRACT.md",
         "packages/dsh-plugin/host/session.mjs"
       ],
@@ -528,7 +528,7 @@
         "packages/core/lib/state-snapshot.mjs": [
           "snapshot-heartbeats"
         ],
-        "bin/flow.mjs": [
+        "packages/cli/bin/flow.mjs": [
           "commands"
         ],
         "CONTRACT.md": [
@@ -576,14 +576,14 @@
       ],
       "shared": [
         "packages/core/lib/core.mjs",
-        "bin/flow.mjs",
+        "packages/cli/bin/flow.mjs",
         "CONTRACT.md"
       ],
       "sections": {
         "packages/core/lib/core.mjs": [
           "default-gate-seeds"
         ],
-        "bin/flow.mjs": [
+        "packages/cli/bin/flow.mjs": [
           "commands"
         ],
         "CONTRACT.md": [
@@ -615,14 +615,14 @@
       "shared": [
         "packages/core/lib/core.mjs",
         "packages/dsh-plugin/client.js",
-        "bin/flow.mjs",
+        "packages/cli/bin/flow.mjs",
         "CONTRACT.md"
       ],
       "sections": {
         "packages/core/lib/core.mjs": [
           "experiments"
         ],
-        "bin/flow.mjs": [
+        "packages/cli/bin/flow.mjs": [
           "commands"
         ],
         "CONTRACT.md": [
@@ -647,7 +647,7 @@
       "shared": [
         "packages/core/lib/core.mjs",
         "packages/core/lib/state-snapshot.mjs",
-        "bin/flow.mjs",
+        "packages/cli/bin/flow.mjs",
         "CONTRACT.md",
         "README.md"
       ],
@@ -655,7 +655,7 @@
         "packages/core/lib/core.mjs": [
           "description"
         ],
-        "bin/flow.mjs": [
+        "packages/cli/bin/flow.mjs": [
           "commands"
         ],
         "CONTRACT.md": [
@@ -748,12 +748,12 @@
         "packages/core/lib/backup.mjs"
       ],
       "shared": [
-        "bin/flow.mjs",
+        "packages/cli/bin/flow.mjs",
         "packages/dsh-plugin/host/session.mjs",
         "CONTRACT.md"
       ],
       "sections": {
-        "bin/flow.mjs": [
+        "packages/cli/bin/flow.mjs": [
           "commands"
         ],
         "packages/dsh-plugin/host/session.mjs": [
@@ -771,11 +771,11 @@
     "cli": {
       "title": "CLI 与 MCP（单一可执行 flow / mcp-serve 子命令 / --json 契约 / 编排）",
       "owns": [
-        "packages/core/lib/cli/",
+        "packages/cli/lib/cli/",
         "packages/core/lib/simple/",
         "packages/core/lib/mcp/",
-        "bin/flow.mjs",
-        "bin/mcp.mjs",
+        "packages/cli/bin/flow.mjs",
+        "packages/cli/bin/mcp.mjs",
         "packages/core/lib/instructions.mjs",
         "packages/core/lib/worktree.mjs",
         "test/t-20261114212916-e2e-real.test.mjs",
@@ -787,7 +787,7 @@
       ],
       "shared": [],
       "sections": {
-        "bin/flow.mjs": [
+        "packages/cli/bin/flow.mjs": [
           "parse",
           "output",
           "commands",
@@ -813,7 +813,7 @@
         "test/t-20261121-health-gates-stale.test.mjs",
         "test/t-20261128-task-branch.test.mjs"
       ],
-      "semantics": "CLI 与 MCP：唯一可执行是 flow（mcp-serve 子命令承载 MCP，bin/mcp.mjs 仅为已弃用的兼容别名），负责参数面、命令分发、输出契约与完整工作流编排。"
+      "semantics": "CLI 与 MCP：唯一可执行是 flow（mcp-serve 子命令承载 MCP，packages/cli/bin/mcp.mjs 仅为已弃用的兼容别名），负责参数面、命令分发、输出契约与完整工作流编排。"
     },
     "modes": {
       "title": "插件模式（uninitialized / simple / multi）",
@@ -891,7 +891,7 @@
         "to": null
       }
     },
-    "bin/flow.mjs": {
+    "packages/cli/bin/flow.mjs": {
       "parse": {
         "from": "// ---------------------------------------------------------------- 参数解析",
         "to": "// ---------------------------------------------------------------- 输出工具"

@@ -2252,7 +2252,7 @@ export function taskIds(paths) {
  * Normalize a user-supplied parent argument (`task --parent` / `flow_task.parent`):
  * trim; `''`, `none`, `null` (case-insensitive) mean "root" → null. Anything
  * else is returned trimmed and still goes through REF_ID_RE + relation checks.
- * Shared by `bin/flow.mjs` and `index.js` so both entry points cannot drift.
+ * Shared by `packages/cli/bin/flow.mjs` and `index.js` so both entry points cannot drift.
  */
 export function normalizeParentInput(value) {
   if (value === undefined) return undefined

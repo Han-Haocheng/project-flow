@@ -1,6 +1,6 @@
 // flow mode：三模状态展示与切换（T-20261118-modes）。
 import { CliError, out } from './shared.mjs'
-import { resolvePluginMode, setPluginMode } from '../modes/index.mjs'
+import { resolvePluginMode, setPluginMode } from '../../../core/entry/dispatch.mjs'
 
 export function cmdMode(ctx, sub, args = []) {
   if (sub === undefined) {

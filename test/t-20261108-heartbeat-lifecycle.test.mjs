@@ -141,7 +141,7 @@ function freshProject(label) {
 }
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
-const BIN = path.resolve(HERE, '..', 'bin', 'flow.mjs')
+const BIN = path.resolve(HERE, '..', 'packages', 'cli', 'bin', 'flow.mjs')
 const heartbeatFile = (root, session) => path.join(root, '.agents', 'heartbeat', `${session}.json`)
 
 /** Real-subprocess CLI run (phase ② must keep the human escape hatch working). */

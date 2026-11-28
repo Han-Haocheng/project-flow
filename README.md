@@ -1,17 +1,17 @@
 # project-flow
 
 项目流程台账 + 只读面板：实验（含 `parent` 谱系）、任务、门禁定义与运行记录都写在
-**项目自己的 `.agents/flow/`** 下；面板是它的只读视图，写入口只有 `bin/flow.mjs`（CLI）与
+**项目自己的 `.agents/flow/`** 下；面板是它的只读视图，写入口只有 `packages/cli/bin/flow.mjs`（CLI）与
 agent 工具（`flow_exp` / `flow_task` / `flow_gate`，共用同一个核心 `packages/core/lib/core.mjs`）；面板自身
 有两个写例外：未初始化空态的「初始化」`POST /api/project-flow/init`，与门禁开关
 `POST /api/project-flow/gate`（均经 core 校验与原子写，见 `CONTRACT.md` §9.1 三端点表）。
 
 | 入口 | 用途 |
 |---|---|
-| `flow <command> --json`（`bin/flow.mjs`） | **后端唯一可执行 + 前后端唯一接口**：CLI 与 `flow mcp-serve`（MCP adapter）共用同一份 core；前端只经它调用，不读 `.agents/` |
+| `flow <command> --json`（`packages/cli/bin/flow.mjs`） | **后端唯一可执行 + 前后端唯一接口**：CLI 与 `flow mcp-serve`（MCP adapter）共用同一份 core；前端只经它调用，不读 `.agents/` |
 | 右侧栏标签页「项目流」 | 看实验树、任务进度、门禁、心跳（只读；未初始化时可一键初始化） |
 | 会话头小图标 / 指南卡 | 打开同一面板 |
-| `node bin/flow.mjs …` | 人改台账、跑门禁 |
+| `node packages/cli/bin/flow.mjs …` | 人改台账、跑门禁 |
 | agent 工具 `flow_*` | 模型改台账、跑门禁 |
 | 内嵌技能 `project-flow-init` / `project-flow-usage` | 教模型何时初始化、怎么维护台账，以及按当前 CLI（simple/full、worktree、gates、decisions、units、trace）执行与查表 |
 
@@ -28,7 +28,7 @@ agent 工具（`flow_exp` / `flow_task` / `flow_gate`，共用同一个核心 `p
 ## 初始化一个项目
 
 ```text
-node bin/flow.mjs --root <项目根> init [--name 名称]
+node packages/cli/bin/flow.mjs --root <项目根> init [--name 名称]
 ```
 
 会在 `<项目根>/.agents/` 下创建：
@@ -195,9 +195,9 @@ plugin_manager install_bundle  target=<仓库根目录>
 安装即五个一起装载，不提供逐条启用。安装后刷新页面；卸载用
 `plugin_manager remove_bundle target=@local/project-flow`。
 
-**后端是单一可执行 `flow`**：`bin/flow.mjs` 同一进程承载 `flow <command>` 与
+**后端是单一可执行 `flow`**：`packages/cli/bin/flow.mjs` 同一进程承载 `flow <command>` 与
 `flow mcp-serve`（MCP stdio adapter，与 CLI 共用同一份 core，不再有第二个入口）。
-旧入口 `flow-mcp` / `bin/mcp.mjs` 保留为**兼容别名**——行为不变，只在 stderr 打一行弃用提示；
+旧入口 `flow-mcp` / `packages/cli/bin/mcp.mjs` 保留为**兼容别名**——行为不变，只在 stderr 打一行弃用提示；
 新配置直接写 `flow mcp-serve`。机器可读的 `--json` 契约（信封 + schemaVersion + 逐命令
 data 形状）见 [docs/cli-contract.md](docs/cli-contract.md)。并行开发用「每线一 worktree」，
 建树/合流与三条铁律见 [docs/worktree.md](docs/worktree.md)；手工开出的分支用

@@ -9,7 +9,7 @@ import { initProject } from '../packages/core/lib/core.mjs'
 import { loadContract } from '../packages/core/lib/store/contract.mjs'
 import { addTask } from '../packages/core/lib/tasks/records.mjs'
 
-const BIN = path.resolve('bin/flow.mjs')
+const BIN = path.resolve('packages/cli/bin/flow.mjs')
 
 function repo() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-scope-'))

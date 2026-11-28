@@ -940,7 +940,7 @@ export async function collectPanelState(ctx, root, workspaces, options = {}) {
       generatedAt: isoLocal(new Date(now)),
       root,
       roots: [entry],
-      error: { code: 'not-initialized', message: `no flow store in ${ledgerRoot}; run: node bin/flow.mjs init` },
+      error: { code: 'not-initialized', message: `no flow store in ${ledgerRoot}; run: node packages/cli/bin/flow.mjs init` },
     }
   }
 

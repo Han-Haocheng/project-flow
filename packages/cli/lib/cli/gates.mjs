@@ -1,4 +1,4 @@
-// 门禁命令实现（自 bin/flow.mjs 原样搬出）
+// 门禁命令实现（自 packages/cli/bin/flow.mjs 原样搬出）
 //
 // `flow gate *` 与门禁展示助手。
 
@@ -7,13 +7,13 @@ import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 
 import { CliError, clip, confirmDelete, fmtDuration, fmtTime, loadContractFor, out, pad, parseStep, readInteger, readString, requireString, table, textWidth } from './shared.mjs'
-import { checkRules, initRules, recordRuleChange } from '../gates/rules.mjs'
-import { readScopeSuggestions, validateCard } from '../gates/card-format.mjs'
-import { checkDocsSync, collectToolNames } from '../gates/docs-sync.mjs'
+import { checkRules, initRules, recordRuleChange } from '../../../core/entry/records.mjs'
+import { readScopeSuggestions, validateCard } from '../../../core/entry/records.mjs'
+import { checkDocsSync, collectToolNames } from '../../../core/entry/records.mjs'
 import { DATA_SHAPES } from './contract.mjs'
-import { MODES } from '../modes/index.mjs'
-import { evaluateDecisionTrailer } from '../gates/policy.mjs'
-import { decisions as decisionApi, gates as gateApi } from '../backend/api.mjs'
+import { MODES } from '../../../core/entry/dispatch.mjs'
+import { evaluateDecisionTrailer } from '../../../core/entry/records.mjs'
+import { decisions as decisionApi, gates as gateApi } from '../../../core/entry/backend.mjs'
 
 /** add/update 的分类字段（只有显式给出才进 patch，缺省不覆盖已有值）。 */
 function gateClassFromFlags(flags) {
@@ -219,10 +219,10 @@ export function renderPreCommitHook() {
     '',
     'if command -v flow >/dev/null 2>&1; then',
     '  FLOW_KIND=flow',
-    'elif command -v node >/dev/null 2>&1 && [ -f bin/flow.mjs ]; then',
+    'elif command -v node >/dev/null 2>&1 && [ -f packages/cli/bin/flow.mjs ]; then',
     '  FLOW_KIND=node',
     'else',
-    '  echo "project-flow pre-commit: 找不到 flow（PATH 里没有 flow，仓库根也没有 bin/flow.mjs 或 node）" >&2',
+    '  echo "project-flow pre-commit: 找不到 flow（PATH 里没有 flow，仓库根也没有 packages/cli/bin/flow.mjs 或 node）" >&2',
     '  exit 1',
     'fi',
     '',
@@ -230,7 +230,7 @@ export function renderPreCommitHook() {
     'if [ "$FLOW_KIND" = flow ]; then',
     '  OUT=$(flow gate run --phase commit --json 2>&1)',
     'else',
-    '  OUT=$(node bin/flow.mjs gate run --phase commit --json 2>&1)',
+    '  OUT=$(node packages/cli/bin/flow.mjs gate run --phase commit --json 2>&1)',
     'fi',
     'STATUS=$?',
     'if [ "$STATUS" -ne 0 ]; then',
@@ -282,11 +282,11 @@ export function renderCommitMsgHook() {
     'if command -v flow >/dev/null 2>&1; then',
     '  flow gate decision-trailer',
     '  exit $?',
-    'elif command -v node >/dev/null 2>&1 && [ -f bin/flow.mjs ]; then',
-    '  node bin/flow.mjs gate decision-trailer',
+    'elif command -v node >/dev/null 2>&1 && [ -f packages/cli/bin/flow.mjs ]; then',
+    '  node packages/cli/bin/flow.mjs gate decision-trailer',
     '  exit $?',
     'else',
-    '  echo "project-flow commit-msg: 找不到 flow（PATH 里没有 flow，仓库根也没有 bin/flow.mjs 或 node）" >&2',
+    '  echo "project-flow commit-msg: 找不到 flow（PATH 里没有 flow，仓库根也没有 packages/cli/bin/flow.mjs 或 node）" >&2',
     '  exit 1',
     'fi',
     '',
@@ -459,12 +459,12 @@ export async function cmdGate(ctx, sub) {
 
   if (sub === 'seed-migrate') {
     // T-20261116：card-format 结构门禁的增量迁移。run 指向仓库内 CLI
-    // （`node bin/flow.mjs`），与本仓其他步骤同写法：PATH 里没有 `flow` 也能跑。
+    // （`node packages/cli/bin/flow.mjs`），与本仓其他步骤同写法：PATH 里没有 `flow` 也能跑。
     // 每个可刷新步骤一个独立目标；refresh 必须按 id 精确命中，绝不套用别的步骤内容。
     const SEED_TARGETS = [
-      { id: 'description', run: 'node bin/flow.mjs desc build >/dev/null && node bin/flow.mjs check description', expect: 'exit 0', timeoutSeconds: 600 },
-      { id: 'card-format (warn)', run: 'node bin/flow.mjs gate card-format --warn-only', expect: 'exit 0', timeoutSeconds: 600 },
-      { id: 'docs-sync (warn)', run: 'node bin/flow.mjs gate docs-sync --warn-only', expect: 'exit 0', timeoutSeconds: 600 },
+      { id: 'description', run: 'node packages/cli/bin/flow.mjs desc build >/dev/null && node packages/cli/bin/flow.mjs check description', expect: 'exit 0', timeoutSeconds: 600 },
+      { id: 'card-format (warn)', run: 'node packages/cli/bin/flow.mjs gate card-format --warn-only', expect: 'exit 0', timeoutSeconds: 600 },
+      { id: 'docs-sync (warn)', run: 'node packages/cli/bin/flow.mjs gate docs-sync --warn-only', expect: 'exit 0', timeoutSeconds: 600 },
     ]
     const targetStep = SEED_TARGETS[1]
     // 步骤 id 归一：剥掉尾部 `(warn)` 这类修饰，`--refresh-step card-format` 也能命中。
@@ -507,7 +507,7 @@ export async function cmdGate(ctx, sub) {
     }
     if (steps.some((step) => String(step.id).includes('docs-sync')) === false) {
       const anchorSync = steps.findIndex((step) => String(step.id).includes('card-format'))
-      steps.splice(anchorSync >= 0 ? anchorSync + 1 : steps.length, 0, { id: 'docs-sync (warn)', run: 'node bin/flow.mjs gate docs-sync --warn-only', expect: 'exit 0', timeoutSeconds: 600 })
+      steps.splice(anchorSync >= 0 ? anchorSync + 1 : steps.length, 0, { id: 'docs-sync (warn)', run: 'node packages/cli/bin/flow.mjs gate docs-sync --warn-only', expect: 'exit 0', timeoutSeconds: 600 })
       insertedSync = true
     }
     const changed = inserted || refreshed || insertedSync
@@ -660,7 +660,7 @@ export async function cmdGate(ctx, sub) {
         }
         const changedPaths = [...new Set((result.changed ?? []).map((diff) => diff.path))]
         out(`✗ ${changedPaths.length} 处受控文件改动未留痕：${changedPaths.join('、')}`)
-        out(`  留痕：node bin/flow.mjs gate rules --record --paths ${changedPaths.join(',')}`)
+        out(`  留痕：node packages/cli/bin/flow.mjs gate rules --record --paths ${changedPaths.join(',')}`)
         out('  （说明：留痕=记录本次受控文件的哈希基线，便于评审追溯，不是跳过检查）')
       } else {
         out(`✗ rules（${result.code}）：${result.hint}`)

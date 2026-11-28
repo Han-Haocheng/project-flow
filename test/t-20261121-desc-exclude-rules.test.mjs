@@ -11,7 +11,7 @@ import { addTask } from '../packages/core/lib/tasks/records.mjs'
 import { planRealization, globMatcher } from '../packages/core/lib/desc.mjs'
 import { setDescriptionPlan, getDescriptionPlan } from '../packages/core/lib/description/records.mjs'
 
-const BIN = path.resolve('bin/flow.mjs')
+const BIN = path.resolve('packages/cli/bin/flow.mjs')
 
 function repo() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-desc-rule-'))

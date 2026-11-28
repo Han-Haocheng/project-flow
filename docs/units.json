@@ -2,8 +2,8 @@
   "schema": 1,
   "units": [
     {
-      "id": "bin/flow.mjs#parse",
-      "file": "bin/flow.mjs",
+      "id": "packages/cli/bin/flow.mjs#parse",
+      "file": "packages/cli/bin/flow.mjs",
       "anchor": "parse",
       "range": {
         "from": 295,
@@ -13,8 +13,8 @@
       "aspects": []
     },
     {
-      "id": "bin/flow.mjs#output",
-      "file": "bin/flow.mjs",
+      "id": "packages/cli/bin/flow.mjs#output",
+      "file": "packages/cli/bin/flow.mjs",
       "anchor": "output",
       "range": {
         "from": 376,
@@ -24,8 +24,8 @@
       "aspects": []
     },
     {
-      "id": "bin/flow.mjs#commands",
-      "file": "bin/flow.mjs",
+      "id": "packages/cli/bin/flow.mjs#commands",
+      "file": "packages/cli/bin/flow.mjs",
       "anchor": "commands",
       "range": {
         "from": 382,
@@ -35,8 +35,8 @@
       "aspects": []
     },
     {
-      "id": "bin/flow.mjs#entry",
-      "file": "bin/flow.mjs",
+      "id": "packages/cli/bin/flow.mjs#entry",
+      "file": "packages/cli/bin/flow.mjs",
       "anchor": "entry",
       "range": {
         "from": 459,

@@ -1,8 +1,8 @@
 // 单元命令（T-20261114212257）：只读查看与校验；派生结果写 docs/units.json。
 
 import { CliError, out, printListFooter, readString, requireString, sliceForHuman, table } from './shared.mjs'
-import { UNITS_REL, deriveUnits, writeUnits } from '../units/derive.mjs'
-import { addUnit } from '../units/register.mjs'
+import { UNITS_REL, deriveUnits, writeUnits } from '../../../core/entry/records.mjs'
+import { addUnit } from '../../../core/entry/records.mjs'
 
 function fmtRange(range) {
   return range === null ? '-' : range.from + '..' + range.to

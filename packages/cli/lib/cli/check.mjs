@@ -1,15 +1,15 @@
-// 检查命令实现（自 bin/flow.mjs 原样搬出）
+// 检查命令实现（自 packages/cli/bin/flow.mjs 原样搬出）
 //
 // `flow check *`（脚本检查 + 内置检查路由）。
 
 import { CliError, collectWarnings, drainCoreWarnings, out, readInteger, readPositiveInteger, readString } from './shared.mjs'
 import { loadTypeMap, warnTypeMapExtras } from './tasks.mjs'
-import { checks, contract, decisions, tasks } from '../backend/api.mjs'
-import { checkGitSync, summarizeGitSync } from '../checks/git-sync.mjs'
+import { checks, contract, decisions, tasks } from '../../../core/entry/backend.mjs'
+import { checkGitSync, summarizeGitSync } from '../../../core/entry/records.mjs'
 
 export async function loadChecks() {
   try {
-    return await import(new URL('../checks.mjs', import.meta.url).href)
+    return await import(new URL('../../../core/entry/checks.mjs', import.meta.url).href)
   } catch (error) {
     const missing =
       error?.code === 'ERR_MODULE_NOT_FOUND' && /lib[/\\]checks\.mjs/.test(String(error.message))

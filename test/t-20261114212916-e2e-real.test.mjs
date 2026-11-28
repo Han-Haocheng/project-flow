@@ -3,7 +3,7 @@
 // 覆盖两类真实路径，全部用临时 root/临时 git 仓库，不读本仓库 .agents：
 //   1. 真实 git 流程 + install-hook：真 `git commit -m` 下门 B（Decision trailer）拒/过/非策略；
 //      「先 add 再跑 precommit」与「先跑 precommit 再 add」两种顺序都覆盖。
-//   2. CLI 进程级端到端：spawn node bin/flow.mjs，覆盖 init/config/task/gate/decision ≥5 个动词，
+//   2. CLI 进程级端到端：spawn node packages/cli/bin/flow.mjs，覆盖 init/config/task/gate/decision ≥5 个动词，
 //      断言 JSON 信封（schemaVersion/ok/data）与退出码。
 //
 // 命名约定：新增门禁或 CLI 动词必须配本类真实路径测试，不能只有单元测试（docs/agent-context §4.4）。
@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const REPO = path.resolve(HERE, '..')
-const BIN = path.join(REPO, 'bin', 'flow.mjs')
+const BIN = path.join(REPO, 'packages', 'cli', 'bin', 'flow.mjs')
 
 import { addDecision, answerDecision, loadContract } from '../packages/core/lib/core.mjs'
 
@@ -59,7 +59,7 @@ function runJson(cwd, args, env = process.env) {
   return payload
 }
 
-/** 让 hook 里的 `flow` 走本仓库 bin/flow.mjs（临时仓库没有 bin/flow.mjs）。 */
+/** 让 hook 里的 `flow` 走本仓库 packages/cli/bin/flow.mjs（临时仓库没有 packages/cli/bin/flow.mjs）。 */
 function flowEnv() {
   const dir = tempDir('path')
   const file = path.join(dir, 'flow')

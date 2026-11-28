@@ -98,7 +98,7 @@ jobs:
           "
         # 红在这里 = 锚点被改（from/to 不唯一或顺序不对）或受保护的规则文件不见了。
 
-      # 只用语法检查，不执行任何模块：bin/flow.mjs 顶层会跑 main()，import 它会真的调 CLI。
+      # 只用语法检查，不执行任何模块：packages/cli/bin/flow.mjs 顶层会跑 main()，import 它会真的调 CLI。
       # 文件用 find 自动发现（不硬编码清单），新增模块不会静默漏检。
       #
       # 为什么不用 `git ls-files`：在没有 .git 的目录里它**静默返回空**（exit 0），

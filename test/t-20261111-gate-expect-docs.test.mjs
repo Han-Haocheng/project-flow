@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(HERE, '..')
-const BIN = path.join(ROOT, 'bin', 'flow.mjs')
+const BIN = path.join(ROOT, 'packages', 'cli', 'bin', 'flow.mjs')
 const CONTRACT = fs.readFileSync(path.join(ROOT, 'CONTRACT.md'), 'utf8')
 
 test('CONTRACT §3.3：未知 expect 定义期拒绝，运行期失败记 gate-expect-invalid', () => {

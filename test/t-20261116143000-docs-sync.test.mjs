@@ -14,7 +14,7 @@ function tmp(label){
 }
 
 test('变异 A/B：文档写不存在的命令/工具必须被列出（warn 档也可见）', () => {
-  const root=tmp('cmd'); fs.writeFileSync(path.join(root,'docs/bad.md'),'用 node bin/flow.mjs bogus-cmd 和 flow_bogus_tool 试试\n当前 99 条命令\n')
+  const root=tmp('cmd'); fs.writeFileSync(path.join(root,'docs/bad.md'),'用 node packages/cli/bin/flow.mjs bogus-cmd 和 flow_bogus_tool 试试\n当前 99 条命令\n')
   const r=checkDocsSync(root,{commandKeys:['task.list'],toolNames:['flow_task']})
   assert.ok(r.issues.some(i=>i.code==='unknown-command'&&i.name==='bogus-cmd'))
   assert.ok(r.issues.some(i=>i.code==='unknown-tool'&&i.name==='flow_bogus_tool'))

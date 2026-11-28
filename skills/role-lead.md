@@ -31,7 +31,7 @@ metadata:
 
 **最小巡检集（只读，固定四条）**：
 1. `git log -1` + `git status --porcelain` + `git rev-list --count origin/main..HEAD`（基线 / 脏树 / 未推数量）
-2. `node bin/flow.mjs status`（任务总数与 draft/active/done、健康 warn 项）
+2. `node packages/cli/bin/flow.mjs status`（任务总数与 draft/active/done、健康 warn 项）
 3. 活动卡：status 非 done/archived/cancelled 的 id + stage + owner
 4. 待决策：open 决策 id 与其阻塞对象
 

@@ -605,7 +605,7 @@ test('intent ⑨：flow status 能看到未完成 intent（文本一行 + --json
     steps: ['spawn', 'receipt'],
   })
   recordIntentStep(root, contract, intent.id, 'spawn', { data: { childId: 'child-status' } })
-  const bin = path.resolve(HERE, '..', 'bin', 'flow.mjs')
+  const bin = path.resolve(HERE, '..', 'packages', 'cli', 'bin', 'flow.mjs')
   const json = JSON.parse(execFileSync(process.execPath, [bin, 'status', '--json'], { cwd: root, encoding: 'utf8' }))
   assert.equal(json.data.intents.open, 1, '未完成 intent 必须出现在 status --json')
   assert.equal(json.data.intents.items[0].id, intent.id)

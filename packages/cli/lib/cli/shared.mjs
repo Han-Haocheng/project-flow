@@ -1,4 +1,4 @@
-// CLI 共用助手（自 bin/flow.mjs 原样搬出）
+// CLI 共用助手（自 packages/cli/bin/flow.mjs 原样搬出）
 //
 // 纯搬移：函数体与 bin 中逐字一致；error/warning/输出/读取助手
 // 由 bin 入口与 lib/cli/* 命令模块共用。命令模块不得反向 import bin。
@@ -9,7 +9,7 @@
 import path from 'node:path'
 import { readFileSync } from 'node:fs'
 import { canonicalEnvelope } from './contract.mjs'
-import { contract as backendContract, warnings as backendWarnings } from '../backend/api.mjs'
+import { contract as backendContract, warnings as backendWarnings } from '../../../core/entry/backend.mjs'
 
 export class CliError extends Error {
   constructor(code, message) {

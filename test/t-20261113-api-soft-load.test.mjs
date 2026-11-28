@@ -120,7 +120,7 @@ test('降级：core.mjs 缺失时 api 仍可 import，成员存在，调用抛�
   assert.equal(out.error.isFlowError, true, '抛出的错误必须是 api.FlowError 的实例（兜底类）')
   // 与 state-snapshot.requireCore 的文案逐字对齐（含修复提示）。
   assert.match(out.error.message, /^project flow core is not installed \(lib\/core\.mjs could not be loaded\)/)
-  assert.match(out.error.message, /reinstall the project-flow plugin or use the CLI: node bin\/flow\.mjs/)
+  assert.match(out.error.message, /reinstall the project-flow plugin or use the CLI: node packages\/cli\/bin\/flow\.mjs/)
 })
 
 test('正例对照：同一份 api 在真实仓库里 core 可用，成员仍是 core 原函数引用', async () => {

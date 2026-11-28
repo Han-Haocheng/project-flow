@@ -249,7 +249,7 @@ node scripts/module-domain.mjs owners --base main           # 反查 main...HEAD
 | 1 | `packages/core/lib/core.mjs` 按 `sections` 拆成 `packages/core/lib/store/*`，`core.mjs` 只做 re-export 聚合层 | ✅ 2026-11-11 完成（`core.mjs` 仅剩聚合与 6 个区段） |
 | 2 | `index.js` 拆成 `packages/core/lib/host/*.mjs`，`index.js` 只剩 `apply` 装配 | ✅ 2026-11-08 完成 |
 | 3 | `client.js` 按面板区块拆 | **2026-11-11 判定：暂不物理拆分**（见 §10.1）；2026-11-12 起先登记区段 |
-| 4 | `bin/flow.mjs` 拆成薄入口 + `packages/core/lib/cli/*` 命令模块 | ✅ 2026-11-11 完成 |
+| 4 | `packages/cli/bin/flow.mjs` 拆成薄入口 + `packages/cli/lib/cli/*` 命令模块 | ✅ 2026-11-11 完成 |
 
 ### 10.1 `client.js` 为什么保持单文件
 
@@ -319,7 +319,7 @@ experiments——四个模块只能改各自在 §3 表里引用的 `#region` �
 | S | `packages/core/lib/store/**`、`packages/core/lib/atomic.mjs`、`packages/core/lib/lock.mjs`、`packages/core/lib/paths.mjs`、`packages/core/lib/proc.mjs` | 现有 |
 | A | `packages/core/lib/dao/**`（每领域一个文件） | **新增** |
 | L | `packages/core/lib/{tasks,decisions,gates,experiments,description,heartbeats,units}/`、`packages/core/lib/stage.mjs`、`packages/core/lib/dispatch.mjs`、`packages/core/lib/veto.mjs`、`packages/core/lib/team-sync.mjs`、`packages/core/lib/capture.mjs`、`packages/core/lib/commands.mjs`、`packages/core/lib/checks.mjs`、`packages/core/lib/source-scan.mjs`、`packages/core/lib/ignore.mjs`、`packages/core/lib/core.mjs`、`packages/core/lib/backend/**` | 现有，IO 待下沉 |
-| C-base | `bin/flow.mjs`、`bin/mcp.mjs`、`packages/core/lib/cli/**`、`packages/core/lib/simple/**`、`packages/core/lib/mcp/**`、`packages/core/lib/instructions.mjs`、`packages/core/lib/worktree.mjs`、`packages/core/lib/hook/**` | 现有 + 新增 `packages/core/lib/hook/` |
+| C-base | `packages/cli/bin/flow.mjs`、`packages/cli/bin/mcp.mjs`、`packages/cli/lib/cli/**`、`packages/core/lib/simple/**`、`packages/core/lib/mcp/**`、`packages/core/lib/instructions.mjs`、`packages/core/lib/worktree.mjs`、`packages/core/lib/hook/**` | 现有 + 新增 `packages/core/lib/hook/` |
 | C-plugin | `index.js`、`tasks.js`、`gates.js`、`experiments.js`、`tui-host.js`、`packages/core/lib/host/**`、`packages/core/lib/tools/**`、`packages/core/lib/plugin/**`、`packages/core/lib/modes/**` | 现有 |
 
 灰区（逐条裁决，不默认）：
@@ -381,7 +381,7 @@ experiments——四个模块只能改各自在 §3 表里引用的 `#region` �
 
 **注册表**：内置 `docs/hooks.json`（入库，架构契约）+ 项目 `.agents/flow/hooks.json`
 （入台账，只可覆盖 `enabled` / `timeoutMs` / `order`）。`command` 只接受 **argv 数组**、不经 shell，
-且 `argv[0]` 必须是 `bin/flow.mjs` 的 `export const SPEC`（`:127`）登记过的命令——
+且 `argv[0]` 必须是 `packages/cli/bin/flow.mjs` 的 `export const SPEC`（`:127`）登记过的命令——
 台账侧文件若能写任意命令串，等于给插件开任意执行。
 
 | 现有能力 | 处理 |
@@ -471,7 +471,7 @@ experiments——四个模块只能改各自在 §3 表里引用的 `#region` �
 
 出现下列任一条，本章需重新评估：
 
-1. 出现与 CLI 平级的第二个业务入口（HTTP / RPC / 第二个二进制）——`bin/mcp.mjs` 是 CLI 前端，不触发本条。
+1. 出现与 CLI 平级的第二个业务入口（HTTP / RPC / 第二个二进制）——`packages/cli/bin/mcp.mjs` 是 CLI 前端，不触发本条。
 2. 插件宿主与 CLI 不再同进程——同进程分发失去前提，代价表整章重算。
 3. 宿主的 `agent/pre-step` / `agent/turn-stopping` / `agent/disposed` 被移除或改名，或「每插件一个监听器」
    的约束被放开（放开则「钩子单独成层」重新可行）。

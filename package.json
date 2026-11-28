@@ -13,8 +13,8 @@
     "url": "https://github.com/Han-Haocheng/project-flow.git"
   },
   "bin": {
-    "flow": "./bin/flow.mjs",
-    "flow-mcp": "./bin/mcp.mjs"
+    "flow": "./packages/cli/bin/flow.mjs",
+    "flow-mcp": "./packages/cli/bin/mcp.mjs"
   },
   "exports": {
     ".": "./packages/dsh-plugin/index.js",
@@ -31,7 +31,7 @@
     "README.md",
     "CONTRACT.md",
     "packages/core/lib/",
-    "bin/",
+    "packages/cli/",
     "test/",
     "skills/",
     "docs/module-boundaries.md",

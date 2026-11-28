@@ -8,7 +8,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
-const BIN = path.resolve(HERE, '..', 'bin', 'flow.mjs')
+const BIN = path.resolve(HERE, '..', 'packages', 'cli', 'bin', 'flow.mjs')
 const TEMP_ROOTS = []
 
 after(() => {
@@ -18,7 +18,7 @@ after(() => {
 })
 
 import { initProject } from '../packages/core/lib/core.mjs'
-import { shortSha } from '../packages/core/lib/cli/shared.mjs'
+import { shortSha } from '../packages/cli/lib/cli/shared.mjs'
 
 function fresh(label) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'flow-compact-' + label + '-'))

@@ -36,7 +36,7 @@ const STORE_PREFIX = '.agents/flow/'
  * 源码/测试路径：这些一旦和台账同提交，就无法用「只回退台账」或「只回退代码」的
  * 单笔 revert 止损。
  */
-const CODE_PREFIXES = ['packages/core/lib/', 'bin/', 'test/', '.selftest/', 'skills/', 'scripts/']
+const CODE_PREFIXES = ['packages/core/lib/', 'packages/cli/', 'test/', '.selftest/', 'skills/', 'scripts/']
 const CODE_FILES = new Set([
   'index.js',
   'client.js',

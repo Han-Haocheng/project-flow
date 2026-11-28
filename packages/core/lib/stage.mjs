@@ -16,7 +16,7 @@
  * (the ledger backfill is a separate, explicit CLI step).
  *
  * Single source of truth: every caller (`lib/tasks/records.mjs` 的投影与门禁、
- * `bin/flow.mjs` 的 next/help) imports the ids/derivation from here; nothing else
+ * `packages/cli/bin/flow.mjs` 的 next/help) imports the ids/derivation from here; nothing else
  * in the repo may restate this table.
  */
 import { invalid, isPlainObject } from './util.mjs'

@@ -1,4 +1,4 @@
-// 描述台账命令实现（自 bin/flow.mjs 原样搬出）
+// 描述台账命令实现（自 packages/cli/bin/flow.mjs 原样搬出）
 //
 // `flow desc *`。
 
@@ -6,8 +6,8 @@ import path from 'node:path'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 
 import { CliError, clip, collectWarnings, fmtTime, loadContractFor, out, pad, readJsonValue, readString, requireString, table, textWidth } from './shared.mjs'
-import { createBackup } from '../backup.mjs'
-import { DESCRIPTION_ENFORCE_MODES, contract as backendContract, description } from '../backend/api.mjs'
+import { createBackup } from '../../../core/entry/fs.mjs'
+import { DESCRIPTION_ENFORCE_MODES, contract as backendContract, description } from '../../../core/entry/backend.mjs'
 
 /**
  * `description.enforce`/`enabled` 的展示值。契约层把 `enforce` 定为 `string`
@@ -100,7 +100,7 @@ export function printDescPlan(plan) {
  */
 export async function loadDescModel() {
   try {
-    return await import(new URL('../desc.mjs', import.meta.url).href)
+    return await import(new URL('../../../core/entry/desc.mjs', import.meta.url).href)
   } catch (error) {
     throw new CliError('io', `无法加载描述模型（lib/desc.mjs）：${error?.message || String(error)}`)
   }

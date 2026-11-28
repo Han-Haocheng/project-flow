@@ -5,7 +5,7 @@
 // 由调用方指定为 cli）。本模块不做 host/ctx 装配，也不复制 rename 逻辑。
 
 import { CliError, clip, fmtTime, out, readString, table } from './shared.mjs'
-import { ackInstructions, readInbox } from '../instructions.mjs'
+import { ackInstructions, readInbox } from '../../../core/entry/state.mjs'
 
 /** 人类可读列表：ID / 时间 / 卡 / 内容；空态给可执行提示。 */
 function printList(items, unreadCount) {

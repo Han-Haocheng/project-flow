@@ -28,7 +28,7 @@ import { fileURLToPath } from 'node:url'
 process.env.PROJECT_FLOW_CLAIM_GATE = 'warn'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
-const BIN = path.resolve(HERE, '..', 'bin', 'flow.mjs')
+const BIN = path.resolve(HERE, '..', 'packages', 'cli', 'bin', 'flow.mjs')
 const TEMP_ROOTS = []
 
 const FILE_SEMANTICS = '文件语义：外部后写的这一版（以记录为准接受现状）。'

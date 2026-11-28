@@ -377,7 +377,7 @@ test('前端包结构：四个前端文件没有直读 .agents 的 store 调用�
 
   // 主路径确实是后端 CLI 的 --json 契约，降级路径确实被标注。
   const index = fs.readFileSync(path.join(REPO, 'packages', 'dsh-plugin', 'index.js'), 'utf8')
-  assert.ok(index.includes("join(PACKAGE_ROOT, 'bin', 'flow.mjs')"), '必须 spawn 本包自带的 bin/flow.mjs')
+  assert.ok(index.includes("join(PACKAGE_ROOT, 'packages', 'cli', 'bin', 'flow.mjs')"), '必须 spawn 本包自带的 packages/cli/bin/flow.mjs')
   assert.ok(index.includes("'state', '--json'"), '主路径 must be flow state --json')
   assert.ok(index.includes('degraded = true'), '降级结果必须标 degraded')
   assert.ok(index.includes('cli-unavailable'), '降级原因必须写明是 CLI 不可用')

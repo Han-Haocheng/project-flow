@@ -16,10 +16,10 @@
 // 后静默失效（MCP 客户端只看到子进程退出），而兼容转发只多一行弃用提示。
 
 import process from 'node:process'
-import { main } from '../packages/core/lib/cli/mcp-server.mjs'
+import { main } from '../lib/cli/mcp-server.mjs'
 
 process.stderr.write(
-  'project-flow: bin/mcp.mjs / `flow-mcp` 已弃用，请改用 `flow mcp-serve`（同一实现、同一份 core）\n',
+  'project-flow: packages/cli/bin/mcp.mjs / `flow-mcp` 已弃用，请改用 `flow mcp-serve`（同一实现、同一份 core）\n',
 )
 
 process.exitCode = await main()

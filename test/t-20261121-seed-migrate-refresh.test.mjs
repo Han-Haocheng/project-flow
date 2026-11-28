@@ -7,7 +7,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 const HERE = path.dirname(fileURLToPath(import.meta.url))
-const BIN = path.resolve(HERE, '..', 'bin', 'flow.mjs')
+const BIN = path.resolve(HERE, '..', 'packages', 'cli', 'bin', 'flow.mjs')
 const TEMP = []
 after(() => { for (const d of TEMP) { try { fs.rmSync(d, { recursive: true, force: true }) } catch {} } })
 import { addGate, initProject, loadContract } from '../packages/core/lib/core.mjs'
@@ -17,9 +17,9 @@ function fresh() {
   initProject(root, { name: 'refresh', noGates: true })
   const { contract } = loadContract(root)
   addGate(root, contract, { id: 'precommit', title: 'p', phase: 'commit', steps: [
-    { id: 'description', run: 'node bin/flow.mjs check description', expect: 'exit 0' },
-    { id: 'card-format (warn)', run: 'node bin/flow.mjs check description', expect: 'exit 0' },
-    { id: 'docs-sync (warn)', run: 'node bin/flow.mjs gate docs-sync --warn-only', expect: 'exit 0' },
+    { id: 'description', run: 'node packages/cli/bin/flow.mjs check description', expect: 'exit 0' },
+    { id: 'card-format (warn)', run: 'node packages/cli/bin/flow.mjs check description', expect: 'exit 0' },
+    { id: 'docs-sync (warn)', run: 'node packages/cli/bin/flow.mjs gate docs-sync --warn-only', expect: 'exit 0' },
     { id: 'custom-step', run: 'echo custom', expect: 'exit 0' },
   ] })
   return { root, contract }

@@ -26,7 +26,7 @@ export const ROOT_PROPERTY = {
   description: 'Project root (absolute or relative). Defaults to the session working directory.',
 }
 export const ID_PROPERTY = { type: 'string', description: 'Record id, e.g. E-20261028-01 or T-20261028-01.' }
-export const EMPTY_STORE_NOTE = 'no flow store in this workspace; run: node bin/flow.mjs init'
+export const EMPTY_STORE_NOTE = 'no flow store in this workspace; run: node packages/cli/bin/flow.mjs init'
 
 /** List caps and write timeouts the `flow_*` tools share (one source, no drift). */
 export const MAX_TOOL_ITEMS = 200
@@ -107,7 +107,7 @@ export function makeToolRoot({ service }) {
 export function makeRequireStore({ hasStore }) {
   return function requireStore(root) {
     if (hasStore(root) === false) {
-      throw new Error(`project flow store not found in ${root}; run: node bin/flow.mjs init`)
+      throw new Error(`project flow store not found in ${root}; run: node packages/cli/bin/flow.mjs init`)
     }
   }
 }
@@ -712,7 +712,7 @@ function renderFlowStatus(name, value, hint) {
     ),
   ]
   lines.push(`  root：${cellText(value.root)}`)
-  lines.push(`  store：${value.store === true ? '已初始化' : '缺失（先 node bin/flow.mjs init）'}`)
+  lines.push(`  store：${value.store === true ? '已初始化' : '缺失（先 node packages/cli/bin/flow.mjs init）'}`)
   const source = cellText(contract.source)
   if (source !== '') {
     const bits = [source]

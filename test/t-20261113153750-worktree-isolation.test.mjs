@@ -21,7 +21,7 @@ import { fileURLToPath } from 'node:url'
 import { addTask, initProject, loadContract } from '../packages/core/lib/core.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
-const BIN = path.resolve(HERE, '..', 'bin', 'flow.mjs')
+const BIN = path.resolve(HERE, '..', 'packages', 'cli', 'bin', 'flow.mjs')
 const BRANCH = 'probe/a0-worktree'
 const DIRTY = 'lib/a0-probe.mjs'
 

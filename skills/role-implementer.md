@@ -21,7 +21,7 @@ metadata:
 2. `flow_task claim <id>`；在 worktree 内作业（有 `--card` 树则进树，不在主树改）。
 3. 实现：先跑最小验证（`node --test <file>`）；改动只落在 scope 内。
 4. 提交：`git add -- <自己的路径>`（禁 `git add -A` / `git add .`）；`git commit -F <消息文件>`（多行不用 shell 引号拼）。
-5. 自查：`node bin/flow.mjs gate run precommit --scope changed`；红就修，不加 `--no-verify`。
+5. 自查：`node packages/cli/bin/flow.mjs gate run precommit --scope changed`；红就修，不加 `--no-verify`。
 6. 回填：`flow_task update <id>` 记 commits；`flow_task art put` 写证据文件路径；交回 lead。
 
 ## 3 产出物写到哪

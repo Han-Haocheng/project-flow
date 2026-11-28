@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const REPO = path.resolve(HERE, '..')
-const BIN = path.join(REPO, 'bin', 'flow.mjs')
+const BIN = path.join(REPO, 'packages', 'cli', 'bin', 'flow.mjs')
 
 import { addGate, initProject, loadContract } from '../packages/core/lib/core.mjs'
 

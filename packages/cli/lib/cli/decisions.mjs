@@ -1,9 +1,9 @@
-// 决策命令实现（自 bin/flow.mjs 原样搬出）
+// 决策命令实现（自 packages/cli/bin/flow.mjs 原样搬出）
 //
 // `flow decision *` 与会话归属判定。
 
 import { CliError, clip, collectWarnings, loadContractFor, out, printListFooter, printRecord, readPositiveInteger, readString, requireString, sliceForHuman, table } from './shared.mjs'
-import { decisions, heartbeats } from '../backend/api.mjs'
+import { decisions, heartbeats } from '../../../core/entry/backend.mjs'
 
 /** `id=label>>impact` (same shape family as `gate add --step`). Core validates the content. */
 export function parseDecisionOption(raw) {
@@ -157,7 +157,7 @@ export async function cmdDecision(ctx, sub) {
        is loaded lazily like core, so a package missing it reports through the
        same io path instead of breaking every command. An apply failure must not
        fail the answer; it surfaces as a warning. */
-    const veto = await import(new URL('../veto.mjs', import.meta.url).href)
+    const veto = await import(new URL('../../../core/entry/state.mjs', import.meta.url).href)
     const applied = veto.answerDecisionAndApply(ctx.root, contract, id, patch)
     const record = applied.decision
     if (applied.vetoWarning !== undefined) {

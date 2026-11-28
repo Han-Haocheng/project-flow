@@ -23,11 +23,11 @@ import {
   mcpToolList,
   parseServerArgs,
   resolveRoot,
-} from '../packages/core/lib/cli/mcp-server.mjs'
+} from '../packages/cli/lib/cli/mcp-server.mjs'
 import { createOrchestrator } from '../packages/core/lib/mcp/orchestrator.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
-const BIN = path.resolve(HERE, '..', 'bin', 'mcp.mjs')
+const BIN = path.resolve(HERE, '..', 'packages', 'cli', 'bin', 'mcp.mjs')
 const TEMP_ROOTS = []
 
 after(() => {
@@ -204,7 +204,7 @@ test('MCP 编排：queued 任务被 runner 领取并推进到 working 阶段', a
 })
 
 // ------------------------------------------------------------ 进程入口
-test('MCP 入口：bin/mcp.mjs 可收发并随 stdin 关闭退出', async () => {
+test('MCP 入口：packages/cli/bin/mcp.mjs 可收发并随 stdin 关闭退出', async () => {
   const root = freshProject('entry')
   const child = spawn(process.execPath, [BIN, '--root', root], { stdio: ['pipe', 'pipe', 'pipe'] })
   let stdout = ''
@@ -247,18 +247,18 @@ test('MCP 帮助/版本：进程直接退出 0', () => {
 
 // ------------------------------------------------- 单可执行（T-20261112154655）
 //
-// 后端只保留一个可执行 `flow`；MCP 降为 `flow mcp-serve` 子命令，bin/mcp.mjs 只做
+// 后端只保留一个可执行 `flow`；MCP 降为 `flow mcp-serve` 子命令，packages/cli/bin/mcp.mjs 只做
 // 兼容别名。这三条断言钉住：bin 面只有 flow、两个入口同源、子命令真的跑协议。
 
-const FLOW_BIN = path.resolve(HERE, '..', 'bin', 'flow.mjs')
+const FLOW_BIN = path.resolve(HERE, '..', 'packages', 'cli', 'bin', 'flow.mjs')
 
 test('单可执行：package.json 只导出 flow，MCP 是 CLI 的 mcp-serve 子命令', () => {
   const pkg = JSON.parse(fs.readFileSync(path.resolve(HERE, '..', 'package.json'), 'utf8'))
   // 主入口只有 flow；flow-mcp 保留为兼容别名（已发布过的命令名不能静默失效）。
   assert.deepEqual(Object.keys(pkg.bin), ['flow', 'flow-mcp'])
-  assert.equal(pkg.bin.flow, './bin/flow.mjs')
-  assert.equal(pkg.bin['flow-mcp'], './bin/mcp.mjs', '兼容别名必须指回转发入口')
-  assert.ok(fs.existsSync(path.join(HERE, '..', 'bin', 'mcp.mjs')), '兼容入口文件不得只剩 bin 映射')
+  assert.equal(pkg.bin.flow, './packages/cli/bin/flow.mjs')
+  assert.equal(pkg.bin['flow-mcp'], './packages/cli/bin/mcp.mjs', '兼容别名必须指回转发入口')
+  assert.ok(fs.existsSync(path.join(HERE, '..', 'packages', 'cli', 'bin', 'mcp.mjs')), '兼容入口文件不得只剩 bin 映射')
 
   const flowSource = fs.readFileSync(FLOW_BIN, 'utf8')
   // 分流点在参数解析/核心加载之前：stdio 协议期间 stdout 不能混入 CLI 输出；
@@ -277,8 +277,8 @@ test('单可执行：flow mcp-serve 与 flow-mcp 帮助同源，stdio 协议走�
   const viaSub = spawnSync(process.execPath, [FLOW_BIN, 'mcp-serve', '--help'], { encoding: 'utf8' })
   assert.equal(viaSub.status, 0, viaSub.stderr)
   assert.match(viaSub.stdout, /MCP server/)
-  // 从 flow mcp-serve 进来时，帮助必须教这条命令，而不是旧入口 node bin/mcp.mjs。
-  assert.equal(viaSub.stdout.includes('node bin/mcp.mjs'), false, 'flow mcp-serve 的帮助不得再指向旧入口')
+  // 从 flow mcp-serve 进来时，帮助必须教这条命令，而不是旧入口 node packages/cli/bin/mcp.mjs。
+  assert.equal(viaSub.stdout.includes('node packages/cli/bin/mcp.mjs'), false, 'flow mcp-serve 的帮助不得再指向旧入口')
   assert.match(viaSub.stdout, /flow mcp-serve \[--root/)
 
   const viaAlias = spawnSync(process.execPath, [BIN, '--help'], { encoding: 'utf8' })
@@ -286,7 +286,7 @@ test('单可执行：flow mcp-serve 与 flow-mcp 帮助同源，stdio 协议走�
   // 同一份 USAGE：唯一差别是入口名（flow mcp-serve 用自己的命令名，旧入口写自己的文件名）。
   assert.equal(
     viaSub.stdout.trimEnd(),
-    viaAlias.stdout.trimEnd().replace('node bin/mcp.mjs', 'flow mcp-serve'),
+    viaAlias.stdout.trimEnd().replace('node packages/cli/bin/mcp.mjs', 'flow mcp-serve'),
     '两个入口的帮助必须来自同一份 USAGE（仅入口名 rebrand）',
   )
   assert.match(viaAlias.stderr, /已弃用/, '旧入口的弃用提示只写 stderr')
@@ -329,8 +329,8 @@ test('单可执行：flow --help 列出 mcp-serve 入口', () => {
 })
 
 // T-20261128105323：MCP 侧 CLI 入口可注入（monorepo P0），默认值不变。
-test('cliEntryPath：默认指向仓库 bin/flow.mjs；PROJECT_FLOW_CLI_BIN 注入后 runCli 真的调用它', async () => {
-  const expected = path.resolve(HERE, '..', 'bin', 'flow.mjs')
+test('cliEntryPath：默认指向仓库 packages/cli/bin/flow.mjs；PROJECT_FLOW_CLI_BIN 注入后 runCli 真的调用它', async () => {
+  const expected = path.resolve(HERE, '..', 'packages', 'cli', 'bin', 'flow.mjs')
   assert.equal(cliEntryPath({}), expected, '默认值必须与历史一致')
   assert.equal(fs.existsSync(cliEntryPath({})), true, '默认入口必须存在：' + cliEntryPath({}))
 

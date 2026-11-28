@@ -116,7 +116,7 @@ export function buildDefinition(deps) {
           root,
           store: false,
           gates: [],
-          note: 'gate definitions live in the .agents/flow store; run: node bin/flow.mjs init',
+          note: 'gate definitions live in the .agents/flow store; run: node packages/cli/bin/flow.mjs init',
         }
       }
       requireStore(root)

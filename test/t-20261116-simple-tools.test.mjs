@@ -21,9 +21,9 @@ function repo(label, mode) {
   spawnSync('git', ['-C', root, 'add', '.'])
   spawnSync('git', ['-C', root, '-c', 'user.email=a@b', '-c', 'user.name=a', 'commit', '-qm', 'init'])
   if (mode !== undefined) {
-    spawnSync(process.execPath, [path.resolve('bin/flow.mjs'), 'init', '--no-gates'], { cwd: root })
-    if (mode === 'simple') spawnSync(process.execPath, [path.resolve('bin/flow.mjs'), 'mode', 'simple'], { cwd: root })
-    else spawnSync(process.execPath, [path.resolve('bin/flow.mjs'), 'mode', 'set', 'multi'], { cwd: root })
+    spawnSync(process.execPath, [path.resolve('packages/cli/bin/flow.mjs'), 'init', '--no-gates'], { cwd: root })
+    if (mode === 'simple') spawnSync(process.execPath, [path.resolve('packages/cli/bin/flow.mjs'), 'mode', 'simple'], { cwd: root })
+    else spawnSync(process.execPath, [path.resolve('packages/cli/bin/flow.mjs'), 'mode', 'set', 'multi'], { cwd: root })
   }
   return root
 }

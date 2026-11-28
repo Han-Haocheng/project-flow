@@ -8,7 +8,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
-const BIN = path.resolve(HERE, '..', 'bin', 'flow.mjs')
+const BIN = path.resolve(HERE, '..', 'packages', 'cli', 'bin', 'flow.mjs')
 const TEMP_ROOTS = []
 
 after(() => {
@@ -55,7 +55,7 @@ test('受控文件改动：红文案含可复制命令；执行命令（无需 -
   const red = runCli(root, ['gate', 'rules'])
   assert.equal(red.code, 1, red.stdout + red.stderr)
   assert.match(red.stdout, /✗ 1 处受控文件改动未留痕：docs\/module-domain\.json/)
-  assert.match(red.stdout, /留痕：node bin\/flow\.mjs gate rules --record --paths docs\/module-domain\.json/)
+  assert.match(red.stdout, /留痕：node packages\/cli\/bin\/flow\.mjs gate rules --record --paths docs\/module-domain\.json/)
   assert.match(red.stdout, /不是跳过检查/)
 
   const record = runCli(root, ['gate', 'rules', '--record', '--paths', 'docs/module-domain.json'])

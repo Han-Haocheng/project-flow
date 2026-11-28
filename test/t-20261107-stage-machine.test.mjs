@@ -48,7 +48,7 @@ function seedClaims(root, contract, id) {
 }
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
-const BIN = path.resolve(HERE, '..', 'bin', 'flow.mjs')
+const BIN = path.resolve(HERE, '..', 'packages', 'cli', 'bin', 'flow.mjs')
 const TEMP_ROOTS = []
 
 after(() => {
@@ -497,7 +497,7 @@ test('⑦ 非法 stage：invalid 且文案列出九值；CLI 的 invalid 映射�
     assert.ok(error.message.includes(nineValues), '错误文案必须按顺序列出九值')
   }
 
-  // CLI：stage 还没有 flag（本卡写域禁改 bin/flow.mjs），所以用**同一条 invalid 映射**
+  // CLI：stage 还没有 flag（本卡写域禁改 packages/cli/bin/flow.mjs），所以用**同一条 invalid 映射**
   // 验证退出码：status 的非法值走的是同一个 `FlowError('invalid')` 通道 → exit 2。
   const cli = runCli(root, ['task', 'update', task.id, '--status', 'bogus', '--json'])
   assert.equal(cli.code, 2, cli.stdout + cli.stderr)

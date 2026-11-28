@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const REPO = path.resolve(HERE, '..')
-const BIN = path.join(REPO, 'bin', 'flow.mjs')
+const BIN = path.join(REPO, 'packages', 'cli', 'bin', 'flow.mjs')
 
 import { ensureLineWorktree, lineNameForTask, worktreeNaming } from '../packages/core/lib/worktree.mjs'
 
@@ -129,7 +129,7 @@ test('合前门禁红：merge 拒绝且主线不变（门禁是唯一合流闸�
   const root = freshRepo('gate-red')
   assert.equal(runNode(root, ['worktree', 'new', 'line-red']).code, 0)
   commitIn(root, 'line-red', 'src/red.txt', 'red\n', 'feat: red')
-  // 建树要求主树 clean，所以 bin/flow.mjs 软链放在建树之后再建（合流不要求 clean）。
+  // 建树要求主树 clean，所以 packages/cli/bin/flow.mjs 软链放在建树之后再建（合流不要求 clean）。
   fs.mkdirSync(path.join(root, 'bin'), { recursive: true })
   fs.symlinkSync(BIN, path.join(root, 'bin', 'flow.mjs'))
   const before = git(root, ['rev-parse', 'HEAD']).stdout.trim()

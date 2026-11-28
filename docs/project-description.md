@@ -19,22 +19,22 @@ graph LR
   n63["tui-host.js"]
   n64["tui-panel.js"]
   subgraph bin
-    n0["bin/flow.mjs"]
+    n0["packages/cli/bin/flow.mjs"]
   end
   subgraph lib
     n5["packages/core/lib/atomic.mjs"]
     n6["packages/core/lib/backup.mjs"]
     n7["packages/core/lib/capture.mjs"]
     n8["packages/core/lib/checks.mjs"]
-    n9["packages/core/lib/cli/check.mjs"]
-    n10["packages/core/lib/cli/decisions.mjs"]
-    n11["packages/core/lib/cli/desc.mjs"]
-    n12["packages/core/lib/cli/exp.mjs"]
-    n13["packages/core/lib/cli/gates.mjs"]
-    n14["packages/core/lib/cli/heartbeat.mjs"]
-    n15["packages/core/lib/cli/misc.mjs"]
-    n16["packages/core/lib/cli/shared.mjs"]
-    n17["packages/core/lib/cli/tasks.mjs"]
+    n9["packages/cli/lib/cli/check.mjs"]
+    n10["packages/cli/lib/cli/decisions.mjs"]
+    n11["packages/cli/lib/cli/desc.mjs"]
+    n12["packages/cli/lib/cli/exp.mjs"]
+    n13["packages/cli/lib/cli/gates.mjs"]
+    n14["packages/cli/lib/cli/heartbeat.mjs"]
+    n15["packages/cli/lib/cli/misc.mjs"]
+    n16["packages/cli/lib/cli/shared.mjs"]
+    n17["packages/cli/lib/cli/tasks.mjs"]
     n18["packages/core/lib/commands.mjs"]
     n19["packages/core/lib/core.mjs"]
     n20["packages/core/lib/decisions/records.mjs"]
@@ -297,7 +297,7 @@ graph LR
 
 ## 3 文件与模块
 
-### 3.1 bin/flow.mjs
+### 3.1 packages/cli/bin/flow.mjs
 
 project-flow 的唯一 CLI 入口（package.json 的 bin 字段），由 skills 与测试以子进程方式调用：解析 argv、按命令分派、格式化人类/--json 输出，并把错误映射成 0/1/2/3/4 退出码。它不直接读写 .dsh/flow 台账——存储、校验与门禁执行全部懒加载委托 packages/core/lib/core.mjs（脚本检查另走 packages/core/lib/checks.mjs）——因此台账语义变更应落在 core/desc，而不是这个文件。
 
@@ -384,7 +384,7 @@ graph LR
 | top | RAW_CATALOG 固定四个检查及其解释器与参数契约，getCheck/listChecks 对外暴露；buildInvocation 只做参数合法性校验（未知检查、缺 --allow/--marker/--file/--type 一律 usage 报错），不触碰文件系统。 | DEFAULT_TIMEOUT_SECONDS、MAX_CAPTURE_BYTES、SCRIPTS_REL、SCRIPTS_DIR、DOC_TYPES、CHECK_EXIT_BY_CODE、RAW_CATALOG、CHECKS、scriptsDir、listChecks、getCheck、usageError、normalizeAllows、buildInvocation、CheckError |
 | section-1 | runCheck 先确认脚本存在、根目录是目录，再 spawn 并在超时后杀进程树；stdout/stderr 各只留最后 8 KiB，退出码统一映射为 0/1/2/3/4，win32 在 taskkill 后仍有 2s grace 兜底 resolve，绝不让检查永久挂起。 | createTail、writeThrough、superviseCheckChild、runCheck |
 
-### 3.10 packages/core/lib/cli/check.mjs
+### 3.10 packages/cli/lib/cli/check.mjs
 
 check 子命令实现：list/staged/release-baseline/state/doc 与内置 decisions/experiments/tasks/description 检查；脚本检查走 runner。
 
@@ -392,7 +392,7 @@ check 子命令实现：list/staged/release-baseline/state/doc 与内置 decisio
 |---|---|---|
 | check | cmdCheck 分派（BUILTIN_CHECKS 由入口传入）；loadChecks 读契约里的脚本检查；各内置检查把 core 的判定翻译成退出码。 | loadChecks、cmdCheck、runCheckDecisions、runCheckExperiments、runCheckTasks、runCheckDescription |
 
-### 3.11 packages/core/lib/cli/decisions.mjs
+### 3.11 packages/cli/lib/cli/decisions.mjs
 
 decision 子命令实现：ask/list/show/answer/withdraw/gc；选项解析与会话挂起信息展示。
 
@@ -400,7 +400,7 @@ decision 子命令实现：ask/list/show/answer/withdraw/gc；选项解析与会
 |---|---|---|
 | decisions | cmdDecision 分派；parseDecisionOption 解析选项；decisionSessionInfo/decisionSuspended 提供会话上下文；printDecisionList 列表输出。 | parseDecisionOption、decisionSessionInfo、decisionSuspended、printDecisionList、cmdDecision |
 
-### 3.12 packages/core/lib/cli/desc.mjs
+### 3.12 packages/cli/lib/cli/desc.mjs
 
 desc 子命令实现：status/build/show/set/plan/apply/render，写操作全部经 core 的锁内编排。
 
@@ -408,7 +408,7 @@ desc 子命令实现：status/build/show/set/plan/apply/render，写操作全部
 |---|---|---|
 | desc | cmdDesc 分派与全部 desc 输出助手；语义/计划输入的 JSON 读取与校验。 | descModeOf、descInsideRoot、descRelativeLabel、descTreeLines、descPlanShape、printDescPlan、loadDescModel、descPlanTemplate、cmdDesc |
 
-### 3.13 packages/core/lib/cli/exp.mjs
+### 3.13 packages/cli/lib/cli/exp.mjs
 
 exp 子命令实现：七字段校验、树形展示、review/productize/cleanup 的分流提示；写盘全部经 core。
 
@@ -416,7 +416,7 @@ exp 子命令实现：七字段校验、树形展示、review/productize/cleanup
 |---|---|---|
 | exp | cmdExp 处理 list/show/tree/add/update/review/productize/cleanup/rm；字段解析与人类/JSON 输出。 | splitEntries、experimentSeven、cmdExp |
 
-### 3.14 packages/core/lib/cli/gates.mjs
+### 3.14 packages/cli/lib/cli/gates.mjs
 
 gate 子命令实现：定义增删改查、启停、按 phase 运行与运行日志查看；执行在 core.runGate。
 
@@ -424,7 +424,7 @@ gate 子命令实现：定义增删改查、启停、按 phase 运行与运行�
 |---|---|---|
 | gates | cmdGate 分派；printGate/printRun/printGatePhaseRun 输出运行结果与步骤状态。 | cmdGate、printGate、printRun、printGatePhaseRun |
 
-### 3.15 packages/core/lib/cli/heartbeat.mjs
+### 3.15 packages/cli/lib/cli/heartbeat.mjs
 
 heartbeat 子命令实现：start/update/end/list/status/rm/gc；会话头解析、心跳根定位与 status 块渲染。
 
@@ -432,7 +432,7 @@ heartbeat 子命令实现：start/update/end/list/status/rm/gc；会话头解析
 |---|---|---|
 | heartbeat | cmdHeartbeat 分派；readSessionHeader/zstd/sessionOrigin 解析会话；printHeartbeatList 与 status 块输出；写操作经 core 的心跳 API。 | readSessionHeader、zstdText、sessionOriginOf、assertMainSessionHeartbeat、heartbeatWorkspaceOf、fmtAge、shortSession、fmtClaims、printHeartbeat、HEARTBEAT_STACK_ROWS、heartbeatStatusBlock、loadCapture、statusBlockOf、printStatusBlock、printHeartbeatList、cmdHeartbeat |
 
-### 3.16 packages/core/lib/cli/misc.mjs
+### 3.16 packages/cli/lib/cli/misc.mjs
 
 杂项命令：init/status/backup/doctor 与 --help 用法文本；status 汇总台账计数、心跳与最近记录。
 
@@ -440,7 +440,7 @@ heartbeat 子命令实现：start/update/end/list/status/rm/gc；会话头解析
 |---|---|---|
 | misc | USAGE 常量；cmdInit/cmdStatus/cmdBackup/cmdDoctor；countsOf/byteText 计数与字节格式化。 | USAGE、STATUS_HEARTBEAT_ROWS、cmdInit、unreadableTail、countsOf、cmdStatus、byteText、cmdBackup、cmdDoctor |
 
-### 3.17 packages/core/lib/cli/shared.mjs
+### 3.17 packages/cli/lib/cli/shared.mjs
 
 CLI 共用层：错误类型、--json 信封、root 解析、表格/时间格式化、warnings 与记录打印；所有命令模块共用，不 import core 的业务规则。
 
@@ -448,7 +448,7 @@ CLI 共用层：错误类型、--json 信封、root 解析、表格/时间格式
 |---|---|---|
 | shared | CliError 与退出码映射素材、out/errOut/emitJson 信封、read*/parseStep 参数读取、printRecord/printTree/confirmDelete 输出助手。 | CliError、jsonMode、setJsonMode、pendingWarnings、coreRef、setCoreRef、out、errOut、emitJson、charWidth、textWidth、pad、clip、table、fmtTime、fmtDuration、collectWarnings、drainCoreWarnings、loadContractFor、printWarnings、readString、readInteger、readPositiveInteger、readJsonObject、readJsonValue、readList、requireString、parseStep、printRecord、printTree、confirmDelete |
 
-### 3.18 packages/core/lib/cli/tasks.mjs
+### 3.18 packages/cli/lib/cli/tasks.mjs
 
 task 子命令实现：list/show/add/update/rm/archive/sweep/normalize/link/unlink，以及 next（查表下一步）与 verify（跑 acceptance 并回填）。
 
@@ -466,7 +466,7 @@ task 子命令实现：list/show/add/update/rm/archive/sweep/normalize/link/unli
 
 ### 3.20 packages/core/lib/core.mjs
 
-flow store 的唯一写者与核心实现：契约解析、store 锁与原子写、实验/任务/门禁/决策/心跳/描述台账的校验与 CRUD 都收敛在这里，CLI（bin/flow.mjs）、flow_* 工具与只读面板共享它的导出。它只依赖 node 内置模块和 packages/core/lib/{util,paths,atomic,lock,runner,stage,proc,desc}.mjs，不依赖 packages/core/lib/checks.mjs，也不允许被 packages/core/lib/desc.mjs 反向引用。
+flow store 的唯一写者与核心实现：契约解析、store 锁与原子写、实验/任务/门禁/决策/心跳/描述台账的校验与 CRUD 都收敛在这里，CLI（packages/cli/bin/flow.mjs）、flow_* 工具与只读面板共享它的导出。它只依赖 node 内置模块和 packages/core/lib/{util,paths,atomic,lock,runner,stage,proc,desc}.mjs，不依赖 packages/core/lib/checks.mjs，也不允许被 packages/core/lib/desc.mjs 反向引用。
 
 ```mermaid
 graph LR
@@ -490,7 +490,7 @@ graph LR
 
 ### 3.22 packages/core/lib/desc.mjs
 
-packages/core/lib/desc.mjs 是「项目描述台账」的模型层：只做纯计算与只读文件系统访问——路径/glob 归一、扫描结果到记录的建记录与对账、补丁与计划的归一核对、模块边推导、确定性 Markdown 渲染、git 降级探测都在这里，任何写盘（锁内编排 + 原子写）都不在本文件。它被 packages/core/lib/core.mjs 以 desc.* 整体消费、被 bin/flow.mjs 的 `desc plan --template` 懒加载；依赖方向固定 core → desc → source-scan/util，本模块不得 import core。
+packages/core/lib/desc.mjs 是「项目描述台账」的模型层：只做纯计算与只读文件系统访问——路径/glob 归一、扫描结果到记录的建记录与对账、补丁与计划的归一核对、模块边推导、确定性 Markdown 渲染、git 降级探测都在这里，任何写盘（锁内编排 + 原子写）都不在本文件。它被 packages/core/lib/core.mjs 以 desc.* 整体消费、被 packages/cli/bin/flow.mjs 的 `desc plan --template` 懒加载；依赖方向固定 core → desc → source-scan/util，本模块不得 import core。
 
 ```mermaid
 graph LR
@@ -937,7 +937,7 @@ flow_task 工具定义（从 index.js 原样移出），覆盖 list/show/add/upd
 
 ### 3.55 packages/core/lib/util.mjs
 
-flow store 的低层原语：稳定的 FlowError 错误类型、普通对象与深拷贝、本地时间戳格式化、按上限收集的警告通道、每进程单调的临时名后缀。core 重导出全部公开名，本模块不读写文件也不联网；pad 与 bin/flow.mjs 的同名函数契约不同，不能合并。
+flow store 的低层原语：稳定的 FlowError 错误类型、普通对象与深拷贝、本地时间戳格式化、按上限收集的警告通道、每进程单调的临时名后缀。core 重导出全部公开名，本模块不读写文件也不联网；pad 与 packages/cli/bin/flow.mjs 的同名函数契约不同，不能合并。
 
 ```mermaid
 graph LR

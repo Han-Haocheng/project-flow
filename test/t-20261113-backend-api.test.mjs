@@ -27,15 +27,15 @@ const REPO = path.resolve(HERE, '..')
 const API_FILE = 'packages/core/lib/backend/api.mjs'
 /** 切片 1+2 已迁到 api 的 adapter / 域助手：不得再 import core、摸 ctx.core。 */
 const MIGRATED = [
-  'packages/core/lib/cli/check.mjs',
-  'packages/core/lib/cli/state.mjs',
-  'packages/core/lib/cli/tasks.mjs',
-  'packages/core/lib/cli/exp.mjs',
-  'packages/core/lib/cli/gates.mjs',
-  'packages/core/lib/cli/decisions.mjs',
-  'packages/core/lib/cli/heartbeat.mjs',
-  'packages/core/lib/cli/desc.mjs',
-  'packages/core/lib/cli/misc.mjs',
+  'packages/cli/lib/cli/check.mjs',
+  'packages/cli/lib/cli/state.mjs',
+  'packages/cli/lib/cli/tasks.mjs',
+  'packages/cli/lib/cli/exp.mjs',
+  'packages/cli/lib/cli/gates.mjs',
+  'packages/cli/lib/cli/decisions.mjs',
+  'packages/cli/lib/cli/heartbeat.mjs',
+  'packages/cli/lib/cli/desc.mjs',
+  'packages/cli/lib/cli/misc.mjs',
   'packages/core/lib/team-sync.mjs',
   'packages/core/lib/veto.mjs',
   'packages/dsh-plugin/tools/tasks.mjs',
@@ -47,10 +47,10 @@ const MIGRATED = [
   'packages/dsh-plugin/host/session.mjs',
   'packages/dsh-plugin/host/enforce.mjs',
   'packages/dsh-plugin/host/team.mjs',
-  'packages/core/lib/cli/mcp-server.mjs',
+  'packages/cli/lib/cli/mcp-server.mjs',
 ]
 /** 已迁文件中唯一不 import api 的例外（面板读网关，切片 1 裁定）。 */
-const NO_API_IMPORT_EXCEPTIONS = new Set(['packages/core/lib/cli/state.mjs'])
+const NO_API_IMPORT_EXCEPTIONS = new Set(['packages/cli/lib/cli/state.mjs'])
 /** 全库唯一允许直接 import core 的文件（MCP 已于 T-20261113131413 收进 api）。 */
 const CORE_IMPORT_ALLOWLIST = new Set([API_FILE])
 const TEMP_ROOTS = []
@@ -139,31 +139,31 @@ test('结构：api 是 core 的唯一 adapter 入口；已迁文件只 import ap
   }
 
   // lib/cli 全目录：除 MCP 文件外不得出现 core import（防止"没列进 MIGRATED 的新文件"漏网）。
-  const cliFiles = fs.readdirSync(path.join(REPO, 'packages', 'core', 'lib', 'cli')).filter((name) => name.endsWith('.mjs'))
-  assert.ok(cliFiles.length >= 8, `packages/core/lib/cli 文件数异常（${cliFiles.length}），断言会假绿`)
+  const cliFiles = fs.readdirSync(path.join(REPO, 'packages', 'cli', 'lib', 'cli')).filter((name) => name.endsWith('.mjs'))
+  assert.ok(cliFiles.length >= 8, `packages/cli/lib/cli 文件数异常（${cliFiles.length}），断言会假绿`)
   const cliOffenders = cliFiles
-    .map((name) => `packages/core/lib/cli/${name}`)
+    .map((name) => `packages/cli/lib/cli/${name}`)
     .filter((rel) => CORE_IMPORT_ALLOWLIST.has(rel) === false)
     .filter((rel) => importSpecifiers(readRepo(rel)).some(isCoreSpecifier))
-  assert.deepEqual(cliOffenders, [], `packages/core/lib/cli 下出现未登记的 core import：${cliOffenders.join(', ')}`)
+  assert.deepEqual(cliOffenders, [], `packages/cli/lib/cli 下出现未登记的 core import：${cliOffenders.join(', ')}`)
 
   // lib/cli 全目录：不得再出现 ctx.core（切片 2 收口；bin 的注入面切片 3 再删）。
   const ctxCoreOffenders = cliFiles
-    .map((name) => `packages/core/lib/cli/${name}`)
+    .map((name) => `packages/cli/lib/cli/${name}`)
     .filter((rel) => /\bctx\.core\b/.test(readRepo(rel)))
-  assert.deepEqual(ctxCoreOffenders, [], `packages/core/lib/cli 下仍在使用 ctx.core：${ctxCoreOffenders.join(', ')}`)
+  assert.deepEqual(ctxCoreOffenders, [], `packages/cli/lib/cli 下仍在使用 ctx.core：${ctxCoreOffenders.join(', ')}`)
 
   // 全库静态/动态 core import：只允许 api 与 MCP 文件（bin 的 URL loader 与
   // state-snapshot 的 CORE_URL 不是 import 说明符，下面单独正例断言它们仍是唯一 loader）。
-  const importers = [...walk('packages/core/lib'), ...walk('bin')]
+  const importers = [...walk('packages/core/lib'), ...walk('packages/cli/bin')]
     .filter((rel) => importSpecifiers(readRepo(rel)).some(isCoreSpecifier))
     .sort()
   assert.deepEqual(importers, [API_FILE], '全库 core import 白名单只剩 api.mjs')
 })
 
 test('结构：bin 的 coreRef/ctx.core 注入面已退场，加载点只剩 api 与 state-snapshot', () => {
-  const bin = readRepo('bin/flow.mjs')
-  const shared = readRepo('packages/core/lib/cli/shared.mjs')
+  const bin = readRepo('packages/cli/bin/flow.mjs')
+  const shared = readRepo('packages/cli/lib/cli/shared.mjs')
   // 判定样本先自证会咬人。
   assert.match('setCoreRef(core)', /\bsetCoreRef\s*\(/)
   assert.doesNotMatch('const ctx = { root }', /\bsetCoreRef\s*\(/)
@@ -176,7 +176,7 @@ test('结构：bin 的 coreRef/ctx.core 注入面已退场，加载点只剩 api
   // warnings 仍是单通道：shared 直接转发 api（其成员就是 core.drainWarnings 本身）。
   assert.match(shared, /backendWarnings\.drainWarnings\(\)/, 'drainCoreWarnings 必须走 api 单通道')
   // MCP 不再自建 core loader（进程内三工具经 api，10 个工具仍走 CLI 子进程）。
-  const mcp = readRepo('packages/core/lib/cli/mcp-server.mjs')
+  const mcp = readRepo('packages/cli/lib/cli/mcp-server.mjs')
   assert.match('const c = loadCore()', /\bloadCore\s*\(/)
   assert.doesNotMatch(mcp, /\bloadCore\s*\(/, 'MCP 不得再自建 core loader')
   assert.deepEqual(importSpecifiers(mcp).filter(isCoreSpecifier), [], 'MCP 不得再 import core')
@@ -195,7 +195,7 @@ test('结构：网关调用只剩 state-snapshot 内部，index 仅保留启动�
   assert.doesNotMatch('api.tasks.listTasks()', GATEWAY_CALL)
 
   // 全库（lib/**、bin/**、index.js）只剩 state-snapshot 自己调用网关。
-  const callers = [...walk('packages/core/lib'), ...walk('bin'), 'packages/dsh-plugin/index.js']
+  const callers = [...walk('packages/core/lib'), ...walk('packages/cli/bin'), 'packages/dsh-plugin/index.js']
     .filter((rel) => GATEWAY_CALL.test(readRepo(rel)))
     .sort()
   assert.deepEqual(callers, ['packages/core/lib/state-snapshot.mjs'], `网关调用者白名单漂移：${callers.join(', ')}`)

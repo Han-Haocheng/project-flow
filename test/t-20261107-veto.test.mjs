@@ -232,7 +232,7 @@ test('自动应用②工具路径：答 delete 后任务自动 done + done_at', 
 
 test('自动应用③ CLI 路径同样自动，且与工具路径结果一致', async () => {
   const { spawnSync } = await import('node:child_process')
-  const cli = path.resolve('bin/flow.mjs')
+  const cli = path.resolve('packages/cli/bin/flow.mjs')
   const run = (root, args) => spawnSync(process.execPath, [cli, '--root', root, ...args], { encoding: 'utf8' })
   const make = (label) => {
     const proj = freshProject(label)

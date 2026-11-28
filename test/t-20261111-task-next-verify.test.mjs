@@ -45,7 +45,7 @@ import { acceptancePlan, recordTaskVerification, verificationStateOf } from '../
 import { vetoSubtask } from '../packages/core/lib/veto.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
-const BIN = path.resolve(HERE, '..', 'bin', 'flow.mjs')
+const BIN = path.resolve(HERE, '..', 'packages', 'cli', 'bin', 'flow.mjs')
 const TEMP_ROOTS = []
 
 after(() => {

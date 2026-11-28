@@ -136,7 +136,7 @@ import {
 // ---------------------------------------------------------------- decisions
 //
 // One decision record stays `open` until the user answers it. The tool below is
-// the model-side writer; bin/flow.mjs drives the same lib/core.mjs API, and the
+// the model-side writer; packages/cli/bin/flow.mjs drives the same lib/core.mjs API, and the
 // per-turn reminder only reads it.
 
 
@@ -254,7 +254,7 @@ export function buildToolDefinitions(deps, settings) {
         const mode = settings !== null && typeof settings === 'object' ? settings.pluginMode : undefined
         /* 未初始化：只保留 flow_status，返回可读下一步，且不读/不写任何记录。 */
         if (mode !== null && typeof mode === 'object' && mode.mode === 'uninitialized') {
-          return { ok: true, mode: 'uninitialized', root, next: typeof mode.reason === 'string' ? mode.reason : '先运行 node bin/flow.mjs init' }
+          return { ok: true, mode: 'uninitialized', root, next: typeof mode.reason === 'string' ? mode.reason : '先运行 node packages/cli/bin/flow.mjs init' }
         }
         const loaded = backendContract.loadContract(root)
         const state = backendContract.readStoreState(root, loaded.contract)

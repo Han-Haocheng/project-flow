@@ -33,11 +33,11 @@ import {
   validateShape,
   contractDocument,
   canonicalEnvelope,
-} from '../packages/core/lib/cli/contract.mjs'
+} from '../packages/cli/lib/cli/contract.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(HERE, '..')
-const BIN = path.join(ROOT, 'bin', 'flow.mjs')
+const BIN = path.join(ROOT, 'packages', 'cli', 'bin', 'flow.mjs')
 const DOC = path.join(ROOT, 'docs', 'cli-contract.md')
 const BIN_SOURCE = fs.readFileSync(BIN, 'utf8')
 
@@ -80,7 +80,7 @@ function run(cwd, args) {
 /** SPEC 表只在 bin 源码里（import 会执行 main），用与 flag-spec 测试相同的解析法。 */
 function specFromSource() {
   const start = BIN_SOURCE.indexOf('export const SPEC = Object.freeze({')
-  assert.ok(start > 0, 'bin/flow.mjs 里找不到 SPEC 表')
+  assert.ok(start > 0, 'packages/cli/bin/flow.mjs 里找不到 SPEC 表')
   const open = BIN_SOURCE.indexOf('{', start)
   let depth = 0
   let end = -1
