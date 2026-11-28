@@ -12,8 +12,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
-import { resolveHeartbeatWorkspace } from '../heartbeats/records.mjs'
-import { isPlainObject } from '../util.mjs'
+import { resolveHeartbeatWorkspace } from './heartbeats/records.mjs'
+import { isPlainObject } from './util.mjs'
 
 export const TRACE_REL = '.agents/flow/tool-trace.jsonl'
 export const TRACE_DEBUG_REL = '.agents/flow/trace-debug.jsonl'

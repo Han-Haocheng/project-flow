@@ -1371,7 +1371,7 @@ test('saga intent ②：spawn 成功后写回执被 CAS 拦住 → intent 留在
 // 自动占用相关 aspect；有界排队（config.aspectLock.waitMs，缺省 1500ms）；等不到**不阻断**，
 // 结果与 warning 里都能看见 pending（谁在占、等了多久）。
 
-const { acquireAspectLock, listAspectLocks } = await import('../packages/core/lib/host/aspect-lock.mjs')
+const { acquireAspectLock, listAspectLocks } = await import('../packages/core/lib/aspect-lock.mjs')
 
 function writeAspectDocs(root, aspects) {
   fs.mkdirSync(path.join(root, 'docs'), { recursive: true })

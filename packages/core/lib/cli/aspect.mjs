@@ -18,7 +18,7 @@ import {
   releaseAspectLock,
   renewAspectLock,
   sweepAspectLocks,
-} from '../host/aspect-lock.mjs'
+} from '../aspect-lock.mjs'
 
 const ASPECT_SUBS = ['list', 'acquire', 'renew', 'release', 'sweep']
 

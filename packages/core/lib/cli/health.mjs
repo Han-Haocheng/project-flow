@@ -16,7 +16,7 @@ import { accessSync, constants, statSync } from 'node:fs'
 import { NEXT_TERMINAL_STAGES } from '../stage.mjs'
 import { doctorReport } from '../backup.mjs'
 import { api } from '../backend/api.mjs'
-import { listAspectLocks } from '../host/aspect-lock.mjs'
+import { listAspectLocks } from '../aspect-lock.mjs'
 import { checkRules } from '../gates/rules.mjs'
 
 export const HEALTH_LEVELS = Object.freeze(['ok', 'warn', 'error'])

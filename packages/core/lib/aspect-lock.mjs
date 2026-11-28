@@ -18,12 +18,12 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync } from 'node:fs'
 import { join, relative } from 'node:path'
 
-import { writeJsonAtomic } from '../atomic.mjs'
-import { hostTag } from '../lock.mjs'
-import { RECORD_ROOT, assertInitialized, normalizeContract, withLock } from '../store/contract.mjs'
-import { resolveProjectRoot } from '../store/git-root.mjs'
-import { livenessOf, registryVerdictOf } from '../heartbeats/records.mjs'
-import { FlowError, formatIso, isPlainObject, noteWarning, toPosix } from '../util.mjs'
+import { writeJsonAtomic } from './atomic.mjs'
+import { hostTag } from './lock.mjs'
+import { RECORD_ROOT, assertInitialized, normalizeContract, withLock } from './store/contract.mjs'
+import { resolveProjectRoot } from './store/git-root.mjs'
+import { livenessOf, registryVerdictOf } from './heartbeats/records.mjs'
+import { FlowError, formatIso, isPlainObject, noteWarning, toPosix } from './util.mjs'
 
 export const ASPECT_LOCK_SCHEMA = 1
 /** 默认租约：30 分钟。占用方必须定期 renew（长 turn 用 turn-stopping keepalive 之类）。 */

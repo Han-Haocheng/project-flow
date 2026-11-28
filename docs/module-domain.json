@@ -277,6 +277,8 @@
         "index.js",
         "tui-host.js",
         "packages/core/lib/host/",
+        "packages/core/lib/aspect-lock.mjs",
+        "packages/core/lib/tool-trace.mjs",
         "test/t-20261118-memory-bridge.test.mjs",
         "test/t-20261116-preset-composition.test.mjs",
         "test/fixtures/standard-preset-plugins.json",

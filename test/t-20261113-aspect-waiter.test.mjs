@@ -21,7 +21,7 @@ import {
   acquireAspectLock,
   listAspectLocks,
   sweepAspectLocks,
-} from '../packages/core/lib/host/aspect-lock.mjs'
+} from '../packages/core/lib/aspect-lock.mjs'
 
 const ASPECT = 'state-machine'
 const TEMP_ROOTS = []

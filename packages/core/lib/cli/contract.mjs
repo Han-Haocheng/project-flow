@@ -636,7 +636,7 @@ const STATUS_BLOCK = obj({
 const ASPECT_LOCK = obj({
   aspect: str(),
   // 定义投影里带了 title 的版本会把它带进锁行（面板可直接显示）；当前
-  // lib/host/aspect-lock.mjs 的 projectLock 不下发它（用 aspects[] 按 id 关联），
+  // lib/aspect-lock.mjs 的 projectLock 不下发它（用 aspects[] 按 id 关联），
   // 所以登记为可选 —— 严格性仍在：它是 string，未登记键依旧报错。
   title: maybe(str()),
   files: strArr(),
