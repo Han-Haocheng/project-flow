@@ -21,10 +21,10 @@ import {
   loadContract,
   updateTask,
 } from '../packages/core/lib/core.mjs'
-import { apply } from '../index.js'
+import { apply } from '../packages/dsh-plugin/index.js'
 // `flow_task` is mounted by its own module entry since the plugin split.
-import { apply as applyTasks } from '../tasks.js'
-import { TASK_ADD_FIELDS, TASK_UPDATE_FIELDS } from '../packages/core/lib/plugin/shared.mjs'
+import { apply as applyTasks } from '../packages/dsh-plugin/tasks.js'
+import { TASK_ADD_FIELDS, TASK_UPDATE_FIELDS } from '../packages/dsh-plugin/plugin/shared.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const BIN = path.resolve(HERE, '..', 'bin', 'flow.mjs')

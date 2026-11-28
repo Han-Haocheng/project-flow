@@ -224,7 +224,7 @@ fs.writeFileSync(CHECKER_FILE, CHECKER_SOURCE, 'utf8')
 const importedBeforePatch = await import(pathToFileURL(CHECKER_FILE).href)
 
 // 静态 import 已在文件顶部完成，这里再动态 import index.js —— 此时还没有任何 patch。
-const plugin = await import('../index.js')
+const plugin = await import('../packages/dsh-plugin/index.js')
 
 // ------------------------------------------------------------------- ctx stub
 const routes = new Map()

@@ -23,13 +23,13 @@ try {
   process.exit(0)
 }
 
-const { apply } = await import(pathToFileURL(join(pkgRoot, 'index.js')).href)
+const { apply } = await import(pathToFileURL(join(pkgRoot, 'packages', 'dsh-plugin', 'index.js')).href)
 // The module sub-plugins: each mounts exactly one more tool over the same
 // shared plumbing. A host profile that wants the full six-tool surface mounts
 // the shared entry plus these three (single package, separate entries).
-const { apply: applyTasks } = await import(pathToFileURL(join(pkgRoot, 'tasks.js')).href)
-const { apply: applyGates } = await import(pathToFileURL(join(pkgRoot, 'gates.js')).href)
-const { apply: applyExperiments } = await import(pathToFileURL(join(pkgRoot, 'experiments.js')).href)
+const { apply: applyTasks } = await import(pathToFileURL(join(pkgRoot, 'packages', 'dsh-plugin', 'tasks.js')).href)
+const { apply: applyGates } = await import(pathToFileURL(join(pkgRoot, 'packages', 'dsh-plugin', 'gates.js')).href)
+const { apply: applyExperiments } = await import(pathToFileURL(join(pkgRoot, 'packages', 'dsh-plugin', 'experiments.js')).href)
 
 /** Mount the shared plugin plus the three module sub-plugins, in host order. */
 function applyAll(ctx, config) {

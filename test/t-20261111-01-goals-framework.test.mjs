@@ -26,7 +26,7 @@ import { buildSnapshot } from '../packages/core/lib/state-snapshot.mjs'
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const REPO = path.resolve(HERE, '..')
 const GOALS = path.join(REPO, 'docs', 'GOALS.md')
-const CLIENT = path.join(REPO, 'client.js')
+const CLIENT = path.join(REPO, 'packages', 'dsh-plugin', 'client.js')
 
 const TEMP_DIRS = []
 function tempDir(label) {

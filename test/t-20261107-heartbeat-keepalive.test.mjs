@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { apply } from '../index.js'
+import { apply } from '../packages/dsh-plugin/index.js'
 import { addTask, heartbeatStatus, initProject, listTasks, loadContract, startHeartbeat, updateHeartbeat } from '../packages/core/lib/core.mjs'
 import {
   bootstrapHeartbeatSupply,
@@ -16,7 +16,7 @@ import {
   describeHeartbeatSupply,
   heartbeatGuardReason,
   heartbeatTarget,
-} from '../packages/core/lib/host/session.mjs'
+} from '../packages/dsh-plugin/host/session.mjs'
 import { processHeartbeatSession } from '../packages/core/lib/heartbeats/records.mjs'
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -346,7 +346,7 @@ test('用 ctx.effect 注册并可 dispose：卸载后监听器从宿主事件面
 })
 
 test('源码兜底：保活实现里没有 agent.steer( 调用', () => {
-  const source = fs.readFileSync(new URL('../packages/core/lib/host/session.mjs', import.meta.url), 'utf8')
+  const source = fs.readFileSync(new URL('../packages/dsh-plugin/host/session.mjs', import.meta.url), 'utf8')
   const start = source.indexOf('function heartbeatKeepalive(')
   assert.ok(start > 0, 'heartbeatKeepalive must exist in lib/host/session.mjs')
   const end = source.indexOf('function registerHeartbeatKeepalive(', start)

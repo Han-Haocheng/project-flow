@@ -19,7 +19,7 @@ import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
-import { apply } from '../index.js'
+import { apply } from '../packages/dsh-plugin/index.js'
 import { addTask, initProject, listTasks, loadContract } from '../packages/core/lib/core.mjs'
 
 const TEMP_ROOTS = []

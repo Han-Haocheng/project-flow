@@ -112,10 +112,10 @@ function makeHost(root, { subagents, config, capabilities } = {}) {
 
 /** 依次 apply 四个入口（与 index.js / tasks.js 的真实装配一致）。 */
 async function mountAll(ctx, config) {
-  const { apply } = await import('../index.js')
-  const { apply: applyTasks } = await import('../tasks.js')
-  const { apply: applyGates } = await import('../gates.js')
-  const { apply: applyExperiments } = await import('../experiments.js')
+  const { apply } = await import('../packages/dsh-plugin/index.js')
+  const { apply: applyTasks } = await import('../packages/dsh-plugin/tasks.js')
+  const { apply: applyGates } = await import('../packages/dsh-plugin/gates.js')
+  const { apply: applyExperiments } = await import('../packages/dsh-plugin/experiments.js')
   apply(ctx, config)
   applyTasks(ctx, config)
   applyGates(ctx, config)

@@ -17,27 +17,17 @@
     "flow-mcp": "./bin/mcp.mjs"
   },
   "exports": {
-    ".": "./index.js",
-    "./tasks": "./tasks.js",
-    "./gates": "./gates.js",
-    "./experiments": "./experiments.js",
-    "./tui-host": "./tui-host.js",
-    "./client": "./client.js",
-    "./locale/*.json": "./locale/*.json",
-    "./icon": "./icon.svg"
+    ".": "./packages/dsh-plugin/index.js",
+    "./tasks": "./packages/dsh-plugin/tasks.js",
+    "./gates": "./packages/dsh-plugin/gates.js",
+    "./experiments": "./packages/dsh-plugin/experiments.js",
+    "./tui-host": "./packages/dsh-plugin/tui-host.js",
+    "./client": "./packages/dsh-plugin/client.js",
+    "./locale/*.json": "./packages/dsh-plugin/locale/*.json",
+    "./icon": "./packages/dsh-plugin/icon.svg"
   },
   "files": [
-    "index.js",
-    "tasks.js",
-    "gates.js",
-    "experiments.js",
-    "client.js",
-    "tui-host.js",
-    "tui-panel.js",
-    "cordis.patch.yml",
-    "dsh-plugin.json",
-    "locale/*.json",
-    "icon.svg",
+    "packages/dsh-plugin/",
     "README.md",
     "CONTRACT.md",
     "packages/core/lib/",
@@ -50,7 +40,7 @@
   ],
   "dsh": {
     "bundle": {
-      "patch": "./cordis.patch.yml"
+      "patch": "./packages/dsh-plugin/cordis.patch.yml"
     },
     "client": {
       "platform": "web",

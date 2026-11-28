@@ -13,7 +13,7 @@ import {
   readDiskStandardPlugins,
   resolvePresetRows,
   resolvePresetRowsAsync,
-} from '../packages/core/lib/host/presets.mjs'
+} from '../packages/dsh-plugin/host/presets.mjs'
 
 const HERE = path.dirname(new URL(import.meta.url).pathname)
 const FIXTURE = JSON.parse(fs.readFileSync(path.join(HERE, 'fixtures/standard-preset-plugins.json'), 'utf8'))

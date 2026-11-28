@@ -11,7 +11,7 @@ import { addTask, initProject, listTasks, loadContract, updateTask } from '../pa
 import { buildSnapshot } from '../packages/core/lib/state-snapshot.mjs'
 import { buildStatusBlock } from '../packages/core/lib/capture.mjs'
 import { COMMANDS, commandNameOf, parseCommand } from '../packages/core/lib/commands.mjs'
-import { apply } from '../index.js'
+import { apply } from '../packages/dsh-plugin/index.js'
 import {
   COMMAND_PREFIX,
   createCaptureState,

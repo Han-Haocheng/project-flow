@@ -10,7 +10,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { panelModel, registerProjectFlowPanel } from '../tui-panel.js'
+import { panelModel, registerProjectFlowPanel } from '../packages/dsh-plugin/tui-panel.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(HERE, '..')
@@ -635,7 +635,7 @@ test('TUI 与 web 用同一 Host fixture 对照：store 与 not-initialized 同�
 })
 
 test('web 零回归：client.js 的 stale/错误面未被 TUI 改动波及', () => {
-  const webSource = fs.readFileSync(path.join(ROOT, 'client.js'), 'utf8')
+  const webSource = fs.readFileSync(path.join(ROOT, 'packages', 'dsh-plugin', 'client.js'), 'utf8')
   // web 端自己的快照 + stale 机制仍在。
   assert.ok(webSource.includes('setErrorInfo'), 'web 面板仍用 errorInfo 保留快照')
   assert.ok(webSource.includes("'stale.text'"), 'web 的 stale 文案仍在')

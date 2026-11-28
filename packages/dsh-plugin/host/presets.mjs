@@ -6,7 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 
-import { isPlainObject } from '../util.mjs'
+import { isPlainObject } from '../../core/lib/util.mjs'
 
 const PRESET_REL = 'node_modules/@deepseek-ai/dsh-web-app/presets/standard.patch.yml'
 

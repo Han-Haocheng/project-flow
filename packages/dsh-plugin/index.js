@@ -60,7 +60,7 @@ import {
   takeCoreWarnings,
   timeValue,
   toPosix,
-} from './packages/core/lib/state-snapshot.mjs'
+} from '../core/lib/state-snapshot.mjs'
 // 入口不再声明静态 `inject`：所有服务都经 `provide` / `ctx.inject` 可选装配，
 // 没有 `webServer` 的宿主（TUI/headless）同样能注册工具/技能/守卫（2026-11-09）。
 
@@ -75,21 +75,21 @@ import {
   ROOT_PROPERTY,
   toolOutput,
   WRITE_TIMEOUT_MS,
-} from './packages/core/lib/plugin/shared.mjs'
+} from './plugin/shared.mjs'
 // The one mount implementation: service lookup, ctx.effect registration, the
 // core-warning wrapper and the mount-warning channel are shared with the three
 // module sub-plugins (tasks.js / gates.js / experiments.js).
-import { STAGE_ZH, actorForEdge, edgeOf, nextStages } from './packages/core/lib/stage.mjs'
-import { autoDispatchEnabled, dispatchProvider } from './packages/core/lib/dispatch.mjs'
-import { allowMainDispatchOf } from './packages/core/lib/host/enforce.mjs'
-import { readTeamBoard, reconcileLinks, teamStatusOf } from './packages/core/lib/team-sync.mjs'
-import { buildDefinition as buildSubtaskDefinition } from './packages/core/lib/tools/subtasks.mjs'
-import { buildGitReadTool, buildRunTestsTool } from './packages/core/lib/tools/testing.mjs'
-import { buildEditUnitTool } from './packages/core/lib/tools/edit_unit.mjs'
-import { buildFlowDoneTool, buildFlowListTool, buildFlowNewTool } from './packages/core/lib/tools/simple.mjs'
-import { buildMemoryRecallTool, buildMemoryRememberTool } from './packages/core/lib/tools/memory.mjs'
-import { answerDecisionAndApply, applyVetoAnswer, vetoSubtask, vetoTask } from './packages/core/lib/veto.mjs'
-import { commandNameOf, parseCommand } from './packages/core/lib/commands.mjs'
+import { STAGE_ZH, actorForEdge, edgeOf, nextStages } from '../core/lib/stage.mjs'
+import { autoDispatchEnabled, dispatchProvider } from '../core/lib/dispatch.mjs'
+import { allowMainDispatchOf } from './host/enforce.mjs'
+import { readTeamBoard, reconcileLinks, teamStatusOf } from '../core/lib/team-sync.mjs'
+import { buildDefinition as buildSubtaskDefinition } from './tools/subtasks.mjs'
+import { buildGitReadTool, buildRunTestsTool } from './tools/testing.mjs'
+import { buildEditUnitTool } from './tools/edit_unit.mjs'
+import { buildFlowDoneTool, buildFlowListTool, buildFlowNewTool } from './tools/simple.mjs'
+import { buildMemoryRecallTool, buildMemoryRememberTool } from './tools/memory.mjs'
+import { answerDecisionAndApply, applyVetoAnswer, vetoSubtask, vetoTask } from '../core/lib/veto.mjs'
+import { commandNameOf, parseCommand } from '../core/lib/commands.mjs'
 import {
   buildStatusBlock,
   createCaptureState,
@@ -98,7 +98,7 @@ import {
   recordPreStep,
   stackTop,
   textOfContent,
-} from './packages/core/lib/capture.mjs'
+} from '../core/lib/capture.mjs'
 import {
   mountWarnings,
   provide,
@@ -106,7 +106,7 @@ import {
   service,
   toolDeps,
   warnMount,
-} from './packages/core/lib/plugin/mount.mjs'
+} from './plugin/mount.mjs'
 import {
   CONFIG_ROUTE_PATH,
   DECISION_ANSWER_ROUTE_PATH,
@@ -134,7 +134,7 @@ import {
   sendError,
   sendJson,
   toolRoot,
-} from './packages/core/lib/host/shared.mjs'
+} from './host/shared.mjs'
 import {
   agentRoot,
   applyAgentLiveness,
@@ -159,15 +159,15 @@ import {
   usableSessionId,
   ROOT_SESSION_DECISION_ONLY,
   ROOT_SESSION_HEARTBEAT_ONLY,
-} from './packages/core/lib/host/session.mjs'
-import { registerToolTrace } from './packages/core/lib/tool-trace.mjs'
-import { buildRolePresets, resolvePresetRowsAsync } from './packages/core/lib/host/presets.mjs'
-import { ensureAgentMode, guardToolCall, setFallbackRoot, writeModeDebug } from './packages/core/lib/host/mode-runtime.mjs'
-import { resolvePluginMode } from './packages/core/lib/modes/index.mjs'
-import { filterToolsBySurface, surfaceOf } from './packages/core/lib/host/surface.mjs'
-import { registerResumeScan } from './packages/core/lib/host/resume.mjs'
-import { handleConfig, handleDecisionAnswer, handleGate, handleInit, handleInstruction, handleInstructionAck } from './packages/core/lib/host/routes.mjs'
-import { applyTeamBoard, rememberTeamCaller, teamStatusFor } from './packages/core/lib/host/team.mjs'
+} from './host/session.mjs'
+import { registerToolTrace } from '../core/lib/tool-trace.mjs'
+import { buildRolePresets, resolvePresetRowsAsync } from './host/presets.mjs'
+import { ensureAgentMode, guardToolCall, setFallbackRoot, writeModeDebug } from './host/mode-runtime.mjs'
+import { resolvePluginMode } from '../core/lib/modes/index.mjs'
+import { filterToolsBySurface, surfaceOf } from './host/surface.mjs'
+import { registerResumeScan } from './host/resume.mjs'
+import { handleConfig, handleDecisionAnswer, handleGate, handleInit, handleInstruction, handleInstructionAck } from './host/routes.mjs'
+import { applyTeamBoard, rememberTeamCaller, teamStatusFor } from './host/team.mjs'
 import {
   DISPATCH_TOOL_DENY,
   TEAM_TOOL_DENY,
@@ -176,9 +176,9 @@ import {
   resolveActorMode,
   resolveBoardMode,
   restrictMainSessionTools,
-} from './packages/core/lib/host/enforce.mjs'
-import { registerTools } from './packages/core/lib/host/tools.mjs'
-import { registerSkills } from './packages/core/lib/host/skills.mjs'
+} from './host/enforce.mjs'
+import { registerTools } from './host/tools.mjs'
+import { registerSkills } from './host/skills.mjs'
 import {
   STATE_DEADLINE_MS,
   STATE_POOLS,
@@ -187,7 +187,7 @@ import {
   panelStateReader,
   statePoolOf,
   stateSnapshot,
-} from './packages/core/lib/host/state.mjs'
+} from './host/state.mjs'
 
 export { panelStateReader }
 
@@ -756,7 +756,7 @@ export function apply(ctx, config) {
       ;(async () => {
         try {
           const resolved = await resolvePresetRowsAsync(presetCtx, presetRegistry)
-          const skillsDir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'skills')
+          const skillsDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'skills')
           const rolePresets = buildRolePresets(resolved === null ? null : resolved.rows, skillsDir)
           if (rolePresets === null) {
             warnMount('pf-* presets skipped: 未找到标准预设定义（loader/registry/disk 均不可用），已跳过注册', presetCtx)

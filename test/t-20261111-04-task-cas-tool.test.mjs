@@ -15,7 +15,7 @@ import path from 'node:path'
 
 import { addTask, getTask, initProject, listTasks, loadContract, updateTask } from '../packages/core/lib/core.mjs'
 import { taskRevisionOf } from '../packages/core/lib/tasks/records.mjs'
-import { apply as applyTasks } from '../tasks.js'
+import { apply as applyTasks } from '../packages/dsh-plugin/tasks.js'
 
 const TEMP_ROOTS = []
 

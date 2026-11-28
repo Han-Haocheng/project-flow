@@ -15,7 +15,7 @@ function readJson(name) {
 }
 
 test('dsh-plugin.json declares a community v0.15 manifest', () => {
-  const manifest = readJson('dsh-plugin.json')
+  const manifest = readJson('packages/dsh-plugin/dsh-plugin.json')
 
   assert.equal(manifest.$schema, 'urn:dsh-std:community-draft:dsh-plugin:0.15')
   assert.equal(manifest.manifestVersion, '0.15')
@@ -25,7 +25,7 @@ test('dsh-plugin.json declares a community v0.15 manifest', () => {
   assert.ok(manifest.id.length > 0)
   assert.ok(manifest.name.length > 0)
 
-  assert.equal(manifest.facets.host.entry, 'index.js')
+  assert.equal(manifest.facets.host.entry, 'packages/dsh-plugin/index.js')
   assert.equal(manifest.facets.host.apiVersion, 'v1alpha1')
 
   assert.ok(Array.isArray(manifest.requires.contracts))
@@ -38,7 +38,7 @@ test('dsh-plugin.json declares a community v0.15 manifest', () => {
 })
 
 test('the Component projection takes metadata.name from manifest.id', () => {
-  const manifest = readJson('dsh-plugin.json')
+  const manifest = readJson('packages/dsh-plugin/dsh-plugin.json')
   const pkg = readJson('package.json')
 
   // @dsh-std/manifest projects a v0.15 manifest into
@@ -53,25 +53,26 @@ test('the Component projection takes metadata.name from manifest.id', () => {
 test('package.json keeps the web client and publishes the manifest', () => {
   const pkg = readJson('package.json')
 
-  assert.ok(pkg.files.includes('dsh-plugin.json'))
+  assert.ok(pkg.files.includes('packages/dsh-plugin/'))
   assert.equal(pkg.dsh.client.platform, 'web')
   assert.equal(pkg.dsh.profile, undefined)
-  assert.equal(pkg.dsh.bundle.patch, './cordis.patch.yml')
+  assert.equal(pkg.dsh.bundle.patch, './packages/dsh-plugin/cordis.patch.yml')
 
   // Single package, several independently mountable entries (D-20261105-10):
-  // the module sub-plugins are package-root files with their own export paths.
+  // T-20261128124810：插件面搬进 packages/dsh-plugin，装载 target 仍是仓库根，
+  // 所以导出的目标都从 ./packages/dsh-plugin/ 起算，而 files 只登记目录。
   for (const [subpath, file] of [
-    ['./tasks', './tasks.js'],
-    ['./gates', './gates.js'],
-    ['./experiments', './experiments.js'],
+    ['./tasks', './packages/dsh-plugin/tasks.js'],
+    ['./gates', './packages/dsh-plugin/gates.js'],
+    ['./experiments', './packages/dsh-plugin/experiments.js'],
   ]) {
-    assert.equal(pkg.exports[subpath], file, `${subpath} 应指向包根入口`)
-    assert.ok(pkg.files.includes(file.slice(2)), `${file.slice(2)} 应随包发布`)
+    assert.equal(pkg.exports[subpath], file, `${subpath} 应指向插件面目录`)
+    assert.ok(pkg.files.includes('packages/dsh-plugin/'), 'packages/dsh-plugin/ 应随包发布')
   }
 
   // The bundle patch gains the three rows without dropping or replacing the
   // original two.
-  const patch = fs.readFileSync(path.join(ROOT, 'cordis.patch.yml'), 'utf8')
+  const patch = fs.readFileSync(path.join(ROOT, 'packages', 'dsh-plugin', 'cordis.patch.yml'), 'utf8')
   assert.ok(patch.includes("name: '@local/project-flow'\n"), '共享层那一行必须保留')
   assert.ok(patch.includes('id: project-flow-tui'), 'TUI 那一行必须保留')
   for (const [id, name] of [
@@ -85,8 +86,8 @@ test('package.json keeps the web client and publishes the manifest', () => {
 })
 
 test('the host half exposes the shared state projection and does not mount the panel itself', () => {
-  const source = fs.readFileSync(path.join(ROOT, 'index.js'), 'utf8')
-  const stateSource = fs.readFileSync(path.join(ROOT, 'packages', 'core', 'lib', 'host', 'state.mjs'), 'utf8')
+  const source = fs.readFileSync(path.join(ROOT, 'packages', 'dsh-plugin', 'index.js'), 'utf8')
+  const stateSource = fs.readFileSync(path.join(ROOT, 'packages', 'dsh-plugin', 'host', 'state.mjs'), 'utf8')
 
   // The HTTP route and the panel read path are one projection. Since
   // T-20261104-01 the caller enumerates the registry exactly once and passes
@@ -115,13 +116,13 @@ test('the host half exposes the shared state projection and does not mount the p
   assert.equal(/name: 'flow_task'/.test(source), false)
   assert.equal(/name: 'flow_gate'/.test(source), false)
   for (const file of ['tasks.js', 'gates.js', 'experiments.js']) {
-    assert.equal(fs.existsSync(path.join(ROOT, file)), true, `${file} 必须存在`)
+    assert.equal(fs.existsSync(path.join(ROOT, 'packages', 'dsh-plugin', file)), true, `${file} 必须存在`)
   }
 })
 
 test('the TUI row is a separate bundle entry with the tuiPanels dependency', () => {
-  const source = fs.readFileSync(path.join(ROOT, 'tui-host.js'), 'utf8')
-  const patch = fs.readFileSync(path.join(ROOT, 'cordis.patch.yml'), 'utf8')
+  const source = fs.readFileSync(path.join(ROOT, 'packages', 'dsh-plugin', 'tui-host.js'), 'utf8')
+  const patch = fs.readFileSync(path.join(ROOT, 'packages', 'dsh-plugin', 'cordis.patch.yml'), 'utf8')
   const translated = readJson('package.json')
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'))
 
@@ -132,8 +133,8 @@ test('the TUI row is a separate bundle entry with the tuiPanels dependency', () 
   assert.match(source, /registerProjectFlowPanel\(ctx, {/)
   assert.match(source, /readState: cliPanelStateReader\(ctx\)/)
   assert.match(patch, /id: project-flow-tui/)
-  assert.equal(pkg.exports['./tui-host'], './tui-host.js')
-  assert.ok(pkg.files.includes('tui-host.js'))
+  assert.equal(pkg.exports['./tui-host'], './packages/dsh-plugin/tui-host.js')
+  assert.ok(pkg.files.includes('packages/dsh-plugin/'))
   assert.ok(translated)
 })
 

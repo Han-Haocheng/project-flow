@@ -42,10 +42,10 @@ POST `/api/project-flow/init`，仍走同一 `packages/core/lib/core.mjs`）：�
 
 | 模块 | 职责 | 谁依赖它 |
 |---|---|---|
-| `index.js` | 插件入口：注册工具/技能/HTTP 路由/宿主事件监听 | 宿主 |
-| `packages/core/lib/host/*.mjs` | Host 装配拆分（2026-11-08 框架会话）：`shared`=常量/工作区作用域/HTTP 助手；`session`=心跳/提醒/捕获/会话钩子；`state`=快照池与 HTTP 读路由；`team`=团队板读面；`routes`=init/gate 写路由；`enforce`=P2 权限面；`tools`=工具定义与注册；`skills`=技能注册。**`index.js` 只做 `apply` 装配** | `index.js` |
-| `packages/core/lib/aspect-lock.mjs` | **aspect 占用登记 + 租约**（T-20261112183138；2026-11-28 T-20261128121901 把它从 `host/` 目录上移到 core 根，断 cli↔plugin 反向边）：`acquire` 有界轮询排队、`renew` 续租、`release`/`sweep` 回收；判活复用心跳 `livenessOf`，租约过期优先于 pid 存活；存储 `.agents/aspect-locks/<aspect>.json`。**不留 re-export 兼容 shim** | `packages/core/lib/host/session.mjs`、`packages/core/lib/dispatch.mjs`、`packages/core/lib/cli/aspect.mjs`、`packages/core/lib/cli/health.mjs` |
-| `packages/core/lib/tool-trace.mjs` | **工具调用自动留痕**（T-20261115111549；同日 T-20261128121901 从 `host/` 目录上移到 core 根）：监听宿主 `tool/call`/`tool/result` 追加 `.agents/flow/tool-trace.jsonl`，只记工具名/参数 key 与长度/状态/耗时/错误码，5MB 轮转；`FLOW_TOOL_TRACE=0` 关闭 | `index.js`（`registerToolTrace`）、`packages/core/lib/cli/trace.mjs` |
+| `packages/dsh-plugin/index.js` | 插件入口：注册工具/技能/HTTP 路由/宿主事件监听 | 宿主 |
+| `packages/dsh-plugin/host/*.mjs` | Host 装配拆分（2026-11-08 框架会话）：`shared`=常量/工作区作用域/HTTP 助手；`session`=心跳/提醒/捕获/会话钩子；`state`=快照池与 HTTP 读路由；`team`=团队板读面；`routes`=init/gate 写路由；`enforce`=P2 权限面；`tools`=工具定义与注册；`skills`=技能注册。**`packages/dsh-plugin/index.js` 只做 `apply` 装配** | `packages/dsh-plugin/index.js` |
+| `packages/core/lib/aspect-lock.mjs` | **aspect 占用登记 + 租约**（T-20261112183138；2026-11-28 T-20261128121901 把它从 `host/` 目录上移到 core 根，断 cli↔plugin 反向边）：`acquire` 有界轮询排队、`renew` 续租、`release`/`sweep` 回收；判活复用心跳 `livenessOf`，租约过期优先于 pid 存活；存储 `.agents/aspect-locks/<aspect>.json`。**不留 re-export 兼容 shim** | `packages/dsh-plugin/host/session.mjs`、`packages/core/lib/dispatch.mjs`、`packages/core/lib/cli/aspect.mjs`、`packages/core/lib/cli/health.mjs` |
+| `packages/core/lib/tool-trace.mjs` | **工具调用自动留痕**（T-20261115111549；同日 T-20261128121901 从 `host/` 目录上移到 core 根）：监听宿主 `tool/call`/`tool/result` 追加 `.agents/flow/tool-trace.jsonl`，只记工具名/参数 key 与长度/状态/耗时/错误码，5MB 轮转；`FLOW_TOOL_TRACE=0` 关闭 | `packages/dsh-plugin/index.js`（`registerToolTrace`）、`packages/core/lib/cli/trace.mjs` |
 | `bin/flow.mjs` | CLI **薄入口**（2026-11-11 拆分后 520 行）：SPEC/参数解析/dispatch/退出码；命令实现全部在 `packages/core/lib/cli/` | 人、脚本、门禁 |
 | `packages/core/lib/cli/*.mjs` | CLI 命令实现（Phase 1 第 4 期）：`shared` 信封与助手、`tasks`/`exp`/`gates`/`decisions`/`heartbeat`/`desc`/`check`/`state`/`misc` 按域拆分；`contract` 是 `--json` 契约的机器可读单一真源；`mcp-server` 暴露完整查询/写入工作流，`packages/core/lib/mcp/orchestrator.mjs` 负责 queued 任务领取、本地 runner 派工与父子聚合；所有写盘仍经 core 门面与同一把 store 锁 | `bin/flow.mjs`（含 `mcp-serve` 子命令） |
 | `packages/core/lib/core.mjs` | **契约装配与对外门面**（Phase 1 后 501 行）：gate seeds、`initProject`、只读聚合 `readStoreState`，其余 97 个 API 从各域 import 后原样 re-export；域模块之间不 import core，全部写盘仍经同一把 store 锁 | 工具层、CLI、快照 |
@@ -68,24 +68,24 @@ POST `/api/project-flow/init`，仍走同一 `packages/core/lib/core.mjs`）：�
 | `packages/core/lib/description/gate.mjs` | **描述阶段门**：stage×计划状态判定，供 tasks 注入调用 | core |
 | `packages/core/lib/tasks/records.mjs` | **任务域**（Phase 1）：记录校验/构建/投影、九阶段、父与 owner 校验、归档与清扫。描述门与实验 id 由 `configureTasks` 注入 | core、CLI |
 | `packages/core/lib/heartbeats/records.mjs` | **心跳域**（Phase 1）：心跳根归一、存活证据、读写 API、GC 与面板投影。不 import core；任务建卡能力由 `configureHeartbeats` 注入 | core、CLI |
-| `packages/core/lib/backup.mjs` | 台账本地快照与体检：`createBackup`/`listBackups`（跳过 `worktrees`/`tmp`、按 `keep` 剪枝）、`doctorReport`（契约/目录/git 忽略/快照新鲜度）、`backupHealthWarning`。**不 import core**，供 CLI 与宿主使用 | CLI、`packages/core/lib/host/session.mjs` |
+| `packages/core/lib/backup.mjs` | 台账本地快照与体检：`createBackup`/`listBackups`（跳过 `worktrees`/`tmp`、按 `keep` 剪枝）、`doctorReport`（契约/目录/git 忽略/快照新鲜度）、`backupHealthWarning`。**不 import core**，供 CLI 与宿主使用 | CLI、`packages/dsh-plugin/host/session.mjs` |
 | `packages/core/lib/stage.mjs` | 九阶段状态机（`stage` 表/边/`stage→status` 派生）**唯一真源**；只有数据，不捕获不派工（派工在 `packages/core/lib/dispatch.mjs`） | core |
 | `packages/core/lib/worktree.mjs` | 每线一 worktree：`flow worktree new/list/merge/remove/gc`、`list --stale` 待回收视图、manifest `.agents/flow/worktrees.json`、派工时的线分配（A1，T-20261113153750；回收与 scope 线 T-20261115195135-02） |
-| `packages/core/lib/dispatch.mjs` | P3b 派工核心：`queued-* → 角色` 映射（analyzer/implementer/reviewer）、角色提示词、派工回执（写 `checkpoints`）、`subagents` 服务取用。**不 import core**（core 由工具层注入），纯函数可单测 | `packages/core/lib/tools/tasks.mjs` |
-| `packages/core/lib/capture.mjs` | P1 捕获流水线（**2026-11-11 起默认关闭，`config.capture: true` 才开**）：pre-step 过滤/去重后**立即落盘**（`captureTurnStart`），turn-stopping 的 `captureTurnStop` 只作兜底（pending 空即 no-op）；产出 §9 状态块与栈顶选取。**不 import core**（core 由 `index.js` 注入） | `index.js` |
+| `packages/core/lib/dispatch.mjs` | P3b 派工核心：`queued-* → 角色` 映射（analyzer/implementer/reviewer）、角色提示词、派工回执（写 `checkpoints`）、`subagents` 服务取用。**不 import core**（core 由工具层注入），纯函数可单测 | `packages/dsh-plugin/tools/tasks.mjs` |
+| `packages/core/lib/capture.mjs` | P1 捕获流水线（**2026-11-11 起默认关闭，`config.capture: true` 才开**）：pre-step 过滤/去重后**立即落盘**（`captureTurnStart`），turn-stopping 的 `captureTurnStop` 只作兜底（pending 空即 no-op）；产出 §9 状态块与栈顶选取。**不 import core**（core 由 `packages/dsh-plugin/index.js` 注入） | `packages/dsh-plugin/index.js` |
 | `packages/core/lib/checks.mjs` | `flow check` 的脚本类检查执行器。**不 import core**（可独立工作） | `bin/flow.mjs`（动态 import） |
-| `packages/core/lib/instructions.mjs` | 面板指令 inbox 的**唯一归档实现**（T-20261115110334）：`readInbox`（未归档项，at 倒序）、`unreadCount`、`ackInstructions`（移入 `inbox/archive/` + 追加 `instruction-audit.jsonl`）。HTTP ack 路由与 CLI `flow instruction list|ack` 共用；纯文件操作，不 import core/host | `packages/core/lib/host/routes.mjs`、`packages/core/lib/state-snapshot.mjs`、`packages/core/lib/cli/instructions.mjs` |
-| `packages/core/lib/state-snapshot.mjs` | 面板只读快照装配；同时是**降级网关**（`requireCore`/`coreModule`）：除 MCP 外所有 adapter 均经 `packages/core/lib/backend/api.mjs`，网关只服务 `index.js` 的启动降级探测与 state-degradation 测试（正常读写路径不再走它） | `index.js`（降级探测）、`packages/core/lib/plugin/*`（warnings） |
-| `packages/core/lib/tools/subtasks.mjs` | P4 `flow_subtask` 工具：`add`（子任务直接落 `queued-analysis`）/ `update`（仅 notes+stage，走 `assertTransition`）/ `remove`（**软关闭**：`stage=done` + `notes` 追加 `[removed]`，不物理删除）；写入一律走 core 的 `addTask`/`updateTask` | index.js |
-| `packages/core/lib/commands.mjs` | D-02 命令解析（`建议/继续/暂停/开始/决策/状态`）：**只识别、不执行**；capture 对 `/` 前缀不入账，reminder 只注入一行给模型看 | `index.js`（reminder） |
-| `packages/core/lib/veto.mjs` | P4 分析期否决：`vetoSubtask`（会话自决、不建决策）/ `vetoTask`（建 modify\|delete 决策、任务停在 analyzing）/ `applyVetoAnswer`（modify 回 queued-analysis，delete 到 done）；**不碰团队板** | `index.js`（`flow_veto`） |
-| `packages/core/lib/team-sync.mjs` | 团队板对账 + 本地挂载：读面 `readTeamBoard(ctx, agent)`（真实宿主 API 以 `caller` 为授权凭据）与 `reconcile`（matched/missing/orphaned）**零写入**；`linkTask`/`unlinkTask` 是**本地写者**（只改记录的 `team` 字段，经 `api.tasks.updateTask`，每次调用各自取锁，不碰 Team 服务）；**不映射** `TeamTaskView.status` 与九阶段 | `index.js`（工具/面板读路径）、`packages/core/lib/cli/tasks.mjs`、`packages/core/lib/tools/tasks.mjs` |
+| `packages/core/lib/instructions.mjs` | 面板指令 inbox 的**唯一归档实现**（T-20261115110334）：`readInbox`（未归档项，at 倒序）、`unreadCount`、`ackInstructions`（移入 `inbox/archive/` + 追加 `instruction-audit.jsonl`）。HTTP ack 路由与 CLI `flow instruction list|ack` 共用；纯文件操作，不 import core/host | `packages/dsh-plugin/host/routes.mjs`、`packages/core/lib/state-snapshot.mjs`、`packages/core/lib/cli/instructions.mjs` |
+| `packages/core/lib/state-snapshot.mjs` | 面板只读快照装配；同时是**降级网关**（`requireCore`/`coreModule`）：除 MCP 外所有 adapter 均经 `packages/core/lib/backend/api.mjs`，网关只服务 `packages/dsh-plugin/index.js` 的启动降级探测与 state-degradation 测试（正常读写路径不再走它） | `packages/dsh-plugin/index.js`（降级探测）、`packages/dsh-plugin/plugin/*`（warnings） |
+| `packages/dsh-plugin/tools/subtasks.mjs` | P4 `flow_subtask` 工具：`add`（子任务直接落 `queued-analysis`）/ `update`（仅 notes+stage，走 `assertTransition`）/ `remove`（**软关闭**：`stage=done` + `notes` 追加 `[removed]`，不物理删除）；写入一律走 core 的 `addTask`/`updateTask` | `packages/dsh-plugin/index.js` |
+| `packages/core/lib/commands.mjs` | D-02 命令解析（`建议/继续/暂停/开始/决策/状态`）：**只识别、不执行**；capture 对 `/` 前缀不入账，reminder 只注入一行给模型看 | `packages/dsh-plugin/index.js`（reminder） |
+| `packages/core/lib/veto.mjs` | P4 分析期否决：`vetoSubtask`（会话自决、不建决策）/ `vetoTask`（建 modify\|delete 决策、任务停在 analyzing）/ `applyVetoAnswer`（modify 回 queued-analysis，delete 到 done）；**不碰团队板** | `packages/dsh-plugin/index.js`（`flow_veto`） |
+| `packages/core/lib/team-sync.mjs` | 团队板对账 + 本地挂载：读面 `readTeamBoard(ctx, agent)`（真实宿主 API 以 `caller` 为授权凭据）与 `reconcile`（matched/missing/orphaned）**零写入**；`linkTask`/`unlinkTask` 是**本地写者**（只改记录的 `team` 字段，经 `api.tasks.updateTask`，每次调用各自取锁，不碰 Team 服务）；**不映射** `TeamTaskView.status` 与九阶段 | `packages/dsh-plugin/index.js`（工具/面板读路径）、`packages/core/lib/cli/tasks.mjs`、`packages/dsh-plugin/tools/tasks.mjs` |
 
-| `packages/core/lib/tools/*.mjs` | 模型侧工具定义（function schema + 处理函数） | `index.js` |
-| `packages/core/lib/plugin/*.mjs` | 子插件挂载骨架（`mount`）与共享参数（`shared`） | `tasks.js`/`gates.js`/`experiments.js` |
+| `packages/dsh-plugin/tools/*.mjs` | 模型侧工具定义（function schema + 处理函数） | `packages/dsh-plugin/index.js` |
+| `packages/dsh-plugin/plugin/*.mjs` | 子插件挂载骨架（`mount`）与共享参数（`shared`） | `packages/dsh-plugin/tasks.js`/`packages/dsh-plugin/gates.js`/`packages/dsh-plugin/experiments.js` |
 | `packages/core/lib/backend/*.mjs` | **后端单一 API 层**（T-20261112154526）：CLI/工具/MCP 等 adapter 的唯一入口；按命名空间薄转发 core（锁、校验、写盘、警告仍在 core），本层不做 DTO/缓存/跨调用事务；adapter 不得直接 import core | `packages/core/lib/cli/check.mjs`、`packages/core/lib/cli/state.mjs`（迁移中） |
-| `client.js` | 浏览器 bundle：**零 import、无构建步骤**，因此不能放进 `packages/core/lib/`；宿主按经典脚本原样下发，2026-11-11 评估后**保持单文件 + `#region` 分区**（见 `docs/module-boundaries.md` §7.1） | 面板 |
-| 根目录 `tasks.js`/`gates.js`/`experiments.js`/`tui-host.js` | 子插件/TUI 入口，**被 `package.json` 的 `exports` 逐条点名**，是 npm 包契约的一部分，不要移动 | 宿主 |
+| `packages/dsh-plugin/client.js` | 浏览器 bundle：**零 import、无构建步骤**，因此不能放进 `packages/core/lib/`，2026-11-28 随插件面搬进 `packages/dsh-plugin/`；宿主按经典脚本原样下发，2026-11-11 评估后**保持单文件 + `#region` 分区**（见 `docs/module-boundaries.md` §7.1） | 面板 |
+| `packages/dsh-plugin/` 下的 `tasks.js`/`gates.js`/`experiments.js`/`tui-host.js` | 子插件/TUI 入口，**被根 `package.json` 的 `exports` 逐条点名**（目标为 `./packages/dsh-plugin/…`），是 npm 包契约的一部分；装载 target 仍是仓库根，**不要再搬到独立子包**（T-20261128124810） | 宿主 |
 
 三条**由测试守着**的结构纪律（`test/t-20261107-module-boundaries.test.mjs`）：
 `packages/core/lib/checks.mjs` 不得 import `packages/core/lib/core.mjs`；`packages/core/lib/*` 依赖无环、`util.mjs` 是叶子；
@@ -100,26 +100,26 @@ POST `/api/project-flow/init`，仍走同一 `packages/core/lib/core.mjs`）：�
 本次 payload 的 `warnings[]`，`packages/core/lib/paths.mjs` 写全局通道——混用会让面板轮询偷走 core
 警告，`test/warnings.test.mjs` 的《面板读路径 drain 后丢弃》用例守着这个隔离。
 
-**已知结构债（有意欠的，不是疏忽）**：`packages/core/lib/tools/*` 曾为了拿 `requireCore` 静态 import
+**已知结构债（有意欠的，不是疏忽）**：`packages/dsh-plugin/tools/*` 曾为了拿 `requireCore` 静态 import
 `state-snapshot.mjs`（1200+ 行），而实际只用其中 2–3 个纯函数——约 **70% 依赖体积不可达**。
-**2026-11-13 T-20261112154526 切片 3 已收口**：`packages/core/lib/tools/{tasks,subtasks,gates,experiments}.mjs`
-与 `packages/core/lib/host/tools.mjs`、`packages/core/lib/host/routes.mjs` 改走 `packages/core/lib/backend/api.mjs`，不再 import
+**2026-11-13 T-20261112154526 切片 3 已收口**：`packages/dsh-plugin/tools/{tasks,subtasks,gates,experiments}.mjs`
+与 `packages/dsh-plugin/host/tools.mjs`、`packages/dsh-plugin/host/routes.mjs` 改走 `packages/core/lib/backend/api.mjs`，不再 import
 `state-snapshot.mjs` 的 `requireCore`/`coreModule`（只留 `taskCountsOf`/`pickInteger` 等纯助手）。
-`packages/core/lib/host/session.mjs` 已于同片收口（走 api，不再懒取 core）；bin 的 `setCoreRef`/`ctx.core`
+`packages/dsh-plugin/host/session.mjs` 已于同片收口（走 api，不再懒取 core）；bin 的 `setCoreRef`/`ctx.core`
 注入面同时退场（`drainCoreWarnings` 改走 api，仍是同一条 core 警告通道）。
-切片 5 收尾：`index.js`、`packages/core/lib/host/enforce.mjs`、`packages/core/lib/host/team.mjs` 已改走
+切片 5 收尾：`packages/dsh-plugin/index.js`、`packages/dsh-plugin/host/enforce.mjs`、`packages/dsh-plugin/host/team.mjs` 已改走
 `packages/core/lib/backend/api.mjs`；末片（MCP，T-20261113131413）把 `mcp-server` 自建 `loadCore` 与
 orchestrator 的 core shim 收进 api。**至此全部后端 adapter（CLI / MCP / 插件工具 / 宿主）
 均经 api；全库静态/动态 core import 只剩 `packages/core/lib/backend/api.mjs`。**
 网关（`requireCore`/`coreModule`/`coreAvailable`）只作**降级探测**保留在
-`packages/core/lib/state-snapshot.mjs`（`index.js` 启动时的一条 `core-unavailable` 警告、
+`packages/core/lib/state-snapshot.mjs`（`packages/dsh-plugin/index.js` 启动时的一条 `core-unavailable` 警告、
 `test/t-20261107-state-degradation.test.mjs` 的降级断言），正常读写路径不再经过它。
 **api 软加载（T-20261113125709）**：`packages/core/lib/backend/api.mjs` 用顶层 `await import('../core.mjs')`；
 core 缺失时仍可装配，成员退化为调用即抛的可读错误（`FlowError` 形状、`code:'io'`，文案与
 `state-snapshot.requireCore` 一致）。降级语义固定为：`TASK_TYPES`/`DESCRIPTION_ENFORCE_MODES`
 空表、`drainWarnings()` 空数组、`noteWarning` no-op、`initialized()` false；其余成员调用即抛。
 ⚠ 搬的时候**不要动** `clip`/`isoLocal`/`timeValue`/`toPosix`/`isPlainObject`——它们与
-`util` 同名不同契约，`index.js` 依赖的是快照变体。
+`util` 同名不同契约，`packages/dsh-plugin/index.js` 依赖的是快照变体。
 
 ### 1.1.1 单一可执行与 MCP 兼容策略（T-20261112154655）
 
@@ -836,7 +836,7 @@ agent **只能提议**：写法是往目标卡 `notes` 追加一行 `[auto-dispa
 **mode：uninitialized | simple | multi（T-20261115211221，2026-11-18 三模收口）**：真源 `packages/core/lib/modes/index.mjs` 的 `MODES = ['uninitialized','simple','multi']`，判定单点 `resolvePluginMode({root})`（返回 `{mode,source,reason,capabilities}`）。`uninitialized` = 无 `.agents/`、无 `flow/flow.json` 或 JSON 损坏：只读，写操作报 `code=usage` 并提示 `flow init`（默认落 simple，`flow init --multi` 落 multi）。`simple` 只有三命令——`flow new <title>`（建卡 + worktree + 分支）、`flow done <id>`（rebase→测试→`git diff --check`→`merge --no-ff`→写回 sha→删树；持 `.agents/flow/merge.lock`，失败即中止主线不变）、`flow list`（进行中/待合流/已完成由 git 推导）；full 命令面在 simple 下输出 `mode=simple 已跳过 X` 并 exit 0。`multi` = 全量（claim/回执、mount、门禁、dispatch）。写入面是 `flow mode set simple|multi`，落 `flow.json` 的 `flowMode` 键。
 **旧值别名（只读兼容，不再写入）**：`runtime.mode=off → uninitialized`、`runtime.mode=single → simple`、`runtime.mode=multi → multi`；顶层 `mode=simple → simple`、`mode=full` / `flowMode=full → multi`；缺字段默认 multi。命中旧值时 `source='legacy'` 并在 `reason` 提示改用 `flow mode set simple|multi`。详见 `docs/modes.md` §5。
 
-**preset：pf-worker / pf-lead（T-20261114214939 / T-20261115212101）**：两者都由 `index.js` 在 `agentPresets` 服务可用时程序化注册，共用排除规则——无 `dsh-tool-bash`、`dsh-tool-bash-persistent`、`dsh-tool-executor-ptc`（无 `run_code`）、无 `dsh-ops`；`dsh-tool-fs` 以 `{read:true,readImage:true,write:false,edit:false,applyPatch:false}` 挂载。`pf-worker` 用于实现者，`pf-lead` 用于主会话：只建卡/调度/看状态，保留全部 `flow_*`、`send_message`/`subagent`/`list_agents`/`interrupt_agent`/`todo_write` 与只读查看。主会话切换由用户 profile 的 `agentPreset` 决定，插件不自我切换。
+**preset：pf-worker / pf-lead（T-20261114214939 / T-20261115212101）**：两者都由 `packages/dsh-plugin/index.js` 在 `agentPresets` 服务可用时程序化注册，共用排除规则——无 `dsh-tool-bash`、`dsh-tool-bash-persistent`、`dsh-tool-executor-ptc`（无 `run_code`）、无 `dsh-ops`；`dsh-tool-fs` 以 `{read:true,readImage:true,write:false,edit:false,applyPatch:false}` 挂载。`pf-worker` 用于实现者，`pf-lead` 用于主会话：只建卡/调度/看状态，保留全部 `flow_*`、`send_message`/`subagent`/`list_agents`/`interrupt_agent`/`todo_write` 与只读查看。主会话切换由用户 profile 的 `agentPreset` 决定，插件不自我切换。
 
 **派工回执规范（T-20261115110732）**：派工 prompt 默认包含「回执规范」段：必填 `task/role/status/verdict/needs`；`sha256` 只写「N 个文件已改，hash 见卡」；单封 ≤40 行；原始输出仅 `blocked` 时贴且 ≤15 行；不贴完整 diff/日志/测试清单。目的是压缩对话 token，同时保留可验收的最小字段集。
 
@@ -930,7 +930,7 @@ reject 后写 `[needs-human]` 并停止自动重试。reviewer 结束但卡仍�
 - **实现位置**：`packages/core/lib/stage.mjs` 是唯一真源（阶段表、边、派生、`canTransition`/`assertTransition`）；
   `packages/core/lib/core.mjs` 只 import 它的 id/派生用于校验与投影，不复制表。
 - 本版**只有数据**：没有捕获、没有 guard、没有派工；`stage` 不会自行推进，
-  `assertTransition` 已用于子任务更新（`packages/core/lib/tools/subtasks.mjs`）；CLI 的 `--stage` 仍不校验边
+  `assertTransition` 已用于子任务更新（`packages/dsh-plugin/tools/subtasks.mjs`）；CLI 的 `--stage` 仍不校验边
   （操作员通道，见 §5.1），插件/工具侧的阶段推进按边表校验。
 
 ### 3.3 门禁 `gates/<slug>.json`
@@ -1356,7 +1356,7 @@ worktree 即主工作区；失败时用 `git rev-parse --git-common-dir` 推导�
 
 - **`pid` 或注册表证明存在即判活**：一条 7 小时没续期的心跳，只要 pid 还在、或注册表说该会话还在，仍是 `live`，不因「没刷新」变死。
 - **6 小时老化只是最后的兜底**：`HEARTBEAT_STALE_SECONDS = 6 * 60 * 60`（`packages/core/lib/heartbeats/records.mjs:33`）只在**没有任何存活证据**（legacy 记录、CLI 只写了 host 的记录）时生效。
-- claims 的使用方按同一判据决定「是否还占着写域」：`foreignClaimActive`（`packages/core/lib/host/session.mjs:2392`）——`dead`/`foreign`/`stale` 不再占域，`live` 即使记录旧也照样占域，`unknown` 退回 6h 兜底；跨会话冲突见 `foreignClaimOwner`（同文件 :2413）。面板与 claims 门禁共用这一条判据（`packages/core/lib/state-snapshot.mjs:1067`、`packages/core/lib/host/state.mjs:952`）。
+- claims 的使用方按同一判据决定「是否还占着写域」：`foreignClaimActive`（`packages/dsh-plugin/host/session.mjs:2392`）——`dead`/`foreign`/`stale` 不再占域，`live` 即使记录旧也照样占域，`unknown` 退回 6h 兜底；跨会话冲突见 `foreignClaimOwner`（同文件 :2413）。面板与 claims 门禁共用这一条判据（`packages/core/lib/state-snapshot.mjs:1067`、`packages/dsh-plugin/host/state.mjs:952`）。
 - 负证据边界：`registryVerdictOf`（`packages/core/lib/heartbeats/records.mjs:396-417`）的 `false` 只对**本进程**（`pid === ownerPid`）写下的记录生效——别的 DSH 进程里的会话不在本进程注册表里但可能活着，不能判死；跨机记录一律 `undefined`。
 
 **B. aspect 锁：回答「这个会话还在不在干这个 aspect」**
@@ -1371,7 +1371,7 @@ worktree 即主工作区；失败时用 `git rev-parse --git-common-dir` 推导�
 
 **关键差异：租约过期即 `expired`，哪怕 pid 还活着。** 锁是租约而不是存在证明——停止续期就等于放弃这个 aspect（:205-212 注释原文「停止续期即视为放弃」）。默认租约 **1800 秒**（`ASPECT_LOCK_DEFAULT_TTL_SECONDS`，:30），`acquire` 可逐次覆盖（:144-148）。
 
-- **续租**：宿主在 `agent/turn-stopping` 对**本会话全部锁**续一次（`packages/core/lib/host/session.mjs:934`（hook 入口 :906）→ `renewAspectLocksForSession`，`packages/core/lib/aspect-lock.mjs:708`）。因此**长于默认 1800s 的实现/审查必须靠 turn-stopping 续上**，否则做到一半会被别的会话接管。
+- **续租**：宿主在 `agent/turn-stopping` 对**本会话全部锁**续一次（`packages/dsh-plugin/host/session.mjs:934`（hook 入口 :906）→ `renewAspectLocksForSession`，`packages/core/lib/aspect-lock.mjs:708`）。因此**长于默认 1800s 的实现/审查必须靠 turn-stopping 续上**，否则做到一半会被别的会话接管。
 - **回收**：`sweepAspectLocks`（`packages/core/lib/aspect-lock.mjs:540-574`）只删 `releasable === true` 的锁，`held` 一律保留；活锁里 `since` 超期的排队者会被顺手清掉（:555-561），锁本身不动——清理不替人做决定。
 - **`waiters` 语义（排队可见 + 按 `since` 过期）**：被 `held` 挡住时，`acquire` 把 `{session, since}` 幂等登记进 `waiters`（`packages/core/lib/aspect-lock.mjs:361-375`；`since` 只记首次入队时间，轮询期间不刷新，内容没变时不写盘），最多保留最近 **20** 条（`ASPECT_WAITER_MAX`，:54；FIFO 上限截断）。排队登记超过 **10 分钟**按过期丢弃（`ASPECT_WAITER_TTL_MS`，:60；可用 `PROJECT_FLOW_ASPECT_WAITER_TTL_MS` 或调用参数 `waiterTtlMs` 覆盖，:157-163；`since` 解析不了也按过期处理、不抛错），读路径 `freshAspectWaiters`（:177-190）与清扫都会过滤。面板/CLI 只读展示「排队 n（最早 xx 前）」（`client.js:3929-3937`、`tui-panel.js:337-364`）。**排队仍只是可见性**：`acquire` 是轮询争抢（`ASPECT_POLL_MS = 100`，:50），不承诺严格 FIFO 交接。
 - **`evidence`**：调用方没给注册表探针时整条标 `ttl-only`（:254），可靠性降一档；`flow aspect list` 是独立 CLI 进程，因此恒为 `ttl-only`（宿主富化层可用自己的 `agents` 服务升级，见 T-20261112183138 实现记录⑦）。
@@ -2135,7 +2135,7 @@ task / claims / goal；「存活」列是 `live|dead|stale|foreign|unknown` 加 
 
 **入口注入（2026-11-09）：** 插件入口不再声明静态 `inject`。所有宿主服务（`webServer` /
 `tools` / `skills` / `systemPrompt` / `agents`）都经 `provide` → `ctx.inject([...])` 可选装配：
-服务在就装（HTTP 路由随后出现也照样挂上），不在就静默跳过。这样同一个 `index.js` 在
+服务在就装（HTTP 路由随后出现也照样挂上），不在就静默跳过。这样同一个 `packages/dsh-plugin/index.js` 在
 **没有 `webServer` 的宿主**（dsh-tui / headless）里也会注册工具、技能、提醒、捕获与全部守卫，
 而不是整条 apply 被 Cordis 判为缺依赖而跳过。唯一的静态 inject 是 `tui-host.js` 的
 `tuiPanels`（那是 TUI 面板行的真实依赖）。
@@ -2207,7 +2207,7 @@ claims 内（§3.5）；空 claims = 拒绝全部编辑，无心跳记录同样�
 | 有会话身份但**无法解析项目根** | **拦**（T-20261114121106 起；原先放行是静默 fail-open） | 无法证明心跳已登记，返回可读「心跳根未解析」；恢复：从项目工作区重试或 `flow heartbeat start --session <id>` |
 | 无会话身份（`agent.id` 与 `DSH_SESSION_ID` 都空） | 放行 | 无法判定身份，降级不误伤 |
 
-guard 的注册本身不变：`index.js` 用 `heartbeatGateEnabled(config)`（默认 **true**）决定
+guard 的注册本身不变：`packages/dsh-plugin/index.js` 用 `heartbeatGateEnabled(config)`（默认 **true**）决定
 `registerTools` 是否挂 guard；只有 mount config `heartbeatGate:false` / `enforceHeartbeat:false` 或
 `PROJECT_FLOW_HEARTBEAT_GATE=off` 才不挂。claims 门仍只认心跳 claims（子代理/无 identity 时放行），
 与心跳门是两条独立判据。判活证据次序只用 §3.5.1 A（claims 只认心跳 `claims`）；aspect 锁的租约优先与 `expired` 规则见 §3.5.1 B——本节不复述，避免两套口径分叉。
@@ -2231,7 +2231,7 @@ restrict——这样插件挂载前就已存在的会话、以及关闭 capture 
 | 5 | `flow_subtask add/remove` 而父任务不在 `analyzing`/`queued-implementation`/`implementing` | `只有分析/实现阶段可以改子任务（当前 <阶段中文>）。` |
 
 规则 3/4 的唯一真源是 `packages/core/lib/stage.mjs` 的 `edgeOf(from,to)` / `actorForEdge(from,to)` /
-`nextStages(from)`——`index.js` 不重写任何阶段判断。规则 4 是 `team` 模式的实现，**不删除**；
+`nextStages(from)`——`packages/dsh-plugin/index.js` 不重写任何阶段判断。规则 4 是 `team` 模式的实现，**不删除**；
 `single` 只是不启用它。规则 1/2 只作用于主会话；3/4/5 对任何会话一致；子代理不受 1/2 限制
 （它负责派工与建任务）。同阶段重写（`from === to`）按幂等放行。
 `flow_task update` 因此新增 `stage` 通道（`TASK_UPDATE_FIELDS` + 工具 schema 的九值枚举）；
@@ -2329,7 +2329,7 @@ timestamp 时取 pre-step 捕获时刻。**残留**：`stale` 规则依赖消息
 
 ### 5.5 子任务与否决工具（P4）
 
-两个工具都由主插件注册（`index.js` 的 `buildToolDefinitions`）；`flow_task` 仍在 `tasks.js`
+两个工具都由主插件注册（`packages/dsh-plugin/index.js` 的 `buildToolDefinitions`）；`flow_task` 仍在 `tasks.js`
 子插件里，因此**不需要改 profile**。
 
 **`flow_subtask`**（父任务必须在 `queued-implementation` / `implementing`，否则 P2 规则 5 拒绝）：
@@ -2388,15 +2388,15 @@ timestamp 时取 pre-step 捕获时刻。**残留**：`stale` 规则依赖消息
 | 程序调用方拿到的值 | **不变** | 仍是 `execute` 返回的规范对象（含 `ok`/`code`/`nextAction` 等） |
 | 台账格式 | **不变** | 渲染发生在结果出工具之后，不碰任何读写 |
 
-**实现**（真源 `packages/core/lib/plugin/shared.mjs`）：
+**实现**（真源 `packages/dsh-plugin/plugin/shared.mjs`）：
 
 - `renderToolText(name, value, action)`：**纯函数**，不读宿主服务、不修改传入的 `value`；
 - `toolOutput(name)`：返回
   `{ schema: {type:'object'}, render: (args, value) => [{type:'text', text: renderToolText(name, value, toolAction(args))}] }`；
 - **八条 `toolOutput()` 调用点 = 八条工具线**（一一对应）——各调用点传自己的
   `definition.name`：`flow_status` / `flow_heartbeat` / `flow_decision` / `flow_veto`
-  （`packages/core/lib/host/tools.mjs` 四条）、`flow_task` / `flow_subtask` / `flow_gate` / `flow_exp`
-  （`packages/core/lib/tools/*.mjs` 四条）。`flow_task` 只注册一次（`packages/core/lib/tools/tasks.mjs`），别处没有第二处。
+  （`packages/dsh-plugin/host/tools.mjs` 四条）、`flow_task` / `flow_subtask` / `flow_gate` / `flow_exp`
+  （`packages/dsh-plugin/tools/*.mjs` 四条）。`flow_task` 只注册一次（`packages/dsh-plugin/tools/tasks.mjs`），别处没有第二处。
 - **不在本节范围**：MCP 服务端自己注册的工具（`packages/core/lib/cli/mcp-server.mjs`）走 CLI 文本输出，
   不经 `toolOutput`；其中 `flow_desc` / `flow_check` / `flow_doctor` / `flow_backup` /
   `flow_init` / `flow_orchestrate` 只在 MCP 侧存在。数「几个工具」时先把这两个集合分开，
@@ -3113,7 +3113,7 @@ agents 正向证据 → 宿主过滤」：`applyAgentLiveness` 先按宿主 `age
   分隔符做前缀比较，判断「root 是否在该注册工作区内」，不落地文件系统。因此注册行
   即使指向不存在/不可访问的目录也不影响本请求的耗时；代价是**不解析符号链接**——注册行
   若是 symlink，请求端 `realpath` 后的 root 可能不再与它前缀匹配（调用方应注册真实路径）。
-- **请求路径上的 fs 必须异步**：`index.js` 在 HTTP/TUI 读路径的**主线程**侧只使用
+- **请求路径上的 fs 必须异步**：`packages/dsh-plugin/index.js` 在 HTTP/TUI 读路径的**主线程**侧只使用
   `node:fs/promises`（根解析、`stat`；工作区行连这些都不调用），`sendJson`/`sendError`、
   方法/Origin 校验与错误码（`bad-root`/`unknown-root`/`no-project`/`not-initialized`）
   保持不变。原因同上：同步 `realpath` 会阻塞宿主事件循环；异步版本最坏只让**本请求**变慢。
@@ -3156,7 +3156,7 @@ agents 正向证据 → 宿主过滤」：`applyAgentLiveness` 先按宿主 `age
 - **读隔离：fork + SIGKILL**：只读快照在 `child_process.fork` 出的读子进程里组装（**不用**
   `worker_threads`：`terminate()` 对阻塞在 fs syscall 的线程无效，FIFO 场景实测 >3 s 仍未
   回收；fork + `SIGKILL` 约 3 ms 回收）。主线程只做异步根解析、注册表枚举、IPC 与期限；
-  子进程只读：只调用 core 的只读聚合与投影辅助，不调用写 API、不 import 宿主 `index.js`；
+  子进程只读：只调用 core 的只读聚合与投影辅助，不调用写 API、不 import 宿主 `packages/dsh-plugin/index.js`；
   stdio 全 `ignore`（只剩 IPC 通道），请求与回复都是 JSON；`cwd` 固定为**包根**，
   `execArgv: []`（不继承宿主的 node 参数），env 走 `stateWorkerEnv()` **白名单**（只透传
   `PATH`/`HOME`/`TMPDIR`/`LANG`/`TZ` 等运行必需项 + `PF_STATE_WORKER=1`，不继承其它环境
@@ -3273,7 +3273,7 @@ web 面板对 `GET state` 的轮询是一条**单飞链**：任一时刻至多�
   只由行上的 `parent`/`depth` 表达，**不改数组顺序、不新增 `children` 数组**，前端据此嵌套渲染。
 - **`dispatch.orphan` 的证据源（面板 vs CLI）**：判定是同一份实现（tasks 域的 `dispatchStateOf`
   → `openClaimOf` + 注入的 `isSessionLive`），但**注入源不同**：面板用宿主 `agents` 注册表的
-  活会话集合（`packages/core/lib/host/state.mjs:964` 传 `liveSessions`，`packages/core/lib/state-snapshot.mjs:1946-1952`
+  活会话集合（`packages/dsh-plugin/host/state.mjs:964` 传 `liveSessions`，`packages/core/lib/state-snapshot.mjs:1946-1952`
   翻成探针），CLI 用**心跳判活**（`packages/core/lib/cli/tasks.mjs:80-90` 的 `livenessProbe` →
   `heartbeatStatus`）。因此存在刻意差异：**注册表说会话活着、但没有心跳行**时，面板**不**标
   `orphan`，CLI 会标 `orphan`。两者都只影响展示/列出，不改台账。
@@ -3379,7 +3379,7 @@ goal/task/claims 并互相避让。子会话（subagent / teammate 子代理）*
 #### 9.2.1 `agent/pre-step` 钩子的宿主契约（只读遵守，本插件不改）
 
 下面的形状是**宿主声明的事件契约**，不是本项目定义的语义；本插件的 `agent/pre-step`
-监听器（`index.js` 的 `registerTurnReminder`）只能**按它遵守**，无权扩展或兜底。
+监听器（`packages/dsh-plugin/index.js` 的 `registerTurnReminder`）只能**按它遵守**，无权扩展或兜底。
 
 - **`agent/pre-step` 的 mode 是 `waterfall`**：监听器是链上的一环，**必须返回一个
   `PreStepDecision`** 才能让链继续推进，不存在"不返回也能通过"的形态。
@@ -3411,7 +3411,7 @@ handler（插件自身逻辑）抛错必须被 `catch` 吞掉并返回原 decisi
 #### 9.2.2 `agent/turn-stopping` 钩子的宿主契约（只读遵守，本插件不改）
 
 下面的形状是**宿主声明的事件契约**，不是本项目定义的语义；本插件的 `agent/turn-stopping`
-监听器（`index.js` 的 `registerHeartbeatKeepalive`）只能**按它遵守**，无权扩展或兜底。
+监听器（`packages/dsh-plugin/index.js` 的 `registerHeartbeatKeepalive`）只能**按它遵守**，无权扩展或兜底。
 本节内容取自宿主运行时导出的 Event 接口声明（Inspect Provider `Event.listEvents`），
 **不是**从插件注释转抄。
 

@@ -122,7 +122,7 @@ test('① team：可更新，但只走专用入口——core patch 仍做形状�
   assert.equal(getTask(root, contract, task.id).team.revision, 4, '被拒的 patch 不得写盘')
 
   // 工具面白名单不含 team：会话无法通过 flow_task 改链接（源文本断言，防"两处口径"）
-  const toolsSource = fs.readFileSync(path.resolve(import.meta.dirname, '..', 'packages', 'core', 'lib', 'plugin', 'shared.mjs'), 'utf8')
+  const toolsSource = fs.readFileSync(path.resolve(import.meta.dirname, '..', 'packages', 'dsh-plugin', 'plugin', 'shared.mjs'), 'utf8')
   const updateFields = /TASK_UPDATE_FIELDS = Object\.freeze\(\[([^\]]*)\]/.exec(toolsSource)
   assert.ok(updateFields, '找不到 TASK_UPDATE_FIELDS 定义')
   assert.equal(/['"]team['"]/.test(updateFields[1]), false, '工具面不得暴露 team')

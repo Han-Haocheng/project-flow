@@ -141,7 +141,7 @@ test('aspect 数量超过上限 6 必须报红（刹车不是目标）', () => {
 
 test('孤儿区段必须报红：定义了却没有任何模块引用', () => {
   const file = withData((copy) => {
-    delete copy.modules['host-runtime'].sections['index.js']
+    delete copy.modules['host-runtime'].sections['packages/dsh-plugin/index.js']
   })
   const result = run(['verify', '--data', file])
   assert.equal(result.status, 1)
@@ -151,7 +151,7 @@ test('孤儿区段必须报红：定义了却没有任何模块引用', () => {
 
 test('shared 文件未登记区段必须报红（整文件共享 = 没有边界）', () => {
   const file = withData((copy) => {
-    delete copy.modules.tasks.sections['client.js']
+    delete copy.modules.tasks.sections['packages/dsh-plugin/client.js']
   })
   const result = run(['verify', '--data', file])
   assert.equal(result.status, 1)
@@ -161,7 +161,7 @@ test('shared 文件未登记区段必须报红（整文件共享 = 没有边界�
 
 test('在自己的写域之外声明区段必须报红', () => {
   const file = withData((copy) => {
-    copy.modules.store.sections['client.js'] = ['styles']
+    copy.modules.store.sections['packages/dsh-plugin/client.js'] = ['styles']
   })
   const result = run(['verify', '--data', file])
   assert.equal(result.status, 1)

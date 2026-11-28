@@ -10,7 +10,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { after, test } from 'node:test'
 
-import { apply as applyGates } from '../gates.js'
+import { apply as applyGates } from '../packages/dsh-plugin/gates.js'
 import { drainWarnings, initProject } from '../packages/core/lib/core.mjs'
 
 const TEMP_ROOTS = []

@@ -18,8 +18,8 @@
 import { statSync } from 'node:fs'
 import { resolve } from 'node:path'
 
-import { storeContractPath } from '../state-snapshot.mjs'
-import { isPlainObject } from '../util.mjs'
+import { storeContractPath } from '../../core/lib/state-snapshot.mjs'
+import { isPlainObject } from '../../core/lib/util.mjs'
 
 export const ROOT_PROPERTY = {
   type: 'string',

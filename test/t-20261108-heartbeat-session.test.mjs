@@ -15,7 +15,7 @@ import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
-import { apply } from '../index.js'
+import { apply } from '../packages/dsh-plugin/index.js'
 import {
   addTask,
   endHeartbeat,
@@ -28,7 +28,7 @@ import {
   updateHeartbeat,
 } from '../packages/core/lib/core.mjs'
 import { buildSnapshot } from '../packages/core/lib/state-snapshot.mjs'
-import { describeHeartbeatSupply, heartbeatGuardReason } from '../packages/core/lib/host/session.mjs'
+import { describeHeartbeatSupply, heartbeatGuardReason } from '../packages/dsh-plugin/host/session.mjs'
 import { collectHealth } from '../packages/core/lib/cli/health.mjs'
 
 const TEMP_ROOTS = []

@@ -12,8 +12,8 @@ import { spawnSync } from 'node:child_process'
 import os from 'node:os'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
-import { apply } from '../index.js'
-import { buildDefinition as buildTaskTool } from '../packages/core/lib/tools/tasks.mjs'
+import { apply } from '../packages/dsh-plugin/index.js'
+import { buildDefinition as buildTaskTool } from '../packages/dsh-plugin/tools/tasks.mjs'
 import {
   addTask,
   endHeartbeat,

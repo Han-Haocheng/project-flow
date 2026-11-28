@@ -13,7 +13,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { MAX_TOOL_ITEMS, renderToolText, toolOutput } from '../packages/core/lib/plugin/shared.mjs'
+import { MAX_TOOL_ITEMS, renderToolText, toolOutput } from '../packages/dsh-plugin/plugin/shared.mjs'
 
 /** 深冻结（顺带证明渲染器只读入参：任何写入都会在严格模式抛错）。 */
 function deepFreeze(value) {

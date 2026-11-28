@@ -11,8 +11,8 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { initProject, livenessOf, loadContract, readHeartbeatSection, startHeartbeat } from '../packages/core/lib/core.mjs'
-import { applyAgentLiveness } from '../packages/core/lib/host/session.mjs'
-import { panelModel } from '../tui-panel.js'
+import { applyAgentLiveness } from '../packages/dsh-plugin/host/session.mjs'
+import { panelModel } from '../packages/dsh-plugin/tui-panel.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const BIN = path.resolve(HERE, '..', 'bin', 'flow.mjs')
@@ -213,7 +213,7 @@ test('TUI：旧记录（无 liveness 字段）行为同今日，仍按 status �
 })
 
 test('client.js 接线：dead 会话用 hb-dead chip 替代 working，头部计数含 dead', () => {
-  const source = fs.readFileSync(path.resolve(HERE, '..', 'client.js'), 'utf8')
+  const source = fs.readFileSync(path.resolve(HERE, '..', 'packages', 'dsh-plugin', 'client.js'), 'utf8')
   assert.ok(source.includes("'hb.status.dead'"), '缺少 dead 文案 key')
   assert.ok(source.includes('project-flow-chip--hb-dead'), '缺少 dead chip 样式')
   assert.ok(source.includes("dead: asNumber(countsSrc.dead"), 'counts.dead 未透传')
@@ -229,7 +229,7 @@ let pluginPromise = null
 
 /** Import the host half once (dynamic: the file is not a static dependency). */
 function plugin() {
-  if (pluginPromise === null) pluginPromise = import('../index.js')
+  if (pluginPromise === null) pluginPromise = import('../packages/dsh-plugin/index.js')
   return pluginPromise
 }
 

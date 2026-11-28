@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url'
 import { test, after } from 'node:test'
 import { initProject, loadContract } from '../packages/core/lib/core.mjs'
 // `flow_task` is mounted by its own module entry since the plugin split.
-import { apply as applyTasks } from '../tasks.js'
+import { apply as applyTasks } from '../packages/dsh-plugin/tasks.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const BIN = path.resolve(HERE, '..', 'bin', 'flow.mjs')
@@ -138,7 +138,7 @@ test('CLI usage：task add/update 列出 --parent 且说明父存在/禁自指/�
 
 let pluginPromise = null
 function plugin() {
-  if (pluginPromise === null) pluginPromise = import('../index.js')
+  if (pluginPromise === null) pluginPromise = import('../packages/dsh-plugin/index.js')
   return pluginPromise
 }
 

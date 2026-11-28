@@ -12,7 +12,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
-import { apply } from '../index.js'
+import { apply } from '../packages/dsh-plugin/index.js'
 import {
   ackDispatch,
   addTask,
@@ -29,7 +29,7 @@ import {
   classifyResumeCandidates,
   registerResumeScan,
   runResumeScan,
-} from '../packages/core/lib/host/resume.mjs'
+} from '../packages/dsh-plugin/host/resume.mjs'
 
 const TEMP_ROOTS = []
 after(() => {

@@ -39,7 +39,7 @@ function addTask(root, contract, input = {}, options) {
 }
 import { buildSnapshot, legacyExperimentsWarning } from '../packages/core/lib/state-snapshot.mjs';
 
-const SRC = fileURLToPath(new URL('../client.js', import.meta.url));
+const SRC = fileURLToPath(new URL('../packages/dsh-plugin/client.js', import.meta.url));
 const PROBE_DIR = fileURLToPath(new URL('./.client-probe/', import.meta.url));
 const PROBE = PROBE_DIR + 'client.probe.js';
 

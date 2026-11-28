@@ -8,7 +8,7 @@ import { Readable } from 'node:stream'
 
 import { initProject, loadContract } from '../packages/core/lib/core.mjs'
 import { buildSnapshot } from '../packages/core/lib/state-snapshot.mjs'
-import { handleInstruction, handleInstructionAck } from '../packages/core/lib/host/routes.mjs'
+import { handleInstruction, handleInstructionAck } from '../packages/dsh-plugin/host/routes.mjs'
 
 const ROOTS = []
 after(() => { for (const root of ROOTS) { try { fs.rmSync(root, { recursive: true, force: true }) } catch { /* best effort */ } } })

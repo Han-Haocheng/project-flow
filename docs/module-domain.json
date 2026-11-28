@@ -104,7 +104,7 @@
         "packages/core/lib/tasks/records.mjs",
         "packages/core/lib/state-snapshot.mjs",
         "CONTRACT.md",
-        "client.js"
+        "packages/dsh-plugin/client.js"
       ],
       "rationale": "已有 t-20261107-stage-machine 与 t-20261107-status-accuracy 两条守卫；跨 tasks/panel 两个模块；漏了会写坏任务台账（正确性事故）。"
     },
@@ -114,10 +114,10 @@
       "ownerRole": "heartbeats-owner",
       "files": [
         "packages/core/lib/heartbeats/records.mjs",
-        "packages/core/lib/host/session.mjs",
+        "packages/dsh-plugin/host/session.mjs",
         "packages/core/lib/state-snapshot.mjs",
         "packages/core/lib/cli/heartbeat.mjs",
-        "client.js"
+        "packages/dsh-plugin/client.js"
       ],
       "rationale": "已有 t-20261104-10-heartbeat-liveness 与 t-20261107-heartbeat-keepalive 两条守卫；跨 heartbeats/host/panel 三个模块；判错会把死会话当活、把活会话当死（正确性事故）。"
     },
@@ -227,7 +227,7 @@
       "reason": "许可证：仓库元数据"
     },
     {
-      "path": "icon.svg",
+      "path": "packages/dsh-plugin/icon.svg",
       "reason": "图标资源：仓库元数据"
     }
   ],
@@ -274,9 +274,9 @@
     "host-runtime": {
       "title": "宿主运行时（apply / 路由 / 工具与技能注册 / 权限面）",
       "owns": [
-        "index.js",
-        "tui-host.js",
-        "packages/core/lib/host/",
+        "packages/dsh-plugin/index.js",
+        "packages/dsh-plugin/tui-host.js",
+        "packages/dsh-plugin/host/",
         "packages/core/lib/aspect-lock.mjs",
         "packages/core/lib/tool-trace.mjs",
         "test/t-20261118-memory-bridge.test.mjs",
@@ -287,17 +287,17 @@
       ],
       "shared": [],
       "sections": {
-        "index.js": [
+        "packages/dsh-plugin/index.js": [
           "entry"
         ],
-        "packages/core/lib/host/shared.mjs": [
+        "packages/dsh-plugin/host/shared.mjs": [
           "workspace",
           "http"
         ],
-        "packages/core/lib/host/session.mjs": [
+        "packages/dsh-plugin/host/session.mjs": [
           "switches"
         ],
-        "packages/core/lib/host/enforce.mjs": [
+        "packages/dsh-plugin/host/enforce.mjs": [
           "enforce"
         ]
       },
@@ -307,13 +307,13 @@
     "plugin-surface": {
       "title": "插件面（清单 / 宿主前端 / 实验与门禁面板入口）",
       "owns": [
-        "tasks.js",
-        "gates.js",
-        "experiments.js",
-        "packages/core/lib/plugin/mount.mjs",
-        "packages/core/lib/plugin/shared.mjs",
-        "dsh-plugin.json",
-        "cordis.patch.yml",
+        "packages/dsh-plugin/tasks.js",
+        "packages/dsh-plugin/gates.js",
+        "packages/dsh-plugin/experiments.js",
+        "packages/dsh-plugin/plugin/mount.mjs",
+        "packages/dsh-plugin/plugin/shared.mjs",
+        "packages/dsh-plugin/dsh-plugin.json",
+        "packages/dsh-plugin/cordis.patch.yml",
         "package.json",
         "test/t-20261113-aspect-waiter.test.mjs"
       ],
@@ -395,23 +395,23 @@
         "packages/core/lib/stage.mjs",
         "packages/core/lib/capture.mjs",
         "packages/core/lib/team-sync.mjs",
-        "packages/core/lib/tools/tasks.mjs",
-        "packages/core/lib/tools/subtasks.mjs",
-        "packages/core/lib/tools/testing.mjs",
-        "packages/core/lib/tools/edit_unit.mjs",
-        "packages/core/lib/tools/simple.mjs",
-        "packages/core/lib/tools/memory.mjs",
+        "packages/dsh-plugin/tools/tasks.mjs",
+        "packages/dsh-plugin/tools/subtasks.mjs",
+        "packages/dsh-plugin/tools/testing.mjs",
+        "packages/dsh-plugin/tools/edit_unit.mjs",
+        "packages/dsh-plugin/tools/simple.mjs",
+        "packages/dsh-plugin/tools/memory.mjs",
         "test/t-20261116-simple-tools.test.mjs",
         "packages/core/lib/dispatch.mjs"
       ],
       "shared": [
         "packages/core/lib/core.mjs",
         "packages/core/lib/state-snapshot.mjs",
-        "client.js",
+        "packages/dsh-plugin/client.js",
         "bin/flow.mjs",
         "CONTRACT.md",
-        "packages/core/lib/host/session.mjs",
-        "packages/core/lib/host/team.mjs"
+        "packages/dsh-plugin/host/session.mjs",
+        "packages/dsh-plugin/host/team.mjs"
       ],
       "sections": {
         "packages/core/lib/core.mjs": [
@@ -426,13 +426,13 @@
         "CONTRACT.md": [
           "c3.2"
         ],
-        "packages/core/lib/host/session.mjs": [
+        "packages/dsh-plugin/host/session.mjs": [
           "capture"
         ],
-        "packages/core/lib/host/team.mjs": [
+        "packages/dsh-plugin/host/team.mjs": [
           "team"
         ],
-        "client.js": [
+        "packages/dsh-plugin/client.js": [
           "right-column-cards"
         ]
       },
@@ -469,11 +469,11 @@
       ],
       "shared": [
         "packages/core/lib/core.mjs",
-        "client.js",
+        "packages/dsh-plugin/client.js",
         "bin/flow.mjs",
         "CONTRACT.md",
-        "packages/core/lib/host/session.mjs",
-        "packages/core/lib/host/tools.mjs"
+        "packages/dsh-plugin/host/session.mjs",
+        "packages/dsh-plugin/host/tools.mjs"
       ],
       "sections": {
         "packages/core/lib/core.mjs": [
@@ -486,13 +486,13 @@
         "CONTRACT.md": [
           "c3.6"
         ],
-        "packages/core/lib/host/session.mjs": [
+        "packages/dsh-plugin/host/session.mjs": [
           "reminder"
         ],
-        "packages/core/lib/host/tools.mjs": [
+        "packages/dsh-plugin/host/tools.mjs": [
           "tools"
         ],
-        "client.js": [
+        "packages/dsh-plugin/client.js": [
           "right-column-cards"
         ]
       },
@@ -513,10 +513,10 @@
       "shared": [
         "packages/core/lib/core.mjs",
         "packages/core/lib/state-snapshot.mjs",
-        "client.js",
+        "packages/dsh-plugin/client.js",
         "bin/flow.mjs",
         "CONTRACT.md",
-        "packages/core/lib/host/session.mjs"
+        "packages/dsh-plugin/host/session.mjs"
       ],
       "sections": {
         "packages/core/lib/core.mjs": [
@@ -531,10 +531,10 @@
         "CONTRACT.md": [
           "c3.5"
         ],
-        "packages/core/lib/host/session.mjs": [
+        "packages/dsh-plugin/host/session.mjs": [
           "heartbeats"
         ],
-        "client.js": [
+        "packages/dsh-plugin/client.js": [
           "right-column-cards"
         ]
       },
@@ -554,7 +554,7 @@
         "packages/core/lib/runner.mjs",
         "packages/core/lib/checks.mjs",
         "packages/core/lib/checks/",
-        "packages/core/lib/tools/gates.mjs",
+        "packages/dsh-plugin/tools/gates.mjs",
         "test/t-20261114-gate-scope.test.mjs",
         "test/t-20261114211710-decision-trailer.test.mjs",
         "test/t-20261115214400-rule-guard-hint.test.mjs",
@@ -607,11 +607,11 @@
       "title": "实验模块（实验树 / 七字段 / 分流）",
       "owns": [
         "packages/core/lib/experiments/",
-        "packages/core/lib/tools/experiments.mjs"
+        "packages/dsh-plugin/tools/experiments.mjs"
       ],
       "shared": [
         "packages/core/lib/core.mjs",
-        "client.js",
+        "packages/dsh-plugin/client.js",
         "bin/flow.mjs",
         "CONTRACT.md"
       ],
@@ -625,7 +625,7 @@
         "CONTRACT.md": [
           "c3.1"
         ],
-        "client.js": [
+        "packages/dsh-plugin/client.js": [
           "right-column-cards",
           "experiment-tree"
         ]
@@ -681,21 +681,21 @@
       "title": "面板模块（只读快照投影 / Web 面板 / TUI 面板）",
       "owns": [
         "packages/core/lib/state-snapshot.mjs",
-        "client.js",
-        "tui-panel.js",
-        "locale/en.json",
-        "locale/zh.json"
+        "packages/dsh-plugin/client.js",
+        "packages/dsh-plugin/tui-panel.js",
+        "packages/dsh-plugin/locale/en.json",
+        "packages/dsh-plugin/locale/zh.json"
       ],
       "shared": [
         "CONTRACT.md",
         "README.md",
-        "packages/core/lib/host/state.mjs"
+        "packages/dsh-plugin/host/state.mjs"
       ],
       "sections": {
         "CONTRACT.md": [
           "c9"
         ],
-        "packages/core/lib/host/state.mjs": [
+        "packages/dsh-plugin/host/state.mjs": [
           "state"
         ],
         "packages/core/lib/state-snapshot.mjs": [
@@ -705,7 +705,7 @@
         "README.md": [
           "panel-tui"
         ],
-        "client.js": [
+        "packages/dsh-plugin/client.js": [
           "locale-dictionaries",
           "defensive-helpers",
           "state-normalization",
@@ -745,14 +745,14 @@
       ],
       "shared": [
         "bin/flow.mjs",
-        "packages/core/lib/host/session.mjs",
+        "packages/dsh-plugin/host/session.mjs",
         "CONTRACT.md"
       ],
       "sections": {
         "bin/flow.mjs": [
           "commands"
         ],
-        "packages/core/lib/host/session.mjs": [
+        "packages/dsh-plugin/host/session.mjs": [
           "capture"
         ],
         "CONTRACT.md": [
@@ -881,7 +881,7 @@
         "to": "// ------------------------------------------------- description stage gate"
       }
     },
-    "index.js": {
+    "packages/dsh-plugin/index.js": {
       "entry": {
         "from": "// ------------------------------------------------------------------- tools",
         "to": null
@@ -991,7 +991,7 @@
         "to": "## 许可证"
       }
     },
-    "packages/core/lib/host/shared.mjs": {
+    "packages/dsh-plugin/host/shared.mjs": {
       "workspace": {
         "from": "// ------------------------------------------------------- workspace inspection",
         "to": "// ----------------------------------------------------------------------- HTTP"
@@ -1001,7 +1001,7 @@
         "to": null
       }
     },
-    "packages/core/lib/host/session.mjs": {
+    "packages/dsh-plugin/host/session.mjs": {
       "heartbeats": {
         "from": "// --------------------------------------------------------------- heartbeats",
         "to": "// ------------------------------------------------------------------- reminder"
@@ -1019,31 +1019,31 @@
         "to": null
       }
     },
-    "packages/core/lib/host/state.mjs": {
+    "packages/dsh-plugin/host/state.mjs": {
       "state": {
         "from": "// ------------------------------------------------------- state read isolation",
         "to": null
       }
     },
-    "packages/core/lib/host/team.mjs": {
+    "packages/dsh-plugin/host/team.mjs": {
       "team": {
         "from": "// ------------------------------------------------- P3a: read-only team board",
         "to": null
       }
     },
-    "packages/core/lib/host/enforce.mjs": {
+    "packages/dsh-plugin/host/enforce.mjs": {
       "enforce": {
         "from": "// ------------------------------------------------------- P2 permission surface",
         "to": null
       }
     },
-    "packages/core/lib/host/tools.mjs": {
+    "packages/dsh-plugin/host/tools.mjs": {
       "tools": {
         "from": "// ---------------------------------------------------------------- decisions",
         "to": null
       }
     },
-    "client.js": {
+    "packages/dsh-plugin/client.js": {
       "locale-dictionaries": {
         "from": "// #region locale dictionaries",
         "to": "// #region defensive helpers"

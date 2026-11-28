@@ -12,9 +12,9 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { initProject } from '../packages/core/lib/core.mjs'
-import { apply } from '../index.js'
+import { apply } from '../packages/dsh-plugin/index.js'
 // `flow_exp` is mounted by its own module entry since the plugin split.
-import { apply as applyExperiments } from '../experiments.js'
+import { apply as applyExperiments } from '../packages/dsh-plugin/experiments.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const BIN = path.resolve(HERE, '..', 'bin', 'flow.mjs')
