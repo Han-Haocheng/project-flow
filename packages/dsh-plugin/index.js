@@ -195,7 +195,7 @@ export { panelStateReader }
 //
 // 前端（Web 面板与 TUI）不再由宿主进程直接读 `.agents/`。主读路径是：
 //
-//     node bin/flow.mjs state --json --root <dir>
+//     node packages/cli/bin/flow.mjs state --json --root <dir>
 //
 // 后端 CLI 是唯一真源，前端只解析 `--json` 信封；进程内的 `panelStateReader`
 // （fork worker + core）降级为**兜底**：CLI 起不来 / 超时 / 信封坏了时，前端退回
@@ -213,7 +213,9 @@ const ASPECT_MAX_ITEMS = 50
 
 /** The CLI entry this package ships (same package root as the `bin` map). */
 function cliStateEntry() {
-  return join(PACKAGE_ROOT, 'bin', 'flow.mjs')
+  // B3（T-20261128144212）：cli 是独立包，入口在 packages/cli/bin/；本包只按仓库布局给绝对路径。
+  const override = typeof process.env.PROJECT_FLOW_CLI_BIN === 'string' ? process.env.PROJECT_FLOW_CLI_BIN.trim() : ''
+  return override !== '' ? override : join(PACKAGE_ROOT, 'packages', 'cli', 'bin', 'flow.mjs')
 }
 
 /**

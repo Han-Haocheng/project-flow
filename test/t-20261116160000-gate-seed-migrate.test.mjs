@@ -12,10 +12,16 @@ import { fileURLToPath } from 'node:url'
 
 import { addGate, initProject, loadContract } from '../packages/core/lib/core.mjs'
 
+// B3（T-20261128144212）：`pluginBinPath()` 不再内置默认值（core→cli 耦合已解除），改由调用方注入。
+// 本文件在进程内直接 `initProject`（不经 cli 进程），按同一义务把本仓 CLI 入口告诉 core——
+// `packages/cli/bin/flow.mjs` 启动时设置的是同一个变量。
+process.env.PROJECT_FLOW_CLI_BIN = new URL('../packages/cli/bin/flow.mjs', import.meta.url).pathname
+
+
 const HERE = path.dirname(fileURLToPath(import.meta.url))
-const BIN = path.resolve(HERE, '..', 'bin', 'flow.mjs')
+const BIN = path.resolve(HERE, '..', 'packages', 'cli', 'bin', 'flow.mjs')
 // 迁移表里写死的目标 run：PATH 无 flow 时必须仍可执行。
-const EXPECTED_RUN = 'node bin/flow.mjs gate card-format --warn-only'
+const EXPECTED_RUN = 'node packages/cli/bin/flow.mjs gate card-format --warn-only'
 const TEMP_ROOTS = []
 
 after(() => {
@@ -57,7 +63,7 @@ function legacyProject(label, steps) {
 
 const LEGACY_STEPS = [
   { id: 'whitespace', run: 'git diff --cached --check', expect: 'exit 0', timeoutSeconds: 600 },
-  { id: 'description', run: 'node bin/flow.mjs check description', expect: 'exit 0', timeoutSeconds: 600 },
+  { id: 'description', run: 'node packages/cli/bin/flow.mjs check description', expect: 'exit 0', timeoutSeconds: 600 },
   { id: 'custom-step', run: 'echo custom-keep-me', expect: 'exit 0', timeoutSeconds: 90 },
 ]
 
@@ -71,7 +77,7 @@ test('新台账：init 种子已含 card-format (warn) 步骤', () => {
   assert.equal(step.expect, 'exit 0')
 })
 
-test('既有台账迁移后含该步：插在 description 之后，run 指向 node bin/flow.mjs', () => {
+test('既有台账迁移后含该步：插在 description 之后，run 指向 node packages/cli/bin/flow.mjs', () => {
   const root = legacyProject('insert', LEGACY_STEPS)
   const run = runCli(root, ['gate', 'seed-migrate', '--json'])
   assert.equal(run.code, 0, run.stdout + run.stderr)
@@ -118,7 +124,7 @@ test('自定义步骤保留：迁移只加一步，不改用户写法的 run/exp
 test('--refresh-step 替换错误 run：按 id 命中并保留位置；缺 --force 拒绝且不写盘', () => {
   const wrongSteps = [
     { id: 'whitespace', run: 'git diff --cached --check', expect: 'exit 0', timeoutSeconds: 600 },
-    { id: 'description', run: 'node bin/flow.mjs check description', expect: 'exit 0', timeoutSeconds: 600 },
+    { id: 'description', run: 'node packages/cli/bin/flow.mjs check description', expect: 'exit 0', timeoutSeconds: 600 },
     { id: 'card-format (warn)', run: 'flow gate card-format --warn-only', expect: 'exit 0', timeoutSeconds: 120 },
     { id: 'custom-step', run: 'echo custom-keep-me', expect: 'exit 0', timeoutSeconds: 90 },
   ]

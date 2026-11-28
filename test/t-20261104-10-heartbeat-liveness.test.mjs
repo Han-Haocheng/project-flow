@@ -11,11 +11,17 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { initProject, livenessOf, loadContract, readHeartbeatSection, startHeartbeat } from '../packages/core/lib/core.mjs'
+
+// B3（T-20261128144212）：`pluginBinPath()` 不再内置默认值（core→cli 耦合已解除），改由调用方注入。
+// 本文件在进程内直接 `initProject`（不经 cli 进程），按同一义务把本仓 CLI 入口告诉 core——
+// `packages/cli/bin/flow.mjs` 启动时设置的是同一个变量。
+process.env.PROJECT_FLOW_CLI_BIN = new URL('../packages/cli/bin/flow.mjs', import.meta.url).pathname
+
 import { applyAgentLiveness } from '../packages/dsh-plugin/host/session.mjs'
 import { panelModel } from '../packages/dsh-plugin/tui-panel.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
-const BIN = path.resolve(HERE, '..', 'bin', 'flow.mjs')
+const BIN = path.resolve(HERE, '..', 'packages', 'cli', 'bin', 'flow.mjs')
 const TEMP_ROOTS = []
 
 after(() => {
@@ -614,7 +620,7 @@ test('F1 软链入口：经 /tmp 软链调用 CLI，foreign 心跳证据仍保�
   })
 
   const linkDir = tempRoot('cli-link')
-  const link = path.join(linkDir, 'flow') // 模拟 npm 全局 flow -> bin/flow.mjs 软链名
+  const link = path.join(linkDir, 'flow') // 模拟 npm 全局 flow -> packages/cli/bin/flow.mjs 软链名
   fs.symlinkSync(BIN, link)
 
   const result = spawnSync(

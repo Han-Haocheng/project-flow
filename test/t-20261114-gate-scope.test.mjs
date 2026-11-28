@@ -15,11 +15,17 @@ import { fileURLToPath } from 'node:url'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const REPO = path.resolve(HERE, '..')
-const BIN = path.join(REPO, 'bin', 'flow.mjs')
+const BIN = path.join(REPO, 'packages', 'cli', 'bin', 'flow.mjs')
 
 import { addGate, getGate, listGates } from '../packages/core/lib/gates/records.mjs'
 import { GLOBAL_GATES } from '../packages/core/lib/gates/global.mjs'
 import { initProject, loadContract } from '../packages/core/lib/core.mjs'
+
+// B3（T-20261128144212）：`pluginBinPath()` 不再内置默认值（core→cli 耦合已解除），改由调用方注入。
+// 本文件在进程内直接 `initProject`（不经 cli 进程），按同一义务把本仓 CLI 入口告诉 core——
+// `packages/cli/bin/flow.mjs` 启动时设置的是同一个变量。
+process.env.PROJECT_FLOW_CLI_BIN = new URL('../packages/cli/bin/flow.mjs', import.meta.url).pathname
+
 
 const TEMP_ROOTS = []
 after(() => {

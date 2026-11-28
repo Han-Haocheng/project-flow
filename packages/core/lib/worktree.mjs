@@ -601,9 +601,12 @@ export function removeWorktree(root, options = {}) {
 }
 
 function runFlowGate(mainRoot, args) {
-  const cli = join(mainRoot, 'bin', 'flow.mjs')
+  // B3（T-20261128144212）：调用方（cli / 宿主）用 PROJECT_FLOW_CLI_BIN 提供自己的入口；
+  // core 不再知道 cli 装在哪。回落值仍是「项目内自带 flow」的老约定，与注入无关。
+  const injected = typeof process.env.PROJECT_FLOW_CLI_BIN === 'string' ? process.env.PROJECT_FLOW_CLI_BIN.trim() : ''
+  const cli = injected !== '' ? injected : join(mainRoot, 'bin', 'flow.mjs')
   if (existsSync(cli) === false) {
-    return { label: 'flow ' + args.join(' '), code: 0, ok: true, skipped: true, detail: '找不到 bin/flow.mjs，跳过' }
+    return { label: 'flow ' + args.join(' '), code: 0, ok: true, skipped: true, detail: '找不到 packages/cli/bin/flow.mjs，跳过' }
   }
   const result = spawnSync(process.execPath, [cli, ...args], { cwd: mainRoot, encoding: 'utf8' })
   const detail = String(result.stdout ?? '') + String(result.stderr ?? '')
