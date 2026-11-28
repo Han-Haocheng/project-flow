@@ -84,8 +84,10 @@ export const USAGE = `project-flow CLI（schema 2）
   gate add --id SLUG --title T --phase commit|release|manual [--step 'id=run>>expect' ...]
            [--allow-unknown-expect]
   gate update <id> [--title T] [--phase commit|release|manual]
-           [--enabled true|false] [--step 'id=run>>expect' ...] [--allow-unknown-expect]
+           [--enabled true|false] [--step 'id=run>>expect' ...] [--allow-unknown-expect] [--force]
           expect 未知写法（如 exit:1）定义期直接拒绝；仅 --allow-unknown-expect 才按 exit 0 容错
+          --step 是整体替换：删步或换掉已有步骤 id 会被拒绝（打印「步骤 N → M；缺失: …」），
+          确认整体替换才加 --force（仍打印差异）；成功一律打印「步骤 N → M」
   gate enable <id> | disable <id>
   gate rm <id> [--yes]
   gate run <id> [--timeout SECONDS] [--force]

@@ -449,6 +449,45 @@ function installPreCommitHook(ctx) {
   return { hook: hookPath, gitRoot, hooksPath, phase: HOOK_PHASE, installed: true, removed: false, changed }
 }
 
+// ------------------------------------------- 门禁步骤整体替换守卫（T-20261128152344）
+//
+// `gate update --step` 是**整体替换**步骤列表：只改一步命令却漏写其余步骤时，旧的会静默
+// 消失（事故：13 步被改成 7 步、verify 从 5 步变 1 步，直到终验 5/7 才暴露）。守卫在写盘前
+// 比较前后步骤 id：删步必须显式 --force；数量不变的重命名只提示 id 变更，不拦。
+
+/**
+ * 比较「整体替换 steps」的前后差异。
+ * blocked 语义：数量减少，或数量增加但仍有旧 id 消失（替换+新增混写）→ 拦；
+ * 数量不变的重命名/替换按约定只报告 id 变更（不拦）。
+ */
+export function diffGateSteps(current, next) {
+  const before = Array.isArray(current) ? current : []
+  const after = Array.isArray(next) ? next : []
+  const beforeIds = before.map((step) => step?.id)
+  const afterIds = after.map((step) => step?.id)
+  const afterSet = new Set(afterIds)
+  const beforeSet = new Set(beforeIds)
+  const missing = beforeIds.filter((stepId) => !afterSet.has(stepId))
+  const added = afterIds.filter((stepId) => !beforeSet.has(stepId))
+  const changed = []
+  // 只有数量相同且集合真的变了才逐位配对（纯重排不算重命名，不报 id 变更）。
+  if (beforeIds.length === afterIds.length && (missing.length > 0 || added.length > 0)) {
+    for (let index = 0; index < beforeIds.length; index += 1) {
+      if (beforeIds[index] !== afterIds[index]) changed.push({ from: beforeIds[index], to: afterIds[index] })
+    }
+  }
+  const blocked = afterIds.length < beforeIds.length || (missing.length > 0 && afterIds.length > beforeIds.length)
+  return { from: beforeIds.length, to: afterIds.length, missing, added, changed, blocked }
+}
+
+/** 差异摘要行：`步骤 N → M；缺失: …` 与逐条 `id 变更: a → b`。 */
+export function describeStepDiff(diff) {
+  const missing = diff.missing.length === 0 ? '' : `；缺失: ${diff.missing.join(', ')}`
+  const lines = [`步骤 ${diff.from} → ${diff.to}${missing}`]
+  for (const item of diff.changed) lines.push(`id 变更: ${item.from} → ${item.to}`)
+  return lines
+}
+
 export async function cmdGate(ctx, sub) {
   const { flags } = ctx
   if (!sub) throw new CliError('usage', '用法: flow gate <list|show|add|update|rm|run|logs|rules>')
@@ -749,7 +788,21 @@ export async function cmdGate(ctx, sub) {
       }
       patch.enabled = enabled === 'true'
     }
-    if (ctx.steps.length > 0) patch.steps = ctx.steps.map(parseStep)
+    let stepDiff = null
+    if (ctx.steps.length > 0) {
+      const nextSteps = ctx.steps.map(parseStep)
+      // 全局门禁不可改：保留 updateGate 自己的拒绝文案，守卫不抢先。
+      const current = await gateApi.getGate(ctx.root, contract, id)
+      if (current.scope !== 'global') stepDiff = diffGateSteps(current.steps, nextSteps)
+      if (stepDiff !== null && stepDiff.blocked && flags.force !== true) {
+        throw new CliError(
+          'usage',
+          'gate update ' + id + '：--step 是整体替换，本次会丢掉已有步骤（' + describeStepDiff(stepDiff).join('；') +
+            '）。确认要整体替换请加 --force。',
+        )
+      }
+      patch.steps = nextSteps
+    }
     Object.assign(patch, gateClassFromFlags(flags))
     if (Object.keys(patch).length === 0) {
       throw new CliError('usage', 'gate update 至少需要一个字段参数（如 --enabled false）')
@@ -757,7 +810,13 @@ export async function cmdGate(ctx, sub) {
     const gate = await gateApi.updateGate(ctx.root, contract, id, patch, {
       allowUnknownExpect: flags['allow-unknown-expect'] === true,
     })
-    if (!ctx.json) out(`已更新门禁 ${gate.id}  ${gate.enabled === false ? '已禁用' : '启用'}  ${describeGateKind(gate)}  ${gate.title}`)
+    if (!ctx.json) {
+      out(`已更新门禁 ${gate.id}  ${gate.enabled === false ? '已禁用' : '启用'}  ${describeGateKind(gate)}  ${gate.title}`)
+      if (stepDiff !== null) {
+        for (const line of describeStepDiff(stepDiff)) out(line)
+        if (stepDiff.blocked) out('（--force 强制替换：已按给定列表覆盖）')
+      }
+    }
     return gate
   }
 
