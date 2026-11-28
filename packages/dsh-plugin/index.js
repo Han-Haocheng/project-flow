@@ -211,8 +211,16 @@ const ASPECT_LIST_TIMEOUT_MS = 900
 const ASPECT_LIST_MAX_BYTES = 1024 * 1024
 const ASPECT_MAX_ITEMS = 50
 
-/** The CLI entry this package ships (same package root as the `bin` map). */
-function cliStateEntry() {
+/**
+ * The CLI entry this package spawns (`flow state` / `flow aspect list`).
+ *
+ * B3（T-20261128144212）：cli 是独立包，入口在 `packages/cli/bin/`；core 不再内置这条知识，
+ * 所以由调用方（本宿主）自己提供。`PROJECT_FLOW_CLI_BIN` 显式设置时优先，便于换布局的部署覆盖。
+ *
+ * 导出是对外测试面（与 `host/state.mjs` 的 `stateWorkerScript` 同一手法）：这两条路径都要被
+ * 用例钉住，见 `test/t-20261104-07-archive-panel.test.mjs`。
+ */
+export function cliStateEntry() {
   // B3（T-20261128144212）：cli 是独立包，入口在 packages/cli/bin/；本包只按仓库布局给绝对路径。
   const override = typeof process.env.PROJECT_FLOW_CLI_BIN === 'string' ? process.env.PROJECT_FLOW_CLI_BIN.trim() : ''
   return override !== '' ? override : join(PACKAGE_ROOT, 'packages', 'cli', 'bin', 'flow.mjs')

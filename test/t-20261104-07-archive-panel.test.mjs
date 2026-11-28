@@ -26,7 +26,7 @@ import { addTask as addTaskCore, archiveTasks, getTask, initProject, loadContrac
 function addTask(root, contract, input = {}, options) {
   return addTaskCore(root, contract, { type: 'feat', ...input }, options)
 }
-import { cliPanelStateReader, cliStateSnapshotReader, panelStateReader, readAspectSection } from '../packages/dsh-plugin/index.js'
+import { cliPanelStateReader, cliStateEntry, cliStateSnapshotReader, panelStateReader, readAspectSection } from '../packages/dsh-plugin/index.js'
 
 const DAY = 86_400_000
 /** 面板行对象字段（`lib/state-snapshot.mjs:panelTaskRow` 的投影面，顺序即契约）。 */
@@ -633,4 +633,32 @@ test('aspect 判活：foreign 锁不因本机同名活会话被纠正（跨机�
   assert.equal(item.evidence, 'ttl-only')
   assert.equal(item.releasable, true)
   assert.equal(payload.aspects.livenessEvidence, 'ttl-only')
+})
+
+// --------------------------- 插件 spawn 的 CLI 入口（B3，T-20261128144212）
+//
+// core 不再内置 CLI 路径（core→cli 耦合已解除），改由本宿主提供：默认按仓库布局指向
+// `packages/cli/bin/flow.mjs`，`PROJECT_FLOW_CLI_BIN` 非空时优先。两条路径都钉住——
+// 只测一条会让另一条在搬家/改布局时静默失效（插件读路径会退化成降级模式）。
+
+test('cliStateEntry：默认指向 packages/cli/bin/flow.mjs；PROJECT_FLOW_CLI_BIN 非空时优先', () => {
+  const expected = path.join(REPO, 'packages', 'cli', 'bin', 'flow.mjs')
+  assert.ok(fs.existsSync(expected), '本仓 CLI 入口必须存在：' + expected)
+
+  const saved = process.env.PROJECT_FLOW_CLI_BIN
+  try {
+    // 路径 a：未设 env → 走仓库布局默认值。
+    delete process.env.PROJECT_FLOW_CLI_BIN
+    assert.equal(cliStateEntry(), expected, '未设 env 时必须走 packages/cli/bin/flow.mjs')
+    // 空白等于未设置（与 co 侧 pluginBinPath 同一口径）：不能把空串当路径 spawn。
+    process.env.PROJECT_FLOW_CLI_BIN = '   '
+    assert.equal(cliStateEntry(), expected, '空白 env 必须回落默认值')
+
+    // 路径 b：设了 env → env 优先（且去掉首尾空白）。
+    process.env.PROJECT_FLOW_CLI_BIN = '  /tmp/fake-flow/packages/cli/bin/flow.mjs  '
+    assert.equal(cliStateEntry(), '/tmp/fake-flow/packages/cli/bin/flow.mjs', 'PROJECT_FLOW_CLI_BIN 必须优先于默认值')
+  } finally {
+    if (saved === undefined) delete process.env.PROJECT_FLOW_CLI_BIN
+    else process.env.PROJECT_FLOW_CLI_BIN = saved
+  }
 })
