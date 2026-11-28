@@ -46,6 +46,15 @@ const RULES = [
 const SPECIFIER = /(["'`](?:\.{1,2}\/)+)lib\//g
 /** 引号里以 lib/ 开头的整串：'lib/x.mjs'、'lib/core.mjs#checkSeed'、'lib/'。 */
 const QUOTED_LITERAL = /(["'`])lib\/([^"'`\n]*)\1/g
+/**
+ * test/ 只改**真正的 import specifier**：fixture 里那些 `'./lib/a.mjs'` 是夹具数据，
+ * 改了会让断言与夹具脱钩（T-20261128111805 实测：claims-gate / desc-model 两处被误改）。
+ */
+const IMPORT_PATTERNS = [
+  /(\bfrom\s+["'`](?:\.{1,2}\/)+)lib\//g,
+  /(\bimport\s*\(\s*["'`](?:\.{1,2}\/)+)lib\//g,
+  /(\brequire\s*\(\s*["'`](?:\.{1,2}\/)+)lib\//g,
+]
 
 const ENTRIES = ['index.js', 'tasks.js', 'gates.js', 'experiments.js', 'tui-host.js', 'tui-panel.js', 'client.js']
 
@@ -128,7 +137,7 @@ function collectPattern(rule, files, patterns) {
 
 function collect() {
   const items = [...collectDomain()]
-  items.push(...collectPattern('R3', listFiles('test', '.test.mjs'), [SPECIFIER]))
+  items.push(...collectPattern('R3', listFiles('test', '.test.mjs'), IMPORT_PATTERNS))
   items.push(...collectPattern('R4', ENTRIES, [SPECIFIER, QUOTED_LITERAL]))
   items.push(...collectPattern('R5', listFiles('bin', '.mjs'), [SPECIFIER, QUOTED_LITERAL]))
   const scripts = listFiles('scripts', '.mjs').filter((file) => file !== 'scripts/migrate-paths.mjs')
@@ -145,6 +154,14 @@ function rewrite(text, patterns) {
       changed += 1
       return prefix + TARGET_PREFIX
     })
+  }
+  if (patterns.includes('import')) {
+    for (const pattern of IMPORT_PATTERNS) {
+      next = next.replace(pattern, (match, prefix) => {
+        changed += 1
+        return prefix + TARGET_PREFIX
+      })
+    }
   }
   if (patterns.includes('quoted')) {
     next = next.replace(QUOTED_LITERAL, (match, quote, tail) => {
@@ -179,7 +196,7 @@ function writeAll(items) {
   for (const file of plan.keys()) {
     const ruleIds = new Set(plan.get(file).map((item) => item.rule))
     // R3（test/）只改相对 import specifier：测试里还有大量 fixture 自己的 lib/ 字面量，不能碰。
-    const patterns = ruleIds.has('R3') ? ['specifier'] : ['specifier', 'quoted']
+    const patterns = ruleIds.has('R3') ? ['import'] : ['specifier', 'quoted']
     const absolute = path.join(ROOT, file)
     const before = fs.readFileSync(absolute, 'utf8')
     const after = rewrite(before, patterns)
