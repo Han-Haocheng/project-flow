@@ -9,7 +9,7 @@
 // 「worker_threads.terminate() 灭不掉」的那类阻塞，只能靠 fork + SIGKILL 回收。
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFile, execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -18,6 +18,7 @@ import { syncBuiltinESMExports } from 'node:module'
 import { monitorEventLoopDelay } from 'node:perf_hooks'
 
 import * as core from '../packages/core/lib/core.mjs'
+import { judgeRatio, TIMING_POLICY } from './helpers/latency-budget.mjs'
 
 const plugin = await import('../packages/dsh-plugin/index.js')
 // The pool is reachable through `statePoolOf(ctx)`; the crash-vs-cap case inspects a
@@ -209,6 +210,41 @@ function startStateWith(handler, ctx, root) {
     guard = setTimeout(() => finish(response), 30_000)
   })
   return { response, done }
+}
+
+/** 真跑一次 `flow state --json`（生产同一入口），返回 data；超时用调用方给的预算。 */
+function runCliStateDirect(root, timeoutMs) {
+  return new Promise((resolvePromise, rejectPromise) => {
+    const entry = plugin.cliStateEntry()
+    execFile(
+      process.execPath,
+      [entry, 'state', '--json', '--root', root],
+      { cwd: path.resolve(path.dirname(entry), '..', '..', '..'), timeout: timeoutMs, maxBuffer: 2 * 1024 * 1024 },
+      (error, stdout, stderr) => {
+        if (error !== null && error !== undefined) {
+          rejectPromise(new Error(String(stderr || '').trim() || String(error)))
+          return
+        }
+        try {
+          const envelope = JSON.parse(String(stdout))
+          if (envelope === null || typeof envelope !== 'object' || envelope.ok !== true || envelope.data === null || typeof envelope.data !== 'object') {
+            rejectPromise(new Error('flow state returned an error envelope'))
+            return
+          }
+          resolvePromise(envelope.data)
+        } catch (parseError) {
+          rejectPromise(new Error('flow state returned non-JSON: ' + parseError.message))
+        }
+      },
+    )
+  })
+}
+
+/** 同轮标定：真跑一次 CLI 的耗时（毫秒），用来给上面那条接线用例定预算。 */
+async function measureCliCost(root) {
+  const started = Date.now()
+  await runCliStateDirect(root, 30_000)
+  return Date.now() - started
 }
 
 function startDefaultState(ctx, root) {
@@ -739,7 +775,20 @@ test('冷池 5 路并发正常 root：5/5 ok、root 各自正确、无 unavailab
     assert.equal(payloads[i].tasks.total, 1)
     assert.notEqual(payloads[i].error?.code, 'state-worker-unavailable')
   }
-  assert.ok(elapsed < 1500, `冷池 5 路突发应 <1500ms，实际 ${elapsed}ms`)
+  /* T-20261128154729：这条原本判「5 路突发总耗时 < 1500ms」。绝对毫秒在并行全量下
+     会被打穿（实测 2075ms），但那不是并发失败，而是 5 个 CLI/worker 进程在排队。改判
+     「并发总耗时 vs 同轮串行估计」：基线 = 池已热后单路稳态中位 × 路数；真正并发应
+     显著短于串行（实测 0.23–0.29×），真的退化成串行（5 路抢一个子进程）会到 ≈1×。
+     基线必须在结构断言之后取：提前发请求会把池烤热，破坏「冷池首轮」这个前提。 */
+  const burstBaseline = await baselineLatency(routes, roots[0])
+  const burst = judgeRatio({
+    label: '冷池 5 路并发总耗时',
+    value: elapsed,
+    baseline: burstBaseline * roots.length,
+    ratioMax: TIMING_POLICY.burstParallelRatioMax,
+    floorMs: TIMING_POLICY.burstFloorMs,
+  })
+  assert.ok(burst.ok, `${burst.detail}；单路稳态中位 ${burstBaseline}ms × ${roots.length} 路`)
 })
 
 test('冷池饱和（上限 2）：3 路 hung → 2 路 state-timeout + 1 路 saturated unavailable，children≤2', { skip: POSIX === false }, async () => {
@@ -1179,8 +1228,20 @@ test('settings：宿主请求带上 mount config 后，autoDispatch 用它解析
 
 test('web 路由：默认先走 flow state --json（readPath=cli），payload 与直连读同形', async () => {
   const root = makeProject('route-cli-ok')
-  const { routes } = await mount([root])
-  const res = await startState(routes, root).done
+  const { ctx } = await mount([root])
+  /* T-20261128154729：生产 CLI 只拿 45%×1800ms（≤900ms）预算。全量并行时 spawn 一个
+     node CLI 从 /mnt/d 读脚本本身就要几百毫秒到秒级，预算会被主机负载打穿 → 路由按
+     设计降级成 direct（那是生产行为，不是回归）。本用例钉的是**接线**：默认读先走
+     CLI、payload 与直连读同形。所以先在同一轮量一次真实 CLI 成本，再让这次调用的 CLI
+     超时按实测成本放大（max(900, 3×实测)）；断言仍是 readPath=cli，CLI 真坏照样红。 */
+  const cliCost = await measureCliCost(root)
+  const res = await startStateWith(
+    plugin.makeStateRoute(ctx, {
+      runCliState: (requestedRoot) => runCliStateDirect(requestedRoot, Math.max(900, Math.ceil(cliCost * 3))),
+    }),
+    ctx,
+    root,
+  ).done
   const payload = json(res)
   assert.equal(res.statusCode, 200)
   assert.equal(payload.ok, true, JSON.stringify(payload.error ?? payload.warnings ?? null))

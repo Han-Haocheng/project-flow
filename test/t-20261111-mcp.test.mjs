@@ -194,8 +194,16 @@ test('MCP 编排：queued 任务被 runner 领取并推进到 working 阶段', a
   const started = await orchestrator.start({ taskId: task.id })
   assert.equal(started.running, true)
   assert.equal(started.inFlight.length, 1)
-  await new Promise((resolve) => setTimeout(resolve, 250))
-  const status = orchestrator.status()
+  /* T-20261128154729：原来固定等 250ms 再断言「已推进」。并行全量时领取 + 推进要等
+     git 子进程排队与事件循环调度（实测 41ms 空载 / 110ms 负载下），250ms 是运气不是
+     判据。改成事件驱动等待：轮询到推进发生为止，5s 只是**活性上限**（观察值的 45 倍），
+     不是耗时阈值；真的不推进照样在期限内判红。 */
+  const advanceDeadline = Date.now() + 5_000
+  let status = orchestrator.status()
+  while (status.history.length === 0 && Date.now() < advanceDeadline) {
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    status = orchestrator.status()
+  }
   assert.equal(status.history.length, 1)
   assert.equal(status.history[0].taskId, task.id)
   assert.equal(status.history[0].role, 'analyzer')
