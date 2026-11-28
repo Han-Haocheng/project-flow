@@ -43,7 +43,7 @@ function makeRepo(label) {
   git(root, ['config', 'user.email', 'branch@example.test'])
   git(root, ['config', 'user.name', 'branch-test'])
   fs.writeFileSync(path.join(root, 'README.md'), '# t\n')
-  fs.writeFileSync(path.join(root, '.gitignore'), '.agents/\n')
+  fs.writeFileSync(path.join(root, '.gitignore'), '.agents/\n.worktrees/\n')
   git(root, ['add', '.'])
   git(root, ['commit', '-qm', 'init'])
   return { parent, root }
@@ -107,6 +107,14 @@ test('a) task add --branch：分支 + source.line + worktrees.json，git-sync �
   assert.equal(line[0].card, record.id, '记录必须关联这张卡')
   assert.equal(line[0].base, head)
   assert.equal(line[0].status, 'active')
+
+  // T-20261128105323：--branch 必须把工作树真的建出来，记录里的 status/path 才算成真。
+  const linePath = line[0].path
+  assert.equal(linePath, path.join(root, '.worktrees', record.id.toLowerCase()), 'path 必须是确定性默认路径')
+  assert.equal(fs.existsSync(path.join(linePath, '.git')), true, '工作树目录必须存在：' + linePath)
+  assert.equal(git(root, ['worktree', 'list', '--porcelain']).includes('worktree ' + linePath), true, 'git 必须登记该工作树')
+  assert.equal(git(linePath, ['rev-parse', '--abbrev-ref', 'HEAD']), branch, '工作树必须 checkout 该分支')
+  assert.equal(git(root, ['status', '--porcelain']), '', '建树不得让主树变脏（.worktrees/ 必须被忽略）')
 
   const sync = run(root, ['check', 'git-sync', '--json'])
   assert.equal(sync.code, 0, 'git-sync 恒 exit 0：' + sync.out + sync.err)
@@ -214,6 +222,7 @@ test('c2) 第三步登记失败：删分支 + 撤卡（--purge 留审计），�
   assert.match(messageOf(result), /已回滚/)
   assert.match(messageOf(result), /分支 line\/t-20261128-99/)
   assert.equal(branches(root).includes('line/t-20261128-99'), false, '补偿必须删掉刚建的分支')
+  assert.equal(fs.existsSync(path.join(root, '.worktrees', 't-20261128-99')), false, '补偿不得留下工作树目录')
   assert.equal(fs.existsSync(path.join(root, '.agents', 'tasks', cardId + '.json')), false, '补偿必须撤掉卡')
   const after = readManifest(root)
   assert.equal(after.worktrees.length, 1, '只应留下夹具种的那条记录')

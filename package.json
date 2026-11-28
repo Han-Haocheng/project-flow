@@ -4,6 +4,9 @@
   "license": "MIT",
   "private": true,
   "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
   "description": "Project flow panel (read-only, plus one-click init): experiment tree, tasks, gate log, subagent heartbeats and running output, driven by a per-project flow contract.",
   "repository": {
     "type": "git",
