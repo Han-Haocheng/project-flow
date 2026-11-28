@@ -70,6 +70,8 @@ const BOOL_FLAGS = new Set([
   'json', 'force', 'uninstall', 'yes', 'help', 'no-gates', 'require-active', 'dry-run', 'open', 'all', 'no-health',
   // T-20261108 D4：`desc plan/show/rebase`、`desc render --check`、`check description --strict`
   'strict', 'show', 'rebase', 'rebuild', 'amend', 'no-semantic-change', 'accept-current', 'check',
+  // T-20261128131947：`desc build --reset-semantics`（显式重置语义；要求先留备份，与 --force 互斥）。
+  'reset-semantics',
   // T-20261111155622：门禁步骤 expect 手误默认拒绝，只有显式开这个开关才容错
   'allow-unknown-expect',
   // 2026-11-12 裁定 3：门禁分结构/行为；门禁运行默认跑完全部步骤，--fail-fast 才首败即停。
@@ -274,7 +276,7 @@ export const SPEC = Object.freeze({
   // 表里；`id` 声明在 plan/apply 上，是因为位置参数 `<T-id>` 由 main 归一到 flags.id。
   desc: Object.freeze({
     status: { flags: [] },
-    build: { flags: ['dry-run'] },
+    build: { flags: ['dry-run', 'force', 'reset-semantics'] },
     show: { flags: ['path', 'graph'] },
     set: { flags: ['input', 'project-semantics'] },
     plan: { flags: ['id', 'input', 'template', 'show', 'no-semantic-change', 'reason', 'rebase', 'rebuild', 'amend', 'accept-current', 'files'] },

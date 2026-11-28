@@ -990,7 +990,21 @@ const DESC_STATUS = obj({
   enforce: str(),
 })
 
-const DESC_BUILD = obj({ created: int(), updated: int(), unchanged: int(), pruned: int(), warnings: strArr() })
+const DESC_BUILD = obj(
+  {
+    created: int(),
+    updated: int(),
+    unchanged: int(),
+    pruned: int(),
+    warnings: strArr(),
+    // T-20261128131947：破坏性写（剪枝 / --reset-semantics）的前置回执。纯增可选键，schemaVersion 不变。
+    backup: maybe(obj({ name: str(), path: str(), files: int(), bytes: int(), pruned: strArr() })),
+    backupSkipped: maybe(bool()),
+    semanticsPreserved: maybe(int()),
+    semanticsReset: maybe(bool()),
+  },
+  { optional: ['backup', 'backupSkipped', 'semanticsPreserved', 'semanticsReset'] },
+)
 
 const DESC_FILE_RECORD = obj(
   {

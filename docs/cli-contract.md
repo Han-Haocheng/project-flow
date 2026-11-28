@@ -168,7 +168,7 @@ stderr 只在极少数非契约场景出现（见 §8）。
 | flow instruction list | 对象（必填 items·unreadCount；items 每项 id·at·text·cardId?，按 at 倒序，前 3 条即最近未读摘要） |
 | flow instruction ack | 对象（必填 acked·unreadCount；--id 未命中 exit 3，--all 归档全部） |
 | flow desc status | 对象（必填 established·name·semantics·files·modules·missingSemantics·plans·described·enabled·enforce） |
-| flow desc build | 对象（必填 created·updated·unchanged·pruned·warnings） |
+| flow desc build | 对象（必填 created·updated·unchanged·pruned·warnings；可选 backup·backupSkipped·semanticsPreserved·semanticsReset） |
 | flow desc show | 联合（对象（必填 counts·files） / 描述文件记录（--path 命中，直接返回记录本身） / 对象（必填 path·record） / 对象（必填 graph）） |
 | flow desc set | 联合（对象（必填 schema·name·semantics·revision·generated_at·updated_at·counts） / 开放对象（必填 records·changed）） |
 | flow desc plan | 联合（开放对象（必填 plan·amended；--rebase 追加 rebased·note） / 开放对象（必填 files） / 对象（必填 plan·amended·ok·accepted·synced·warnings，--accept-current 回执）） |
@@ -339,6 +339,7 @@ simple 三命令另有同构插件工具 `flow_new` / `flow_done` / `flow_list`�
 
 | 契约版本 | 日期 | 变更 |
 |---|---|---|
+| 1 | 2026-11-28 | `flow desc build` 三守卫（T-20261128131947）：非主工作树拒绝、剪枝/清空语义前自动 backup（`--force` 跳过并显著提示）、语义只填不改（`--reset-semantics` 才重置且强制先备份）。纯增可选字段 backup/backupSkipped/semanticsPreserved/semanticsReset，schemaVersion 不变 |
 | 1 | 2026-11-28 | `flow worktree adopt`（T-20261128085512）：登记既有分支、幂等（重复登记只更新 base，不追加记录），形状为 worktree 对象 + adopted/alreadyRegistered/updated；`TASK.source` 形状拆成 union（捕获来源 / 建卡 git 绑定 `line={branch,base}`）。纯增命令与可选字段，schemaVersion 不变；当前 102 条 |
 | 1 | 2026-11-21 | `flow doctor` 追加可选 `consistency` 段（T-20261121181318 规则互斥只读检测：A/B 在 conflicts、C 在 sequenceSensitivity，undetermined 表示前提求不出；warn 语义，不改变 ok/退出码）。纯增字段，schemaVersion 不变 |
 | 1 | 2026-11-18 | 三模落地（`packages/core/lib/modes/index.mjs`，a826709）与 `flow gate docs-sync`：文档里的命令/工具名以真源为准、模式名必须落在 `MODES`、precommit 步数声明须与种子一致；当前 101 条（以 `commandKeys()` 输出为准） |

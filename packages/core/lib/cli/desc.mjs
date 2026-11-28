@@ -6,6 +6,7 @@ import path from 'node:path'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 
 import { CliError, clip, collectWarnings, fmtTime, loadContractFor, out, pad, readJsonValue, readString, requireString, table, textWidth } from './shared.mjs'
+import { createBackup } from '../backup.mjs'
 import { DESCRIPTION_ENFORCE_MODES, contract as backendContract, description } from '../backend/api.mjs'
 
 /**
@@ -198,12 +199,31 @@ export async function cmdDesc(ctx, sub) {
 
   if (sub === 'build') {
     const dryRun = flags['dry-run'] === true
-    const result = description.buildDescription(ctx.root, contract, { dryRun })
+    const force = flags.force === true
+    const resetSemantics = flags['reset-semantics'] === true
+    // T-20261128131947：`--reset-semantics` 本身要求先留备份，所以与「跳过备份」互斥。
+    if (force && resetSemantics) {
+      throw new CliError('usage', '--reset-semantics 要求先留备份，不能与 --force（跳过备份）同用')
+    }
+    const result = description.buildDescription(ctx.root, contract, {
+      dryRun,
+      resetSemantics,
+      // 破坏性写之前拍快照：沿用 `flow backup` 的实现与轮转（默认保留 5 份）；
+      // `--force` 时只回执「跳过备份」，由下面的输出显式提示。
+      beforeDestructiveWrite: () => (force ? { skipped: true } : createBackup(ctx.root)),
+    })
     collectWarnings(result.warnings)
     if (!ctx.json) {
       out(
         `${dryRun ? '描述预演（--dry-run，未写盘）' : '描述已同步'}：新建 ${result.created} · 更新 ${result.updated} · 未变 ${result.unchanged} · 剪枝 ${result.pruned}`,
       )
+      if (result.backup !== undefined) out(`备份 ${result.backup.path}（${result.backup.files} 个文件）`)
+      if (result.backupSkipped === true) {
+        out(`⚠ 跳过备份（--force）：本次剪枝 ${result.pruned} 条记录，没有留快照`)
+      }
+      if (result.semanticsReset === true) {
+        out('语义已重置（--reset-semantics）：文件与模块语义已清空，需要 flow desc set 重新填写')
+      }
     }
     return result
   }

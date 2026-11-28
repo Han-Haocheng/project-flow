@@ -127,7 +127,9 @@ export const USAGE = `project-flow CLI（schema 2）
   instruction ack --id <I-id> | --all  读走即归档到 inbox/archive（审计 actor=cli）
 
   desc status [--json]          描述台账计数与 enforce/enabled（未建立时只提示）
-  desc build [--dry-run]        按源码同步结构（hash/import/模块边），不碰已写语义
+  desc build [--dry-run] [--force] [--reset-semantics]
+                                按源码同步结构（hash/import/模块边），语义只填不改；
+                                非主工作树拒绝，剪枝/清空语义前自动 backup（--force 跳过）
   desc show [--path <src>] [--graph tree|mermaid] [--json]
                                 无 --path：文件树；有 --path：该文件的模块表与模块边；
                                 --graph mermaid：直接打印完整渲染文档
