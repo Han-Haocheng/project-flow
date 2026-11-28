@@ -1,9 +1,11 @@
 /**
- * 包方向门禁（scripts/package-boundaries.mjs）——T-20261128134104（B2）/ T-20261128144212（B3）。
+ * 包方向门禁（scripts/package-boundaries.mjs）——T-20261128134104（B2）/ T-20261128144212（B3）/
+ * T-20261128162752（方向矩阵）。
  *
  * 为什么存在：core / dsh-plugin / cli 三个包曾经互相深引用（全部是 packages/core/lib/x.mjs
  * 这种直指内部文件的写法），方向全靠人记。B2 给 core 立了公开面
- * （packages/core/entry/*.mjs），本门禁把「只能从公开面进包」变成机器可判定的红。
+ * （packages/core/entry/*.mjs）；T-20261128162752 起，这里判的不再是「所有跨包都走公开面」，
+ * 而是**方向矩阵**：谁可以引用谁、哪个方向必须走公开面。
  *
  * 包模型（一个包可以有多个根，最长前缀优先）：
  *   - cli  = packages/cli/bin/ + packages/cli/lib/cli/（可执行入口与它的命令实现同属一个包；
@@ -11,23 +13,33 @@
  *   - core = packages/core/
  *   - 其它 = packages/<name>/ 逐个发现（新包落地即自动纳入）
  *
- * 两条规则：
- *   ① 跨包必须走公开面：文件属于包 P 时，任何解析到 packages/Q（Q≠P）的说明符必须落在
- *      packages/Q/entry/ 下，否则红并给出 文件:行。
- *   ② 方向不许倒灌：core 内出现指向 dsh-plugin / cli 的引用即红；cli 没有公开面，任何包指向
- *      cli（packages/cli/bin/ 或 packages/cli/lib/cli/）同样红。
+ * 方向矩阵（T-20261128162752，2026-11-28 用户裁定；这是本门禁的规则真源）：
+ *   plugin → core   只许 packages/core/entry/（公开面），深引用红
+ *   cli    → core   放行：深引用与 entry 都行（cli 与 core 不要求 0 依赖）
+ *   plugin → plugin 只许目标包 entry/（公开面），深引用红
+ *   plugin → cli    禁止
+ *   core   → cli    禁止（反向耦合）
+ *   core   → plugin 禁止（反向耦合）
+ *   cli    → plugin 禁止
+ *   包内引用         不判（最长前缀同包即跳过，含 cli 两根互引）
  *
- * 非 import 耦合（new URL('<相对路径>', import.meta.url)）按同一把尺子判：scanSource 看不见
+ * 角色不是包名清单，而是三档归类：core = packages/core；cli = packages/cli（bin/ + lib/cli/
+ * 两根）；其余包一律按 plugin 角色对待（当前即 packages/dsh-plugin；新包落地自动纳入，锁在
+ * core 公开面外）。未在矩阵里登记的方向按禁止处理——新方向必须先在矩阵里表态。
+ *
+ * 非 import 耦合（new URL('<相对路径>', import.meta.url)）复用同一张矩阵：scanSource 看不见
  * 这类字符串，所以单独扫一遍。
- *   - 目标是**公开面**（packages/Q/entry/…）→ 不计：与规则①同一口径，写死公开面的路径没有
- *     泄露内部结构；惰性加载要保留「不进 barrel 就不加载」的语义，只能写成 URL。
- *   - 目标是**内部文件**（packages/Q/lib/…）→ 计一条债务；唯一的例外登记在
+ *   - 方向被矩阵放行（cli→core）→ 深引用也只计数（allowedCliToCore），不判红、不进债务。
+ *   - 方向要求走公开面、且目标就是 packages/Q/entry/… → 不计：写死公开面的路径没有泄露内部
+ *     结构；惰性加载要保留「不进 barrel 就不加载」的语义，只能写成 URL。
+ *   - 否则（目标是内部文件，或方向被禁止）→ 计一条债务；唯一的例外登记在
  *     ALLOWED_NON_IMPORT_COUPLINGS 里并写明理由，判决结果标 allowed: true。
  *
- * 终态（B3 收口，本文件是棘轮真源，测试里断言同一组数字）：
- *   - cli→core 深引用 = 0（40 条全部改走 packages/core/entry/）。
+ * 棘轮（只降不升）：
  *   - 内部文件级非 import 耦合 = 1，即 host/state.mjs 的 worker 脚本路径（allowed-exception：
  *     worker 入口必须是实现文件本身，走 barrel 会改变 worker 的加载语义）。
+ *   - cli→core 深引用**不再是债务**：allowedCliToCore 只是观测计数（矩阵放行，不判红），
+ *     不设预算、不参与 ok 判定。B3 改写过的 40 条不回退。
  *
  * 口径：
  *   - 只认静态 import、export … from 与字面量 import('...')，复用
@@ -55,6 +67,49 @@ const SKIP_DIRS = new Set(['node_modules', '.git', '.agents', '.agents-backups',
 
 /** 只扫这些根；组合根（test/ scripts/ skills/）不参与。 */
 const SCAN_ROOTS = ['packages']
+
+/** 角色归类：core / cli 是具名角色，其余包都按 plugin 角色（锁在 core 公开面外）。 */
+function roleOf(pkgName) {
+  if (pkgName === 'core') return 'core'
+  if (pkgName === 'cli') return 'cli'
+  return 'plugin'
+}
+
+/**
+ * 方向矩阵：`角色→角色` 的判定。三档：
+ *   entry  跨包只能落在目标包 packages/<pkg>/entry/ 下（深引用红）；
+ *   allow  放行，深引用也允许（只计数，不判红）；
+ *   deny   该方向完全禁止（即使目标有 entry/ 也不行）。
+ * 未登记的方向一律按 deny 处理——新增方向必须先在这里表态。
+ */
+const DIRECTION_MATRIX = {
+  'plugin→core': {
+    verdict: 'entry',
+    rule: 'deep-import',
+    message: '插件包只能从 packages/core/entry/ 进 core（公开面），不得直指内部文件',
+  },
+  'plugin→plugin': {
+    verdict: 'entry',
+    rule: 'deep-import',
+    message: '跨包只能走目标包的 entry/（公开面），不得直指内部文件',
+  },
+  'cli→core': { verdict: 'allow' },
+  'plugin→cli': {
+    verdict: 'deny',
+    rule: 'reverse-edge',
+    message: 'cli 是可执行入口、没有公开面；插件包不得引用 packages/cli/（bin/ 或 lib/cli/）',
+  },
+  'core→cli': { verdict: 'deny', rule: 'reverse-edge', message: 'core 是底层，不得反向引用 cli（bin/ 或 lib/cli/）' },
+  'core→plugin': { verdict: 'deny', rule: 'reverse-edge', message: 'core 是底层，不得反向引用插件包' },
+  'cli→plugin': { verdict: 'deny', rule: 'reverse-edge', message: 'cli 不得引用插件包（插件装载面只归宿主）' },
+}
+
+function directionOf(fromPkg, toPkg) {
+  const key = roleOf(fromPkg) + '→' + roleOf(toPkg)
+  const entry = DIRECTION_MATRIX[key]
+  if (entry !== undefined) return entry
+  return { verdict: 'deny', rule: 'reverse-edge', message: '方向矩阵未登记 ' + key + '，按禁止处理' }
+}
 
 /**
  * 无法走公开面的非 import 耦合白名单（终态只有这一条）。
@@ -135,12 +190,15 @@ function resolveSpecifier(fromRel, specifier) {
  * 非 import 边的跨包耦合：new URL('<相对路径>', import.meta.url)。
  *
  * 这类写法没有 import 说明符（惰性加载、worker 脚本路径），scanSource 看不见，但耦合是真的：
- * 它把「别的包的路径」写死在字符串里。指向公开面（entry/）的不算——那是规则①允许的那条边，
- * 只是为了保持惰性才写成 URL；指向内部文件的按白名单判决并标 allowed。
+ * 它把「别的包的路径」写死在字符串里。判法和 import 边共用同一张方向矩阵：
+ *   - 矩阵放行（cli→core）→ 深引用也只记进 allowedCliToCore，不判红；
+ *   - 要求走公开面（plugin→core / plugin→plugin）且目标就是 entry/ → 不计；
+ *   - 其余（内部文件，或方向被禁止）→ 计一条债务，再按白名单判决并标 allowed。
  */
 const URL_COUPLING = /new URL\(\s*(['"])(\.[^'"]*)\1\s*,\s*import\.meta\.url\s*\)/g
 
-function scanNonImportCouplings(rel, text, roots) {
+/** allowedCliToCore 是调用方传入的观测计数桶（矩阵放行的方向不判红，只数）。 */
+function scanNonImportCouplings(rel, text, roots, allowedCliToCore) {
   const fromPkg = pkgOf(rel, roots)
   const out = []
   for (const match of text.matchAll(URL_COUPLING)) {
@@ -148,15 +206,23 @@ function scanNonImportCouplings(rel, text, roots) {
     const target = resolveSpecifier(rel, specifier)
     const toPkg = pkgOf(target, roots)
     if (toPkg === null || toPkg === fromPkg) continue
-    const entryPrefix = 'packages/' + toPkg + '/entry/'
-    if (target.startsWith(entryPrefix)) continue
+    const direction = directionOf(fromPkg, toPkg)
     const line = text.slice(0, match.index).split('\n').length
+    const entryPrefix = 'packages/' + toPkg + '/entry/'
+    if (direction.verdict === 'allow') {
+      if (!target.startsWith(entryPrefix)) {
+        allowedCliToCore.push({ file: rel, line, specifier, target, kind: 'non-import' })
+      }
+      continue
+    }
+    if (direction.verdict === 'entry' && target.startsWith(entryPrefix)) continue
     const allowed = ALLOWED_NON_IMPORT_COUPLINGS.find((item) => item.file === rel && item.target === target)
     out.push({
       file: rel,
       line,
       specifier,
       target,
+      rule: direction.verdict === 'deny' ? 'reverse-edge' : 'non-import-coupling',
       allowed: allowed !== undefined,
       ...(allowed === undefined ? {} : { reason: allowed.reason }),
     })
@@ -166,7 +232,7 @@ function scanNonImportCouplings(rel, text, roots) {
 
 function check({ root }) {
   const violations = []
-  const pendingCliToCore = []
+  const allowedCliToCore = []
   const pendingNonImportCouplings = []
   const scanned = []
   const roots = packageRoots(root)
@@ -177,7 +243,7 @@ function check({ root }) {
       if (fromPkg === null) continue
       scanned.push(rel)
       const text = readFileSync(abs, 'utf8')
-      pendingNonImportCouplings.push(...scanNonImportCouplings(rel, text, roots))
+      pendingNonImportCouplings.push(...scanNonImportCouplings(rel, text, roots, allowedCliToCore))
       for (const edge of scanSource(rel, text).imports) {
         const { specifier, kind, offset } = edge
         if (!specifier.startsWith('.')) continue // 裸说明符（node: / 第三方）不是跨包边
@@ -190,22 +256,21 @@ function check({ root }) {
           report('outside-package', '指向包外的路径')
           continue
         }
-        if (toPkg === 'cli') {
-          report('reverse-edge', 'cli 是可执行入口、没有公开面；其它包不得引用 packages/cli/bin/ 或 packages/cli/lib/cli/')
-          continue
-        }
-        if (fromPkg === 'core') {
-          report('reverse-edge', 'core 是底层，不得反向引用 ' + toPkg)
+        const direction = directionOf(fromPkg, toPkg)
+        if (direction.verdict === 'deny') {
+          report(direction.rule, direction.message + '（' + fromPkg + ' → ' + toPkg + '）')
           continue
         }
         const entryPrefix = 'packages/' + toPkg + '/entry/'
-        if (target.startsWith(entryPrefix)) continue
-        if (fromPkg === 'cli' && toPkg === 'core') {
-          // 棘轮终态为 0：cli 的命令实现只许从 packages/core/entry/ 进 core。
-          pendingCliToCore.push({ file: rel, line, specifier, target })
+        if (direction.verdict === 'allow') {
+          // 矩阵放行（cli→core）：深引用只计数，不判红；走 entry 的连计数都不必。
+          if (!target.startsWith(entryPrefix)) {
+            allowedCliToCore.push({ file: rel, line, specifier, target, kind })
+          }
           continue
         }
-        report('deep-import', '跨包只能走 ' + entryPrefix + '（公开面），不得直指内部文件')
+        if (target.startsWith(entryPrefix)) continue
+        report(direction.rule, direction.message + '（' + fromPkg + ' → ' + toPkg + ' 只许 ' + entryPrefix + '）')
       }
     }
   }
@@ -214,8 +279,13 @@ function check({ root }) {
     root,
     checked: scanned.length,
     packages: roots.map((pkg) => pkg.name + ':' + pkg.dir),
+    directions: Object.entries(DIRECTION_MATRIX).map(([direction, value]) => ({
+      direction,
+      verdict: value.verdict,
+      rule: value.rule ?? null,
+    })),
     violations,
-    pendingCliToCore,
+    allowedCliToCore,
     pendingNonImportCouplings,
     nonImportDebt,
     allowedNonImportCouplings: pendingNonImportCouplings.filter((item) => item.allowed === true),
@@ -259,13 +329,13 @@ function main(argv) {
 
   const result = check({ root })
   const ok = result.violations.length === 0 && result.nonImportDebt.length === 0
-  const debt = result.pendingCliToCore.length
+  const allowedCli = result.allowedCliToCore.length
   const allowed = result.allowedNonImportCouplings.length
   if (json) {
     const payload = {
       ok,
       ...result,
-      pendingCliToCoreCount: debt,
+      allowedCliToCoreCount: allowedCli,
       pendingNonImportCouplingCount: result.pendingNonImportCouplings.length,
       allowedNonImportCouplingCount: allowed,
       nonImportDebtCount: result.nonImportDebt.length,
@@ -273,7 +343,7 @@ function main(argv) {
     process.stdout.write(JSON.stringify(payload, null, 2) + '\n')
   } else if (ok) {
     process.stdout.write(
-      '✓ package-boundaries：' + result.checked + ' 个文件，跨包引用全部落在 entry/ 公开面（cli→core 深引用 ' + debt + ' 处 · 内部文件级非 import 耦合 ' + result.nonImportDebt.length + ' 条 · 已登记例外 ' + allowed + ' 条）\n',
+      '✓ package-boundaries：' + result.checked + ' 个文件，方向矩阵全部通过（cli→core 深引用 ' + allowedCli + ' 处·矩阵允许不判红 · 内部文件级非 import 耦合 ' + result.nonImportDebt.length + ' 条 · 已登记例外 ' + allowed + ' 条）\n',
     )
     for (const item of result.pendingNonImportCouplings) {
       process.stdout.write(
