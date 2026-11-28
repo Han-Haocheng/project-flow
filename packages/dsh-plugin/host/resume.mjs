@@ -25,12 +25,12 @@
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
-import { ensureDir, writeJsonAtomic } from '../../core/lib/atomic.mjs'
-import { contract as backendContract, tasks as ledgerTasks } from '../../core/lib/backend/api.mjs'
-import { DISPATCH_ROLES, ROLE_ZH, autoDispatchTask, dispatchPlan, hasSubagentService, resolveAutoDispatch } from '../../core/lib/dispatch.mjs'
+import { ensureDir, writeJsonAtomic } from '../../core/entry/fs.mjs'
+import { contract as backendContract, tasks as ledgerTasks } from '../../core/entry/backend.mjs'
+import { DISPATCH_ROLES, ROLE_ZH, autoDispatchTask, dispatchPlan, hasSubagentService, resolveAutoDispatch } from '../../core/entry/dispatch.mjs'
 import { hasStore } from '../plugin/shared.mjs'
 import { service, warnMount } from '../plugin/mount.mjs'
-import { formatIso, isPlainObject } from '../../core/lib/util.mjs'
+import { formatIso, isPlainObject } from '../../core/entry/fs.mjs'
 import { agentRoot, rootSessionVerdict, sessionIsLive, usableSessionId } from './session.mjs'
 
 /** 补偿扫描缓存文件（在 `storePaths().store` 下，不新增目录）。 */

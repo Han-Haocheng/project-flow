@@ -5,7 +5,7 @@
 
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { brief } from '../../core/lib/state-snapshot.mjs'
+import { brief } from '../../core/entry/state.mjs'
 import { provide, service, warnMount } from '../plugin/mount.mjs'
 import { PACKAGE_ROOT } from './shared.mjs'
 import { captureEnabled } from './session.mjs'
