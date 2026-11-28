@@ -1,27 +1,34 @@
 /**
  * 包方向门禁（\`scripts/package-boundaries.mjs\`）——T-20261128134104（B2）。
  *
- * 为什么存在：core / dsh-plugin / cli 三个包曾经互相深引用（128 条跨包边全是
- * \`packages/core/lib/x.mjs\` 这种直指内部文件的写法），方向全靠人记。B2 给 core 立了
- * 公开面（\`packages/core/entry/{backend,state,dispatch,fs,records}.mjs\`），本门禁把
- * 「只能从公开面进包」变成机器可判定的红。
+ * 为什么存在：core / dsh-plugin / cli 三个包曾经互相深引用（全部是 \`packages/core/lib/x.mjs\`
+ * 这种直指内部文件的写法），方向全靠人记。B2 给 core 立了公开面
+ * （\`packages/core/entry/{backend,state,dispatch,fs,records}.mjs\`），本门禁把「只能从公开面
+ * 进包」变成机器可判定的红。
+ *
+ * 包模型（一个包可以有多个根，最长前缀优先）：
+ *   - \`cli\`     = \`bin/\` + \`packages/core/lib/cli/\`（可执行入口与它的命令实现同属一个包；
+ *                 各自互相引用是**包内引用**，不需要公开面，也不该被塞进 core 的 barrel）
+ *   - \`core\`    = \`packages/core/\`（除已归 cli 的子目录）
+ *   - 其它       = \`packages/<name>/\` 逐个发现（新包落地即自动纳入）
  *
  * 两条规则：
  *   ① 跨包必须走公开面：文件属于包 P 时，任何解析到 \`packages/Q\`（Q≠P）的说明符必须落在
  *      \`packages/Q/entry/\` 下，否则红并给出 \`文件:行\`。
- *   ② 方向不许倒灌：core 内出现指向 dsh-plugin 或 bin/（cli）的引用即红。cli 没有公开面
- *      （它是可执行入口），因此任何包指向 \`bin/\` 的引用同样红。
+ *   ② 方向不许倒灌：core 内出现指向 dsh-plugin / cli 的引用即红；cli 没有公开面，任何包指向
+ *      cli（\`bin/\` 或 \`packages/core/lib/cli/\`）同样红。
+ *
+ * B3 待收口（不判红，但计数并打印）：cli 的命令实现仍在 core 目录下，\`lib/cli/*.mjs → lib/*.mjs\`
+ * 目前是跨包深引用。B3 把 cli 拆成独立包时这些边必须改走 \`packages/core/entry/\`；本门禁把
+ * 它们的条数作为 \`pendingCliToCore\` 报出来，避免「悄悄欠着」。
  *
  * 口径：
  *   - 只认静态 \`import\`、\`export … from\` 与字面量 \`import('...')\`，复用
- *     \`packages/core/lib/source-scan.mjs\` 的 \`scanSource\`（与描述台账同一份扫描器，
- *     不另造第二套解析）。
- *   - 包归属按路径前缀：\`packages/core/\`、\`packages/dsh-plugin/\`、\`bin/\`。仓库根的
- *     \`test/\`、\`scripts/\`、\`skills/\` 是装配与测试面（组合根），不参与规则 ①；
- *     对它们的引用也不构成跨包边。
- *   - 已知盲区（有意不判）：\`new URL('../x.mjs', import.meta.url)\` 与变量形式的
- *     \`import()\` 没有字面量说明符，\`scanSource\` 不产生模块边，故本门禁也看不见它们。
- *     这类惰性加载点（\`bin/flow.mjs\` 的 mcp-server / state）是有意的懒加载，见 CONTRACT §1.1。
+ *     \`packages/core/lib/source-scan.mjs\` 的 \`scanSource\`（与描述台账同一份扫描器）。
+ *   - 仓库根的 \`test/\`、\`scripts/\`、\`skills/\` 是装配与测试面（组合根），不参与规则 ①。
+ *   - 已知盲区（有意不判）：\`new URL('../x.mjs', import.meta.url)\` 与变量形式的 \`import()\`
+ *     没有字面量说明符，\`scanSource\` 不产生模块边，故本门禁也看不见它们（如 \`bin/flow.mjs\` 的
+ *     mcp-server / state 惰性加载、\`host/state.mjs\` 的 worker 脚本路径）。
  *
  * 退出码：0 通过；1 有越界；2 用法/环境错误。
  */
@@ -36,12 +43,27 @@ import { scanSource } from '../packages/core/lib/source-scan.mjs'
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(SCRIPT_DIR, '..')
 
-/**
- * 包根：`bin/` 是 cli 包的可执行入口；包集合本身从 `packages/*` 目录实时发现（不写死
- * core/dsh-plugin 名单——新包一落地就自动纳入门禁，夹具也因此能造任意包名）。
- */
+/** 一个包的多个根（最长前缀优先）；\`cli\` 是唯一的多根包。 */
+const MULTI_ROOT_PACKAGES = { cli: ['bin', 'packages/core/lib/cli'] }
+
+/** 不扫描的目录：构建/缓存/独立工作树/台账（台账不是代码）。 */
+const SKIP_DIRS = new Set(['node_modules', '.git', '.agents', '.agents-backups', '.worktrees', 'dist', 'coverage', 'tmp'])
+
+/** 只扫这些根；组合根（test/ scripts/ skills/）不参与。 */
+const SCAN_ROOTS = ['bin', 'packages']
+
+const posix = (value) => value.split(path.sep).join('/')
+
+/** 包集合：packages/* 逐个发现 + 多根包（目录不存在就跳过）。 */
 function packageRoots(root) {
   const roots = []
+  const push = (name, dirs) => {
+    for (const dir of dirs) {
+      if (statSync(path.join(root, dir), { throwIfNoEntry: false }) === undefined) continue
+      roots.push({ name, dir })
+    }
+  }
+  for (const [name, dirs] of Object.entries(MULTI_ROOT_PACKAGES)) push(name, dirs)
   let entries = []
   try {
     entries = readdirSync(path.join(root, 'packages'), { withFileTypes: true })
@@ -49,27 +71,22 @@ function packageRoots(root) {
     entries = []
   }
   for (const entry of entries) {
-    if (entry.isDirectory() && SKIP_DIRS.has(entry.name) === false) {
-      roots.push({ name: entry.name, dir: 'packages/' + entry.name })
-    }
+    if (entry.isDirectory() === false || SKIP_DIRS.has(entry.name)) continue
+    if (Object.prototype.hasOwnProperty.call(MULTI_ROOT_PACKAGES, entry.name)) continue
+    push(entry.name, ['packages/' + entry.name])
   }
-  roots.push({ name: 'cli', dir: 'bin' })
   return roots
 }
 
-/** 不扫描的目录：构建/缓存/独立工作树/台账（台账不是代码）。 */
-const SKIP_DIRS = new Set(['node_modules', '.git', '.agents', '.agents-backups', '.worktrees', 'dist', 'coverage', 'tmp'])
-
-/** 只扫这些包的根；组合根（test/ scripts/ skills/）不参与。 */
-const SCAN_ROOTS = ['bin', 'packages']
-
-const posix = (value) => value.split(path.sep).join('/')
-
+/** 最长前缀命中（\`packages/core/lib/cli/x.mjs\` 归 cli，不是 core）。 */
 function pkgOf(rel, roots) {
+  let best = null
   for (const pkg of roots) {
-    if (rel === pkg.dir || rel.startsWith(pkg.dir + '/')) return pkg.name
+    if (rel === pkg.dir || rel.startsWith(pkg.dir + '/')) {
+      if (best === null || pkg.dir.length > best.dir.length) best = pkg
+    }
   }
-  return null
+  return best === null ? null : best.name
 }
 
 function walk(absDir, out) {
@@ -95,6 +112,7 @@ function resolveSpecifier(fromRel, specifier) {
 
 function check({ root }) {
   const violations = []
+  const pendingCliToCore = []
   const scanned = []
   const roots = packageRoots(root)
   for (const scanRoot of SCAN_ROOTS) {
@@ -109,28 +127,39 @@ function check({ root }) {
         if (!specifier.startsWith('.')) continue // 裸说明符（node: / 第三方）不是跨包边
         const target = resolveSpecifier(rel, specifier)
         const toPkg = pkgOf(target, roots)
-        if (toPkg === fromPkg) continue
+        if (toPkg === fromPkg) continue // 包内引用（含 bin ↔ packages/core/lib/cli）
         const line = text.slice(0, offset).split('\n').length
+        const report = (rule, message, extra) => violations.push({ file: rel, line, kind, specifier, target, rule, message, ...extra })
         if (toPkg === null) {
-          violations.push({ file: rel, line, kind, specifier, target, rule: 'outside-package', message: '指向包外的路径' })
+          report('outside-package', '指向包外的路径')
           continue
         }
         if (toPkg === 'cli') {
-          violations.push({ file: rel, line, kind, specifier, target, rule: 'reverse-edge', message: 'cli 是可执行入口，没有公开面；其它包不得引用 bin/' })
+          report('reverse-edge', 'cli 是可执行入口、没有公开面；其它包不得引用 bin/ 或 packages/core/lib/cli/')
           continue
         }
-        if (fromPkg === 'core' && toPkg !== 'core') {
-          violations.push({ file: rel, line, kind, specifier, target, rule: 'reverse-edge', message: 'core 是底层，不得反向引用 dsh-plugin' })
+        if (fromPkg === 'core') {
+          report('reverse-edge', 'core 是底层，不得反向引用 ' + toPkg)
           continue
         }
         const entryPrefix = 'packages/' + toPkg + '/entry/'
-        if (target.startsWith(entryPrefix) === false) {
-          violations.push({ file: rel, line, kind, specifier, target, rule: 'deep-import', message: '跨包只能走 ' + entryPrefix + '（公开面），不得直指内部文件' })
+        if (target.startsWith(entryPrefix)) continue
+        if (fromPkg === 'cli' && toPkg === 'core') {
+          // B3 债务：cli 的命令实现还在 core 目录下，拆包时统一改走 entry/。
+          pendingCliToCore.push({ file: rel, line, specifier, target })
+          continue
         }
+        report('deep-import', '跨包只能走 ' + entryPrefix + '（公开面），不得直指内部文件')
       }
     }
   }
-  return { root, checked: scanned.length, packages: roots.map((p) => p.name), violations }
+  return {
+    root,
+    checked: scanned.length,
+    packages: roots.map((pkg) => pkg.name + ':' + pkg.dir),
+    violations,
+    pendingCliToCore,
+  }
 }
 
 function usage() {
@@ -170,10 +199,11 @@ function main(argv) {
 
   const result = check({ root })
   const ok = result.violations.length === 0
+  const debt = result.pendingCliToCore.length
   if (json) {
-    process.stdout.write(JSON.stringify({ ok, ...result }, null, 2) + '\n')
+    process.stdout.write(JSON.stringify({ ok, ...result, pendingCliToCoreCount: debt }, null, 2) + '\n')
   } else if (ok) {
-    process.stdout.write('✓ package-boundaries：' + result.checked + ' 个文件，跨包引用全部落在 entry/ 公开面\n')
+    process.stdout.write('✓ package-boundaries：' + result.checked + ' 个文件，跨包引用全部落在 entry/ 公开面（B3 待收口 cli→core ' + debt + ' 处）\n')
   } else {
     process.stdout.write('✗ package-boundaries：' + result.violations.length + ' 处越界（扫描 ' + result.checked + ' 个文件）\n')
     for (const item of result.violations) {
