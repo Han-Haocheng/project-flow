@@ -134,7 +134,7 @@ test('合前门禁红：merge 拒绝且主线不变（门禁是唯一合流闸�
   fs.symlinkSync(BIN, path.join(root, 'bin', 'flow.mjs'))
   const before = git(root, ['rev-parse', 'HEAD']).stdout.trim()
 
-  const updated = spawnSync(process.execPath, [BIN, '--root', root, 'gate', 'update', 'precommit', '--step', 'bad=exit 1', '--json'], { cwd: root, encoding: 'utf8' })
+  const updated = spawnSync(process.execPath, [BIN, '--root', root, 'gate', 'update', 'precommit', '--step', 'bad=exit 1', '--force', '--json'], { cwd: root, encoding: 'utf8' })
   assert.equal(updated.status, 0, updated.stdout + updated.stderr)
 
   const merged = runNode(root, ['worktree', 'merge', 'line-red'])
