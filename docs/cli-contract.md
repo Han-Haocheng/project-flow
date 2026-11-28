@@ -120,6 +120,7 @@ stderr 只在极少数非契约场景出现（见 §8）。
 | flow list | 数组（simple 卡 + state=active|pending-merge|done） |
 | flow unit add | 对象（unit·aspects{covered,inherited,verdict,note}·semantics） |
 | flow worktree new | 对象（name·branch·path·status·base·created_at；可选 card/cards/reused） |
+| flow worktree adopt | 对象（worktree 对象 + adopted·alreadyRegistered·updated；把已存在但未登记的线登记进 worktrees.json，并给卡补 source.line；幂等——已登记只更新 base、不追加记录） |
 | flow worktree list | 数组（worktree 对象 + present·ahead·dirty·cards·unmerged；--stale 只列 `active` 且卡已 done 的活线并带 cardDone，merged/removed 不列） |
 | flow worktree merge | 对象（worktree 对象 + merged_at·merge_commit·ahead·gates[]；合前门禁失败 exit 1） |
 | flow worktree remove | 对象（worktree 对象 + removed·removed_at·branchDeleted） |
@@ -338,6 +339,7 @@ simple 三命令另有同构插件工具 `flow_new` / `flow_done` / `flow_list`�
 
 | 契约版本 | 日期 | 变更 |
 |---|---|---|
+| 1 | 2026-11-28 | `flow worktree adopt`（T-20261128085512）：登记既有分支、幂等（重复登记只更新 base，不追加记录），形状为 worktree 对象 + adopted/alreadyRegistered/updated；`TASK.source` 形状拆成 union（捕获来源 / 建卡 git 绑定 `line={branch,base}`）。纯增命令与可选字段，schemaVersion 不变；当前 102 条 |
 | 1 | 2026-11-21 | `flow doctor` 追加可选 `consistency` 段（T-20261121181318 规则互斥只读检测：A/B 在 conflicts、C 在 sequenceSensitivity，undetermined 表示前提求不出；warn 语义，不改变 ok/退出码）。纯增字段，schemaVersion 不变 |
 | 1 | 2026-11-18 | 三模落地（`lib/modes/index.mjs`，a826709）与 `flow gate docs-sync`：文档里的命令/工具名以真源为准、模式名必须落在 `MODES`、precommit 步数声明须与种子一致；当前 101 条（以 `commandKeys()` 输出为准） |
 | 1 | 2026-11-16 | 登记 `flow gate card-format`（卡结构 warn 模式）与 `flow gate seed-migrate`（card-format 步骤增量迁移，--refresh-step 收敛错误 run）；条数以 `node -e "import('./lib/cli/contract.mjs').then(m=>console.log(m.commandKeys().length))"` 输出为准 |

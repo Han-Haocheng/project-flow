@@ -474,6 +474,14 @@ test('契约形状：每条命令真实 --json 输出都符合登记形状', () 
   expect('worktree.remove', ['worktree', 'remove', 'w1', '--delete-branch', '--force'])
   // T-20261115195135-02：回收预览（此时 w1 已 removed，dry-run 应零清理且不改台账）。
   expect('worktree.gc', ['worktree', 'gc', '--dry-run'])
+  // T-20261128085512：既有分支登记（幂等：第二次只更新 base，不追加记录）。
+  const adoptTask = run(root, ['task', 'add', '--type', 'feat', '--title', 'adopt 卡', '--json'])
+  assert.equal(adoptTask.json?.ok, true, adoptTask.stdout + adoptTask.stderr)
+  git(['branch', 'line/adopt-me'])
+  const adopted = expect('worktree.adopt', ['worktree', 'adopt', 'line/adopt-me', '--card', adoptTask.json.data.id])
+  assert.equal(adopted.json?.data?.adopted, true, adopted.stdout)
+  const reAdopted = expect('worktree.adopt', ['worktree', 'adopt', 'line/adopt-me', '--card', adoptTask.json.data.id])
+  assert.equal(reAdopted.json?.data?.alreadyRegistered, true, reAdopted.stdout)
 
   /* T-20261115211221：simple 四命令在独立 git 仓库真跑（不污染 full 夹具）。 */
   const simpleRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-contract-simple-'))

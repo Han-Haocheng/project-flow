@@ -511,7 +511,9 @@ manifest 声明的所有路径（`store.root`、`experiments.dir`、`tasks.dir`�
     `sha256`（正文内容的 64 位小写十六进制摘要，接受方校验一致后才引用）/ `verdict`（accept | reject |
     request-rebase，仅审查者填）/ `needs`（一句话待办，无则 `n/a`）。`reject` / `request-rebase` 的
     `needs` 必须指向 artifact 里逐条编号的必改项；字段缺失或指针失效视为**未交接**。
-- **`source`（捕获来源，create-only）**：`{kind:'utterance'|'control', key, at, text?, attachments?, branch?}`。
+- **`source`（来源事实，create-only）**：捕获来源 `{kind:'utterance'|'control', key, at, text?, attachments?, branch?}`，
+  或建卡 git 绑定 `{line: {branch, base}}`（T-20261128085512；两种可与共存，也可以只有 `line`）。
+  只有 `line` 的形状由 `flow task add --branch`（建卡即开线）与 `flow worktree adopt`（登记既有分支）写出。
   由捕获流水线写入；`control` 只是遗留只读值（不再写出）。`key` 是跨进程去重主料；`at` 是消息时间戳
   （payload 带 `timestamp` 时），否则是 pre-step 捕获时刻；`text` 保留整句（超过 4000 字符显式标截断）。
   - **`attachments`**（可选，仅非空时写）：消息携带的耐久附件引用，**只存引用、不存字节**：
@@ -519,7 +521,9 @@ manifest 声明的所有路径（`store.root`、`experiments.dir`、`tasks.dir`�
     `{kind:'file', attachmentId, name, bytes}`。`attachmentId` 是宿主附件服务的存储标识（文件为字节
     sha256）；`offloaded:true` 表示该图在模型侧已由占位文本替代（引用仍保留）。畸形引用在捕获侧
     跳过（不造 0 值假数据），core 对越过校验的非法形状抛 `invalid: source.attachments[i].…`。
-    `source` 整键不可更新，附件与 `key` 一样是**创建时事实**。
+    `source` 整键不可更新（不在 `TASK_UPDATABLE_KEYS`），附件与 `key` 一样是**创建时事实**。
+    唯一例外是 `source.line`：由窄入口 `bindTaskLine()` 追加（adopt / `task add --branch` 的绑定步），
+    且**一张卡只绑一条线**——已绑定别的分支时拒绝改绑（`conflict`）。
   - **`branch`**（可选，2026-11-09 审计项 11）：捕获时工作区所在 git 分支
     （`git branch --show-current`，一次 flush 只探一次）。非 git 仓库/分离 HEAD/git 不可用时不写该键；
     面板任务行读它渲染分支徽标，手写/旧记录为 `null`。非法（非字符串/空串）抛 `invalid: source.branch`。
@@ -1692,7 +1696,10 @@ worktree 即主工作区；失败时用 `git rev-parse --git-common-dir` 推导�
 - **布局**：工作树在 `<repo>/.worktrees/<name>`，分支 `line/<name>`；`.worktrees/` 与 `.agents/` 都必须 gitignore。
 - **台账仍在主工作区**：`git worktree` 里没有 `.agents` 副本；`resolveProjectRoot` 把 linked worktree 的台账根重定向回主树。树内只做代码编辑、git 提交、本地构建/测试。
 - **manifest**：`.agents/flow/worktrees.json` 记录 `{name, branch, path, card, cards?, base, status: active|merged|removed, created_at, merged_at?, merge_commit?, removed_at?}`（`cards` 是作用域线跨卡复用的卡列表，旧记录只有 `card` 时按单卡判定）；CLI 的 `list` 另附实时字段 `present/ahead/dirty/unmerged/cardDone`。
-- **CLI**：`flow worktree new <name> [--card T-id] [--base rev]` · `list [--stale]` · `merge <name> [--skip-gates] [--message]` · `remove <name> [--force] [--delete-branch]` · `gc [--dry-run]`。建树要求主树干净；合流/删除只允许在主工作区执行。
+- **CLI**：`flow worktree new <name> [--card T-id] [--base rev]` · `adopt <branch> --card T-id [--base rev]` · `list [--stale]` · `merge <name> [--skip-gates] [--message]` · `remove <name> [--force] [--delete-branch]` · `gc [--dry-run]`。建树要求主树干净；合流/删除只允许在主工作区执行。
+- **登记入口（T-20261128085512）**：`flow worktree adopt <branch> --card T-id` 把**已存在**的分支补登记进
+  manifest（不建分支、不建工作树，`path` 取该分支当前挂着的树，否则给确定性默认路径），并给卡补
+  `source.line = {branch, base}`。**幂等**：同 branch 已有记录时只更新 `base`，不追加第二条记录。
 - **回收（T-20261115195135-02）**：`flow worktree gc [--dry-run]` 只收 `active` 且卡已全 `done/archived` 的线；**跳过** removed/absent、`ahead>0`（有未合流提交）、dirty、卡仍在 open、无卡归属；`--dry-run` 只输出待清理清单、零写入；**只删工作树、分支保留**（删分支仍走 `remove --delete-branch`）。`list --stale` 只列「卡已 done 但树还活」的线并标 `cardDone`。
 - **线名（T-20261115195135-02）**：默认一卡一树（`line = 任务 id 小写`）；`dispatch.scoped` 开启且派工带 scope 时线名取 `(role, scope)` 归一后的 `scopeLineName`，`mergeAnalysisImplementation` 开启时 role 记 `builder`；默认行为不变。
 - **合流（唯一闸门）**：Lead 在主工作区 `worktree merge`；合前依次跑 `flow check description` 与 `flow gate run --phase commit --json`（门禁失败以 `data.ok=false` 表达，必须读 JSON，不能只看退出码），随后 `git merge --no-ff`。冲突时自动 `merge --abort` 并列出冲突文件，主线 HEAD 不动。
@@ -1823,7 +1830,8 @@ flow exp rm <id> [--yes]
 flow task list | show <id>
 flow task add    --title T --type <t> [--status draft|active|done|archived|cancelled]
                  [--stage <s>] [--owner <会话|none>] [--notes N] [--experiment E-id] [--parent T-id]
-                 [--mount-kind module|aspect --mount <id>]
+                 [--mount-kind module|aspect --mount <id>] [--branch [--base <rev>]]
+                 # --branch：建卡即开线（分支 line/<id 小写>，默认关；失败补偿回滚并打印已回滚项）
 flow task update <id> [--title T] [--type <t>] [--status draft|active|done|archived|cancelled]
                  [--stage <s>] [--owner <会话|none>] [--notes N] [--experiment E-id] [--parent T-id]
                  [--mount-kind module|aspect --mount <id>]

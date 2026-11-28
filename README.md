@@ -66,6 +66,7 @@ flow exp add --title T --direction '降低 tie 率' --expected E --primary-metri
 flow exp review <id>            # 只读自查分流还缺什么（恒 exit 0）
 flow exp productize <id>        # 门禁通过后写产品化；失败实验用 flow exp cleanup <id> --flag …
 flow task add --title T --type feat [--status draft|active|done|archived] [--parent T-id]
+                [--branch [--base main]]          # 建卡即开线（默认关；失败补偿回滚）
                              # --parent ''|none|null 清空为根；task update 同
 flow task archive [--older-than N]   # 归档到期任务（默认 tasks.archiveAfterDays=7，0 关闭）
 flow task normalize [--type-map <file.json>] [--dry-run]
@@ -199,7 +200,8 @@ plugin_manager install_bundle  target=<仓库根目录>
 旧入口 `flow-mcp` / `bin/mcp.mjs` 保留为**兼容别名**——行为不变，只在 stderr 打一行弃用提示；
 新配置直接写 `flow mcp-serve`。机器可读的 `--json` 契约（信封 + schemaVersion + 逐命令
 data 形状）见 [docs/cli-contract.md](docs/cli-contract.md)。并行开发用「每线一 worktree」，
-建树/合流与三条铁律见 [docs/worktree.md](docs/worktree.md)。
+建树/合流与三条铁律见 [docs/worktree.md](docs/worktree.md)；手工开出的分支用
+`flow worktree adopt <branch> --card T-id` 登记（幂等，已登记只更新 base）。
 
 ## 派工模型配置（可选）
 
