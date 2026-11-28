@@ -330,6 +330,7 @@
         "scripts/worktree-new.mjs",
         "scripts/worktree-merge.mjs",
         "scripts/migrate-card-fields.mjs",
+        "scripts/migrate-paths.mjs",
         "test/t-20261114-worktree.test.mjs",
         "test/t-20261115102534-02-resume-scan.test.mjs",
         "test/t-20261121-doc-counts-root.test.mjs"
