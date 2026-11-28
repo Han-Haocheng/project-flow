@@ -28,6 +28,7 @@ cd .worktrees/feat-x
 # 本地构建/测试可以跑；flow task/decision 写操作回主树
 
 cd <repo>
+flow worktree adopt feat-y --card T-20261128085512   # 登记手工开出的既有分支（幂等：已登记只更新 base）
 flow worktree list                    # 线名/分支/状态/present/ahead/dirty
 flow worktree list --stale            # 只列「卡已 done 但线仍 active」的未合流线
 flow worktree merge feat-x            # 合前门禁 + git merge --no-ff
