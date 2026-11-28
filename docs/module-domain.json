@@ -673,7 +673,8 @@
         "test/t-20261108-desc-model.test.mjs",
         "test/t-20261108-desc-scan.test.mjs",
         "test/t-20261121-desc-accept-current.test.mjs",
-        "test/t-20261121-desc-exclude-rules.test.mjs"
+        "test/t-20261121-desc-exclude-rules.test.mjs",
+        "test/t-20261128131947-desc-build-guard.test.mjs"
       ],
       "semantics": "项目描述模块：文件图、模块图、语义与漂移（AST 派生字段已停用）。"
     },

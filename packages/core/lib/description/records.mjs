@@ -21,15 +21,15 @@
 // 一律从 `DESCRIPTION_STAGE_POLICY` 派生（见下）。
 
 import { createHash } from 'node:crypto'
-import { readFileSync, readdirSync, unlinkSync } from 'node:fs'
+import { readFileSync, readdirSync, realpathSync, unlinkSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 
 import { writeJsonAtomic } from '../atomic.mjs'
 import { pathMemoOf } from '../paths.mjs'
-import { FlowError, formatIso, invalid, isPlainObject, noteWarning, toPosix } from '../util.mjs'
+import { FlowError, deepClone, formatIso, invalid, isPlainObject, noteWarning, toPosix } from '../util.mjs'
 import { assertInitialized, normalizeContract, storePaths, withLock } from '../store/contract.mjs'
 import { assertSafeId, readCollection } from '../store/records.mjs'
-import { gitProbe } from '../store/git-root.mjs'
+import { gitProbe, resolveProjectRoot } from '../store/git-root.mjs'
 import { listGateRuns } from '../gates/records.mjs'
 import { getTask, projectTaskStage } from '../tasks/records.mjs'
 import { STAGE_IDS } from '../stage.mjs'
@@ -486,6 +486,85 @@ export function checkDescription(root, contract, options = {}) {
 }
 
 /**
+ * T-20261128131947：`desc build` 的**根守卫**。
+ *
+ * build 读的是「当前根的源码」，写的却是「台账根」（`resolveProjectRoot` → git
+ * `worktree list` 第一项，即主工作树）。两个根不同时，它就用本树源码去剪共享台账：
+ * 2026-11-21 与 2026-11-28 两次事故（共 31 条文件级语义 + 4 个模块粒度）都是这么丢的。
+ * 判据复用 store 层已有的台账根解析，不另造一套 git 探测。
+ */
+export function assertMainWorktree(absRoot) {
+  const ledgerRoot = resolveProjectRoot(absRoot)
+  const real = (value) => {
+    try {
+      return realpathSync(value)
+    } catch {
+      return resolve(value)
+    }
+  }
+  const left = real(ledgerRoot)
+  const right = real(absRoot)
+  const same = process.platform === 'win32' ? left.toLowerCase() === right.toLowerCase() : left === right
+  if (same) return ledgerRoot
+  throw new FlowError(
+    'usage',
+    `desc build 拒绝在非主工作树执行：当前根 ${absRoot}，台账根 ${ledgerRoot}。` +
+      '描述台账是项目级共享数据（.agents 被 gitignore，只存在于主工作树）；在 linked worktree 里按本树源码剪枝/重建会静默清空主台账的语义（2026-11-21 / 11-28 各一次）。' +
+      `请用 flow --root ${ledgerRoot} desc build，或先 flow --root ${ledgerRoot} backup。`,
+  )
+}
+
+/** 语义的「非空」判定（只认字符串；空白不算写过的语义）。 */
+function hasSemantics(value) {
+  return typeof value === 'string' && value.trim() !== ''
+}
+
+/**
+ * T-20261128131947：**语义只填不改**。写盘前把「`existing` 非空、`next` 为空」的语义
+ * 回填成旧值（文件级 + 按模块 id 对齐的模块级）；只有 `reset`（`--reset-semantics`）
+ * 才允许清空。返回回填/清空条数，供 build 统计与告警。
+ */
+export function preserveSemantics(existing, next, options = {}) {
+  const reset = isPlainObject(options) && options.reset === true
+  const target = isPlainObject(next) ? deepClone(next) : {}
+  const source = isPlainObject(existing) ? existing : {}
+  const modules = Array.isArray(target.modules) ? target.modules : []
+  if (reset === true) {
+    let cleared = 0
+    if (hasSemantics(target.semantics)) {
+      target.semantics = ''
+      cleared += 1
+    }
+    for (const module of modules) {
+      if (isPlainObject(module) && hasSemantics(module.semantics)) {
+        module.semantics = ''
+        cleared += 1
+      }
+    }
+    return { record: target, preserved: 0, cleared }
+  }
+  let preserved = 0
+  if (hasSemantics(source.semantics) && hasSemantics(target.semantics) === false) {
+    target.semantics = source.semantics
+    preserved += 1
+  }
+  const previous = new Map()
+  for (const module of Array.isArray(source.modules) ? source.modules : []) {
+    if (isPlainObject(module) && typeof module.id === 'string') previous.set(module.id, module)
+  }
+  for (const module of modules) {
+    if (!isPlainObject(module) || typeof module.id !== 'string') continue
+    const old = previous.get(module.id)
+    if (old === undefined) continue
+    if (hasSemantics(old.semantics) && hasSemantics(module.semantics) === false) {
+      module.semantics = old.semantics
+      preserved += 1
+    }
+  }
+  return { record: target, preserved, cleared: 0 }
+}
+
+/**
  * `flow desc build`（spec §5）：`listSourceFiles` → `scanSourceAt` → 建/对账记录 →
  * 剪枝 → 重算 `project.json`。`dryRun` 走**完全不加锁**的预演路径，一次盘都不写。
  *
@@ -495,9 +574,12 @@ export function checkDescription(root, contract, options = {}) {
 export function buildDescription(root, contract, options = {}) {
   assertInitialized(root)
   const absRoot = resolve(root)
+  // T-20261128131947：读根（当前根）与台账根不是同一个目录 → 直接拒绝，别用本树源码剪共享台账。
+  assertMainWorktree(absRoot)
   const c = normalizeContract(absRoot, contract)
   const opts = isPlainObject(options) ? options : {}
   const dryRun = opts.dryRun === true
+  const resetSemantics = opts.resetSemantics === true
   const now = descriptionNow(opts.now)
 
   const run = (dpaths) => {
@@ -520,6 +602,8 @@ export function buildDescription(root, contract, options = {}) {
     let created = 0
     let updated = 0
     let unchanged = 0
+    let preservedSemantics = 0
+    let clearedSemantics = 0
     const writes = []
     const keep = new Set()
     for (const file of listed.files) {
@@ -540,12 +624,18 @@ export function buildDescription(root, contract, options = {}) {
         continue
       }
       const result = desc.reconcileRecord(existing, scanned, { now })
-      if (!result.changed) {
+      // 语义只填不改：空值不覆盖非空（--reset-semantics 才允许清空，且清空算破坏性写）。
+      const policy = preserveSemantics(existing, result.record, { reset: resetSemantics })
+      preservedSemantics += policy.preserved
+      clearedSemantics += policy.cleared
+      if (!result.changed && policy.cleared === 0) {
         unchanged += 1
         continue
       }
-      indexed.set(file.path, result.record)
-      writes.push(result.record)
+      const record = policy.record
+      if (policy.cleared > 0) record.updated_at = now
+      indexed.set(file.path, record)
+      writes.push(record)
       updated += 1
     }
 
@@ -588,6 +678,20 @@ export function buildDescription(root, contract, options = {}) {
       },
     }
 
+    // T-20261128131947：破坏性写（删记录 / 清空语义）之前先让调用方留快照。存储层不
+    // import 恢复工具：备份由 CLI 经回执回调注入（`--force` 由回调自己决定跳过并回执）。
+    const destructive = pruned > 0 || clearedSemantics > 0
+    let backup
+    if (!dryRun && destructive && typeof opts.beforeDestructiveWrite === 'function') {
+      backup = opts.beforeDestructiveWrite({
+        root: absRoot,
+        pruned,
+        deleted: [...deletes],
+        clearedSemantics,
+        resetSemantics,
+      })
+    }
+
     if (!dryRun) {
       for (const record of writes) {
         writeJsonAtomic(join(dpaths.files, `${desc.encodePath(record.path)}.json`), record)
@@ -606,7 +710,19 @@ export function buildDescription(root, contract, options = {}) {
       }
     }
 
-    return { created, updated, unchanged, pruned, warnings }
+    if (preservedSemantics > 0) {
+      warnings.push(
+        `semantics-preserved: ${preservedSemantics} 条非空语义未被空值覆盖（build 只填不改；要重置用 --reset-semantics）`,
+      )
+    }
+    const result = { created, updated, unchanged, pruned, warnings }
+    if (preservedSemantics > 0) result.semanticsPreserved = preservedSemantics
+    if (resetSemantics) result.semanticsReset = true
+    if (isPlainObject(backup)) {
+      if (backup.skipped === true) result.backupSkipped = true
+      else result.backup = backup
+    }
+    return result
   }
 
   if (dryRun) return run(descriptionPaths(absRoot, c))

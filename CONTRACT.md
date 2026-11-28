@@ -1907,7 +1907,7 @@ flow instruction list [--unread]           # 未归档（未读）指令，at �
 flow instruction ack  --id <I-id> | --all  # 读走即归档；--id 未命中 exit 3；审计 actor=cli
 
 flow desc status [--json]
-flow desc build  [--dry-run]
+flow desc build  [--dry-run] [--force] [--reset-semantics]  # 主工作树专用；破坏性剪枝前自动 backup
 flow desc show   [--path <src>] [--graph tree|mermaid] [--json]
 flow desc set    --input <json>          # 单文件补丁或数组：补/改语义与模块
 flow desc plan   <T-id> --template <src> # stdout 打印计划骨架（当前记录形状）
@@ -1983,6 +1983,15 @@ flow check description [--task <T-id>] [--strict] [--json]
   覆盖或由 check 报漂移），`plan` / `apply` 走「分析写计划 → 实现落语义」的两段式，`render` 只读记录
   生成文档。所有子命令吃全局 `--root` / `--json`，退出码按 §5.2 的通用词汇（未初始化 → 1、
   校验失败 → 2、`<T-id>` 不存在 → 3、IO → 4）。
+- `flow desc build` 有**三守卫**（T-20261128131947，三次「worktree 里 build 洗掉主台账语义」事故之后）：
+  ① **非主工作树拒绝**：当前根必须就是台账根（`resolveProjectRoot`，即 `git worktree list`
+  第一项）；linked worktree 里直接 exit 1 并给出 `flow --root <主工作树> desc build` /
+  `flow --root <主工作树> backup` 两条修法，因为台账是项目级共享数据、那棵树没有自己的 `.agents`；
+  ② **剪枝前强制备份**：本次要删记录或清空语义时先自动 `flow backup`（沿用快照与轮转，打印备份目录），
+  `--force` 可跳过备份但输出显著提示「跳过备份」；③ **语义只填不改**：空值不覆盖非空
+  （文件级 + 按模块 id 对齐的模块级），要重置必须 `--reset-semantics`（该参数强制先备份，
+  与 `--force` 互斥）。precommit 的 `description` 步因此会在 worktree 里**明确变红**（可读的拒绝），
+  与 `tasks-archive` 在 worktree 报未初始化同口径。
 - `flow desc plan` 只在 `stage ∈ {queued-analysis, analyzing, queued-implementation, implementing,
   queued-review}` 可写；每次 `--input` 是一次修订，追加 `history`。`--template` 只打印骨架、**不写盘**
   （骨架由当前记录与扫描结果生成，所以先 `build` 再取模板，否则拿到的是空壳）。`--rebase` 不重写
