@@ -465,6 +465,13 @@ const BUILTIN_CHECKS = Object.freeze([
     description: '描述台账漂移（缺记录/陈旧 hash/未归属声明/模块图不一致/缺语义）时失败（内置检查：bin 特判路由 core，只读）',
     args: '[--task <T-id>] [--strict]',
   }),
+  Object.freeze({
+    name: 'git-sync',
+    interpreter: 'core',
+    script: 'lib/core.mjs#checkGitSync',
+    description: '任务卡与 git 分支/工作树记录不一致时逐条报告（内置检查：只读，恒 exit 0，只报不红）',
+    args: '[--strict]',
+  }),
 ])
 
 /* T-20261118-modes：三模模型里 simple 仍有写权限（canWrite=true）；旧 simple 的整命令跳过

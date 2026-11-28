@@ -550,6 +550,7 @@
         "lib/gates/",
         "lib/runner.mjs",
         "lib/checks.mjs",
+        "lib/checks/",
         "lib/tools/gates.mjs",
         "test/t-20261114-gate-scope.test.mjs",
         "test/t-20261114211710-decision-trailer.test.mjs",
@@ -564,7 +565,8 @@
         "test/t-20261118225412-02-staged-scope.test.mjs",
         "test/t-20261118160000-desc-autobuild.test.mjs",
         "test/t-20261121-seed-migrate-refresh.test.mjs",
-        "test/t-20261121-module-domain-root.test.mjs"
+        "test/t-20261121-module-domain-root.test.mjs",
+        "test/t-20261128-git-sync.test.mjs"
       ],
       "shared": [
         "lib/core.mjs",
