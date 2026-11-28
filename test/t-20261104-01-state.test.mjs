@@ -23,9 +23,11 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { syncBuiltinESMExports } from 'node:module'
+import { monitorEventLoopDelay } from 'node:perf_hooks'
 import { pathToFileURL } from 'node:url'
 
 import { contractRevision } from '../packages/core/lib/store/contract.mjs'
+import { judgeRatio, sampleLoopDelay, TIMING_POLICY } from './helpers/latency-budget.mjs'
 
 const ROUTE = '/api/project-flow/state'
 const ORIGIN = 'http://127.0.0.1:3080'
@@ -409,37 +411,59 @@ test('带最小 flow.json 契约的真实 root：200 ok、注册表仍恰好枚�
   // 而池在首次请求后保留 1 个空闲子进程。先预热一次（并行跑全量时首个 fork 可能
   // 超过 100ms），再在探针下连续测 3 次取中位数——每次请求仍只允许枚举一次 registry。
   await settled(startStateRequest(STORE_PROJECT_REAL))
-  // 同轮基准：`PROJECT_REAL` 走 not-initialized 分支（不 fork worker、不读 store），
-  // 它花的时间几乎全是「本机此刻的调度开销」。绝对阈值在这台机器上会被并行负载打穿
-  // （实测 16 个忙进程下中位 168ms / 阈值 100ms），而那不是被测代码变慢——同一个
-  // 请求在空载时是 ~18ms。用「store 分支 vs 同轮空分支」的**比值**判，才能只对
-  // 「store 读路径自身退化」报警。绝对上限保留为保底（见下），不靠它做日常判定。
-  const baselineSamples = []
-  for (let index = 0; index < 3; index += 1) {
-    const started = performance.now()
-    await settled(startStateRequest(PROJECT_REAL))
-    baselineSamples.push(performance.now() - started)
-  }
-  const baseline = baselineSamples.slice().sort((left, right) => left - right)[1]
-  const samples = []
-  const result = await withProbes(async () => {
-    listCalls = 0
-    let response = null
-    for (let index = 0; index < 3; index += 1) {
-      const started = performance.now()
-      response = startStateRequest(STORE_PROJECT_REAL)
-      await settled(response)
-      samples.push(performance.now() - started)
-    }
+  /* T-20261128154729：这条不再判「3 次请求中位耗时 < 1000ms」。
+     绝对毫秒在共享机上必然被打穿（全量并行时实测中位 554ms / 1670ms，空载 7–18ms），
+     而抬高端到端耗时的是 fork 出来的 worker 与 git 子进程在排队，不是读路径变慢；
+     把 1000 改成 5000 等于把断言废掉（6.4s 的事故量级也会通过）。所以改判**回归的
+     真实形状**：读路径退回同步 IO 时，宿主事件循环会被整段阻塞（原事故单请求 6.4s），
+     而排队只抬高端到端耗时、打不穿「同轮空载 p99 × 倍数」这条相对判据。
+
+     端到端 samples 只留在失败信息里当定位证据，不参与判定。结构断言（dead / hits /
+     listCalls）不受负载影响，仍是主判据。 */
+  const measure = async () => {
+    // 同轮空载基线：同一进程、此刻、没有任何在途请求。
+    const quiet = await sampleLoopDelay(monitorEventLoopDelay, 250)
+    const samples = []
+    const result = await withProbes(async () => {
+      listCalls = 0
+      let response = null
+      const histogram = monitorEventLoopDelay({ resolution: 5 })
+      histogram.enable()
+      for (let index = 0; index < 3; index += 1) {
+        const started = performance.now()
+        response = startStateRequest(STORE_PROJECT_REAL)
+        await settled(response)
+        samples.push(performance.now() - started)
+      }
+      histogram.disable()
+      return {
+        response,
+        samples,
+        median: samples.slice().sort((left, right) => left - right)[1],
+        during: {
+          p99: histogram.percentile(99) / 1e6,
+          max: histogram.max / 1e6,
+          samples: histogram.count,
+        },
+        dead: deadTotal(),
+        hits: [...stats.deadHits],
+        listCalls,
+      }
+    })
     return {
-      response,
-      elapsed: samples.slice().sort((left, right) => left - right)[1],
-      samples,
-      dead: deadTotal(),
-      hits: [...stats.deadHits],
-      listCalls,
+      quiet,
+      result,
+      judgement: judgeRatio({
+        label: '宿主事件循环 p99',
+        value: result.during.p99,
+        baseline: quiet.p99,
+        ratioMax: TIMING_POLICY.loopP99RatioMax,
+        floorMs: TIMING_POLICY.loopP99FloorMs,
+      }),
     }
-  })
+  }
+  let measured = await measure()
+  const result = measured.result
 
   assert.equal(result.response.statusCode, 200)
   const payload = jsonOf(result.response)
@@ -457,19 +481,12 @@ test('带最小 flow.json 契约的真实 root：200 ok、注册表仍恰好枚�
   assert.equal(payload.configRevision, contractRevision(STORE_PROJECT))
   assert.equal(result.listCalls, 3, '每次请求只能枚举一次 registry（3 次请求 = 3 次 list）')
   assert.equal(result.dead, 0, result.hits.join(', '))
-  // §9.1.1 的 <100 ms 是**空载稳定态**的预算，不是"任何机器任何负载下都成立"的硬线：
-  // 本用例的耗时受两个与契约无关的因素支配——worker 池的 fork、以及 4 次 git 子进程
-  // 要等主机调度。实测 16 个忙进程下中位会到 38–63 ms（空载 7–18 ms），把它当硬门禁
-  // 会让**每一次提交**随机变红（这正是本条原先被加宽为 2s 的原因）。
-  //
-  // 真正防 T-20261104-01（失联挂载导致单请求阻塞 6.4 s）的是**结构断言**，它们不受
-  // 负载影响：`dead === 0`（一次 fs 探针都没命中失联挂载）、`hits` 为空、
-  // `listCalls === 3`（每请求只枚举一次注册表）。耗时只保留一个**离 6.4s 事故量级
-  // 一个数量级**的保底上限：一旦有人把同步 fs 放回读路径，耗时会跳到秒级而不是几十毫秒。
-  const median = result.samples.slice().sort((left, right) => left - right)[1]
+  // 一轮超预算不立刻判：整轮被抬高时分子分母会一起抬高，重测一轮再收口；真回归
+  // （同步 IO 阻塞事件循环）不会靠重测变绿。
+  if (measured.judgement.ok === false) measured = await measure()
   assert.ok(
-    median < 1000,
-    `store 读取路径中位耗时 ${median.toFixed(1)}ms 超过保底上限 1000ms（空载 ~7–18ms，负载下 ~60ms；samples ${result.samples.map((value) => value.toFixed(1)).join('/')}），疑似读路径回归为同步 IO（失联挂载事故量级 6.4s）`,
+    measured.judgement.ok,
+    `${measured.judgement.detail}；事件循环被持续阻塞指向读路径退回同步 IO（原事故单请求 6.4s）。端到端中位仅供定位：${measured.result.samples.map((value) => value.toFixed(1)).join('/')}ms`,
   )
 })
 
