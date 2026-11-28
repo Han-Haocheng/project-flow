@@ -5,9 +5,9 @@
 // store 域（没有改 lib/backend/api.mjs 的接缝）；后续若给 api 加 config 域，再迁过去。
 
 import { CliError, loadContractFor, out, readString, requireString } from './shared.mjs'
-import { MODES, contractRevision, resolveMode, writeContractConfig } from '../store/contract.mjs'
-import { resolvePluginMode, setPluginMode } from '../modes/index.mjs'
-import { autoDispatchSource, resolveAutoDispatch } from '../dispatch.mjs'
+import { MODES, contractRevision, resolveMode, writeContractConfig } from '../../../core/entry/records.mjs'
+import { resolvePluginMode, setPluginMode } from '../../../core/entry/dispatch.mjs'
+import { autoDispatchSource, resolveAutoDispatch } from '../../../core/entry/dispatch.mjs'
 
 const CONFIG_KEY = 'dispatch.auto'
 const BOOLEAN_KEYS = ['dispatch.auto', 'dispatch.scoped', 'dispatch.mergeAnalysisImplementation']

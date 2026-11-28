@@ -38,7 +38,7 @@ const CORE_AVAILABLE = core !== null && typeof core === 'object'
 
 /** 与旧 state-snapshot.requireCore 逐字一致；同一条链上只此一套文案。 */
 const CORE_UNAVAILABLE_MESSAGE =
-  'project flow core is not installed (lib/core.mjs could not be loaded); reinstall the project-flow plugin or use the CLI: node bin/flow.mjs'
+  'project flow core is not installed (lib/core.mjs could not be loaded); reinstall the project-flow plugin or use the CLI: node packages/cli/bin/flow.mjs'
 
 class CoreUnavailableFlowError extends Error {
   constructor(code, message) {
@@ -65,7 +65,7 @@ function memberUnavailable(name) {
   return new FlowError(
     'io',
     'project flow core is loaded but does not export ' + name +
-      '; lib/core.mjs and the backend adapter are out of sync — reinstall or upgrade the project-flow plugin (node bin/flow.mjs doctor)',
+      '; lib/core.mjs and the backend adapter are out of sync — reinstall or upgrade the project-flow plugin (node packages/cli/bin/flow.mjs doctor)',
   )
 }
 

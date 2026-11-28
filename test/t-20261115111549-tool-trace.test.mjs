@@ -252,7 +252,7 @@ test('取根：session.cwd 与 working-directory/change 都能定根，linked wo
 test('flow trace summary 可读', () => {
   const root = fresh('cli')
   appendToolTrace(root, { at: new Date().toISOString(), tool: 'read', agent: 'a', session: 'a', args: { keys: [], lengths: {} }, status: 'ok' })
-  const bin = path.resolve('bin/flow.mjs')
+  const bin = path.resolve('packages/cli/bin/flow.mjs')
   const res = spawnSync(process.execPath, [bin, 'trace', 'summary', '--since', '24h', '--json'], { cwd: root, encoding: 'utf8' })
   assert.equal(res.status, 0, res.stderr)
   const body = JSON.parse(res.stdout)

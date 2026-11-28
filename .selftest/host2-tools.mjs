@@ -1726,7 +1726,7 @@ check('H15 no-store: no decisions section', noStore.decisions === undefined, JSO
 const noStoreWrite = await throws(
   'no-store: flow_exp add errors actionably',
   () => expTool.execute({ action: 'add', root: noStoreRoot, title: 'nope' }, exec),
-  (message) => message.includes('project flow store not found') && message.includes('node bin/flow.mjs init'),
+  (message) => message.includes('project flow store not found') && message.includes('node packages/cli/bin/flow.mjs init'),
 )
 check('no-store: error was raised', noStoreWrite)
 

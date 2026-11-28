@@ -6,6 +6,7 @@
 import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import process from 'node:process'
 
 import { brief, isPlainObject } from '../../core/entry/state.mjs'
 import { nowIso } from '../../core/entry/fs.mjs'
@@ -15,6 +16,7 @@ import { contractRevision, writeContractConfig } from '../../core/entry/records.
 import { resolveProjectRoot } from '../../core/entry/records.mjs'
 import {
   MAX_INIT_BODY_BYTES,
+  PACKAGE_ROOT,
   MAX_INIT_CREATED,
   MAX_INIT_WARNINGS,
   canonicalRoot,
@@ -28,6 +30,16 @@ import {
   sendError,
   sendJson,
 } from './shared.mjs'
+
+/**
+ * CLI 入口的绝对路径（B3，T-20261128144212）：`packages/core/lib/core.mjs` 不再内置这条知识
+ * （core→cli 耦合），改由调用方注入。宿主在本仓布局下就是 app 层：cli 在 `packages/cli/bin/`；
+ * `PROJECT_FLOW_CLI_BIN` 显式设置时优先，便于换布局的部署覆盖。
+ */
+function cliBinPath() {
+  const override = typeof process.env.PROJECT_FLOW_CLI_BIN === 'string' ? process.env.PROJECT_FLOW_CLI_BIN.trim() : ''
+  return override !== '' ? override : join(PACKAGE_ROOT, 'packages', 'cli', 'bin', 'flow.mjs')
+}
 
 // ------------------------------------------------------------------ init HTTP
 //
@@ -111,7 +123,7 @@ export async function handleInit(ctx, request, response) {
   try {
     // The shared writer: api.contract.initProject keeps validation, locking and the
     // atomic write in one place (the same entry the CLI uses).
-    result = backendContract.initProject(root, { name })
+    result = backendContract.initProject(root, { name, cliBin: cliBinPath() })
   } catch (error) {
     const conflict = error !== null && error !== undefined && typeof error === 'object' && error.code === 'conflict'
     sendError(response, conflict ? 409 : 500, 'init-failed', brief(error, 300))
@@ -213,7 +225,7 @@ export async function handleConfig(ctx, request, response) {
   }
   const storeRoot = resolveProjectRoot(root)
   if ((await hasStoreAsync(storeRoot)) === false) {
-    sendError(response, 400, 'bad-request', `no flow store in ${storeRoot}; run: node bin/flow.mjs init`)
+    sendError(response, 400, 'bad-request', `no flow store in ${storeRoot}; run: node packages/cli/bin/flow.mjs init`)
     return
   }
   const expectedRevision = typeof parsed.expectedRevision === 'string' ? parsed.expectedRevision.trim() : ''
@@ -315,7 +327,7 @@ export async function handleInstruction(ctx, request, response) {
   let workspaces
   try { workspaces = listWorkspaces(ctx) } catch (error) { sendError(response, 500, "internal", brief(error)); return }
   if ((await rootAccepted(root, workspaces)) === false) { sendError(response, 400, "unknown-root", "root is neither a registered workspace, inside one, nor a directory with a flow store"); return }
-  if ((await hasStoreAsync(root)) === false) { sendError(response, 400, "bad-request", "no flow store in " + root + "; run: node bin/flow.mjs init"); return }
+  if ((await hasStoreAsync(root)) === false) { sendError(response, 400, "bad-request", "no flow store in " + root + "; run: node packages/cli/bin/flow.mjs init"); return }
   const text = typeof parsed.text === "string" ? parsed.text.trim() : ""
   if (text === "") { sendError(response, 400, "bad-request", "text is required"); return }
   if (text.length > 4000) { sendError(response, 400, "bad-request", "text exceeds 4000 characters"); return }
@@ -433,7 +445,7 @@ export async function handleDecisionAnswer(ctx, request, response) {
     return
   }
   if ((await hasStoreAsync(root)) === false) {
-    sendError(response, 400, 'bad-request', `no flow store in ${root}; run: node bin/flow.mjs init`)
+    sendError(response, 400, 'bad-request', `no flow store in ${root}; run: node packages/cli/bin/flow.mjs init`)
     return
   }
   const id = typeof parsed.id === 'string' ? parsed.id.trim() : ''
@@ -585,7 +597,7 @@ export async function handleGate(ctx, request, response) {
     return
   }
   if ((await hasStoreAsync(root)) === false) {
-    sendError(response, 400, 'bad-request', `no flow store in ${root}; run: node bin/flow.mjs init`)
+    sendError(response, 400, 'bad-request', `no flow store in ${root}; run: node packages/cli/bin/flow.mjs init`)
     return
   }
 

@@ -11,6 +11,7 @@
 
 import path from 'node:path'
 import process from 'node:process'
+import { fileURLToPath } from 'node:url'
 import {
   CliError,
   drainCoreWarnings,
@@ -21,25 +22,32 @@ import {
   pendingWarnings,
   printWarnings,
   setJsonMode,
-} from '../packages/core/lib/cli/shared.mjs'
-import { cmdExp } from '../packages/core/lib/cli/exp.mjs'
-import { cmdTask } from '../packages/core/lib/cli/tasks.mjs'
-import { cmdGate } from '../packages/core/lib/cli/gates.mjs'
-import { cmdHeartbeat } from '../packages/core/lib/cli/heartbeat.mjs'
-import { cmdDecision } from '../packages/core/lib/cli/decisions.mjs'
-import { cmdInstruction } from '../packages/core/lib/cli/instructions.mjs'
-import { cmdDesc } from '../packages/core/lib/cli/desc.mjs'
-import { cmdCheck } from '../packages/core/lib/cli/check.mjs'
-import { cmdAspect } from '../packages/core/lib/cli/aspect.mjs'
-import { cmdBackup, cmdDoctor, cmdInit, cmdStatus, USAGE } from '../packages/core/lib/cli/misc.mjs'
-import { cmdConfig } from '../packages/core/lib/cli/config.mjs'
-import { cmdMode } from '../packages/core/lib/cli/mode.mjs'
-import { cmdTrace } from '../packages/core/lib/cli/trace.mjs'
-import { cmdDone, cmdList, cmdNew } from '../packages/core/lib/cli/simple.mjs'
-import { modeOf, writeMode } from '../packages/core/entry/dispatch.mjs'
+} from '../lib/cli/shared.mjs'
+import { cmdExp } from '../lib/cli/exp.mjs'
+import { cmdTask } from '../lib/cli/tasks.mjs'
+import { cmdGate } from '../lib/cli/gates.mjs'
+import { cmdHeartbeat } from '../lib/cli/heartbeat.mjs'
+import { cmdDecision } from '../lib/cli/decisions.mjs'
+import { cmdInstruction } from '../lib/cli/instructions.mjs'
+import { cmdDesc } from '../lib/cli/desc.mjs'
+import { cmdCheck } from '../lib/cli/check.mjs'
+import { cmdAspect } from '../lib/cli/aspect.mjs'
+import { cmdBackup, cmdDoctor, cmdInit, cmdStatus, USAGE } from '../lib/cli/misc.mjs'
+import { cmdConfig } from '../lib/cli/config.mjs'
+import { cmdMode } from '../lib/cli/mode.mjs'
+import { cmdTrace } from '../lib/cli/trace.mjs'
+import { cmdDone, cmdList, cmdNew } from '../lib/cli/simple.mjs'
+import { modeOf, writeMode } from '../../core/entry/dispatch.mjs'
 import { parseArgs } from 'node:util'
-import { cmdUnit } from '../packages/core/lib/cli/units.mjs'
-import { cmdWorktree } from '../packages/core/lib/cli/worktree.mjs'
+import { cmdUnit } from '../lib/cli/units.mjs'
+import { cmdWorktree } from '../lib/cli/worktree.mjs'
+
+// B3（T-20261128144212）：core 不再内置 CLI 路径（core→cli 耦合已解除），由 cli 自己提供。
+// `flow init` 种入门禁步骤、`flow gate run` 的子进程、mcp-serve 的 CLI 子进程都读这条变量；
+// 调用方显式设置过的值优先，本文件只补默认值、不覆盖。
+if (typeof process.env.PROJECT_FLOW_CLI_BIN !== 'string' || process.env.PROJECT_FLOW_CLI_BIN.trim() === '') {
+  process.env.PROJECT_FLOW_CLI_BIN = fileURLToPath(import.meta.url)
+}
 
 // A closed downstream pipe (`flow status | head`) must end quietly, not throw.
 process.stdout.on('error', (error) => {
@@ -126,7 +134,7 @@ const REPEAT_FLAGS = new Set([
  * lists flags the parser collects into arrays (`--step`, `--claim`, ...).
  *
  * Keep this table in sync with the handlers: `test/t-20261030-15-flag-spec.test.mjs`
- * cross-checks it against the literal flag reads in `bin/flow.mjs` + `packages/core/lib/cli/*.mjs`.
+ * cross-checks it against the literal flag reads in `packages/cli/bin/flow.mjs` + `packages/cli/lib/cli/*.mjs`.
  */
 export const SPEC = Object.freeze({
   init: Object.freeze({ flags: ['name', 'force', 'no-gates'] }),
@@ -568,16 +576,16 @@ let topCommand = ''
 async function runMcpServe(argv) {
   let server
   try {
-    server = await import(new URL('../packages/core/lib/cli/mcp-server.mjs', import.meta.url).href)
+    server = await import(new URL('../lib/cli/mcp-server.mjs', import.meta.url).href)
   } catch (error) {
     throw new CliError('io', `无法加载 MCP 服务端（lib/cli/mcp-server.mjs）：${error?.message || String(error)}`)
   }
-  // 帮助文案单源在 lib/cli/mcp-server.mjs（cli 写域）；那一行还写着 `node bin/mcp.mjs`。
+  // 帮助文案单源在 lib/cli/mcp-server.mjs（cli 写域）；那一行还写着 `node packages/cli/bin/mcp.mjs`。
   // 从 `flow mcp-serve` 进来时必须把入口名改成用户实际敲的命令，否则帮助在教旧用法。
   // 只替换入口名，正文（协议/能力/参数）仍来自同一份 USAGE。
   const wantsHelp = argv.includes('--help') || argv.includes('-h')
   if (wantsHelp) {
-    out(server.USAGE.replace('node bin/mcp.mjs', 'flow mcp-serve'))
+    out(server.USAGE.replace('node packages/cli/bin/mcp.mjs', 'flow mcp-serve'))
     return 0
   }
   return await server.main(argv)
@@ -616,7 +624,7 @@ function mcpServeInvocation(argv) {
 async function runState(ctx) {
   let mod
   try {
-    mod = await import(new URL('../packages/core/lib/cli/state.mjs', import.meta.url).href)
+    mod = await import(new URL('../lib/cli/state.mjs', import.meta.url).href)
   } catch (error) {
     throw new CliError('io', `无法加载面板快照模块（lib/cli/state.mjs）：${error?.message || String(error)}`)
   }

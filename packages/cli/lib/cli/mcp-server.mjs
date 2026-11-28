@@ -24,20 +24,20 @@ import process from 'node:process'
 import readline from 'node:readline'
 import { fileURLToPath } from 'node:url'
 
-import { createOrchestrator } from '../mcp/orchestrator.mjs'
-import { contract as backendContract, tasks } from '../backend/api.mjs'
+import { createOrchestrator } from '../../../core/entry/dispatch.mjs'
+import { contract as backendContract, tasks } from '../../../core/entry/backend.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 
 /**
  * flow CLI 入口（T-20261128105323 monorepo P0：可注入）。
- * 优先级：`PROJECT_FLOW_CLI_BIN`（非空）> 本包相对 `../../../../bin/flow.mjs`；
+ * 优先级：`PROJECT_FLOW_CLI_BIN`（非空）> 本包相对 `../../bin/flow.mjs`；
  * 每次 spawn 时解析，默认值与改动前逐字节一致。
  */
 export function cliEntryPath(env = process.env) {
   const raw = env === null || env === undefined ? undefined : env.PROJECT_FLOW_CLI_BIN
   const override = typeof raw === 'string' ? raw.trim() : ''
-  return override !== '' ? override : path.resolve(HERE, '../../../../bin/flow.mjs')
+  return override !== '' ? override : path.resolve(HERE, '../../bin/flow.mjs')
 }
 const DEFAULT_PROTOCOL_VERSION = '2024-11-05'
 const DEFAULT_TIMEOUT_MS = 30_000
@@ -561,7 +561,7 @@ async function callSubtaskTool(root, input) {
     const patch = {}
     for (const key of ['notes', 'stage']) if (input[key] !== undefined) patch[key] = input[key]
     if (patch.stage !== undefined) {
-      const stage = await import('../stage.mjs')
+      const stage = await import('../../../core/entry/state.mjs')
       const current = tasks.getTask(root, contract, input.id)
       stage.assertTransition(current.stage, patch.stage)
     }
@@ -757,7 +757,7 @@ export const USAGE = `project-flow MCP server (workflow-capable)
 
 入口
   推荐 flow mcp-serve（后端唯一可执行 flow 的子命令，与 CLI 共用同一份 core）。
-  旧入口 flow-mcp / bin/mcp.mjs 是**弃用别名**：同一实现，只在 stderr 打一行弃用提示。
+  旧入口 flow-mcp / packages/cli/bin/mcp.mjs 是**弃用别名**：同一实现，只在 stderr 打一行弃用提示。
 
 协议
   MCP over stdio（换行分隔的 JSON-RPC 2.0）：initialize / tools/list / tools/call。

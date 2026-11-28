@@ -143,7 +143,7 @@ export function createBackup(root, options = {}) {
   const absRoot = resolve(root)
   const store = join(absRoot, '.agents')
   if (existsSync(store) === false) {
-    throw new Error(`no .agents store in ${absRoot}; run: node bin/flow.mjs init`)
+    throw new Error(`no .agents store in ${absRoot}; run: node packages/cli/bin/flow.mjs init`)
   }
   const input = options !== null && typeof options === 'object' ? options : {}
   const keep = Number.isInteger(input.keep) && input.keep > 0 ? input.keep : DEFAULT_KEEP
@@ -226,7 +226,7 @@ export function doctorReport(root, options = {}) {
   // 1. store present
   const store = join(absRoot, '.agents')
   const storeOk = existsSync(store)
-  add('store', storeOk ? 'ok' : 'error', storeOk ? '台账目录存在' : `没有台账：${store}`, storeOk ? undefined : 'node bin/flow.mjs init')
+  add('store', storeOk ? 'ok' : 'error', storeOk ? '台账目录存在' : `没有台账：${store}`, storeOk ? undefined : 'node packages/cli/bin/flow.mjs init')
 
   // 2. contract parses
   const contract = readContract(absRoot)
@@ -235,7 +235,7 @@ export function doctorReport(root, options = {}) {
     if (record.schema === 2) add('contract', 'ok', '契约可读（schema 2）')
     else add('contract', 'warn', `契约 schema=${String(record.schema)}，预期 2`, '检查 .agents/flow/flow.json')
   } else {
-    add('contract', 'error', contract.message, 'node bin/flow.mjs init（或从备份恢复）')
+    add('contract', 'error', contract.message, 'node packages/cli/bin/flow.mjs init（或从备份恢复）')
   }
 
   // 3. record directories from the contract (fall back to the defaults)
@@ -252,7 +252,7 @@ export function doctorReport(root, options = {}) {
       .filter(([, relative]) => existsSync(join(absRoot, relative)) === false)
       .map(([key]) => key)
     if (missing.length === 0) add('records', 'ok', '记录目录齐全')
-    else add('records', 'warn', `缺少记录目录：${missing.join('、')}`, 'node bin/flow.mjs init 会补齐默认目录')
+    else add('records', 'warn', `缺少记录目录：${missing.join('、')}`, 'node packages/cli/bin/flow.mjs init 会补齐默认目录')
   }
 
   // 4. git state: the store must be ignored and never tracked
@@ -271,11 +271,11 @@ export function doctorReport(root, options = {}) {
   // 5. backup freshness
   const latest = latestBackup(absRoot)
   if (latest === undefined) {
-    add('backup', 'warn', '还没有台账快照', 'node bin/flow.mjs backup')
+    add('backup', 'warn', '还没有台账快照', 'node packages/cli/bin/flow.mjs backup')
   } else {
     const ageHours = (now - latest.mtimeMs) / 3600000
     if (ageHours > staleHours) {
-      add('backup', 'warn', `最近快照 ${latest.name} 已 ${ageHours.toFixed(1)} 小时`, 'node bin/flow.mjs backup')
+      add('backup', 'warn', `最近快照 ${latest.name} 已 ${ageHours.toFixed(1)} 小时`, 'node packages/cli/bin/flow.mjs backup')
     } else {
       add('backup', 'ok', `最近快照 ${latest.name}（${latest.files} 个文件，${ageHours.toFixed(1)} 小时前）`)
     }
@@ -296,9 +296,9 @@ export function backupHealthWarning(root, options = {}) {
   if (existsSync(join(resolve(root), '.agents')) === false) return undefined
   const latest = latestBackup(root)
   if (latest === undefined) {
-    return 'project-flow: 台账还没有本地快照（.agents 已被 git 忽略）；建议先运行：node bin/flow.mjs backup'
+    return 'project-flow: 台账还没有本地快照（.agents 已被 git 忽略）；建议先运行：node packages/cli/bin/flow.mjs backup'
   }
   const ageHours = (now - latest.mtimeMs) / 3600000
   if (ageHours <= staleHours) return undefined
-  return `project-flow: 台账快照已 ${ageHours.toFixed(0)} 小时未更新；建议运行：node bin/flow.mjs backup`
+  return `project-flow: 台账快照已 ${ageHours.toFixed(0)} 小时未更新；建议运行：node packages/cli/bin/flow.mjs backup`
 }

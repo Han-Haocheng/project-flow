@@ -1442,7 +1442,7 @@ test('aspect 接入③：空 scope.allow 是 no-op（不占用、不影响派工
 
 // ======================== T-20261113205947：agent 唯一化（同角色并行） ========================
 
-const CLI_BIN = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'flow.mjs')
+const CLI_BIN = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'packages', 'cli', 'bin', 'flow.mjs')
 
 function runDispatchCli(root, args) {
   const result = spawnSync(process.execPath, [CLI_BIN, ...args], { cwd: root, encoding: 'utf8' })

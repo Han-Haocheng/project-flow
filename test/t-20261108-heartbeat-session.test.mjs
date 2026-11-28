@@ -29,7 +29,7 @@ import {
 } from '../packages/core/lib/core.mjs'
 import { buildSnapshot } from '../packages/core/lib/state-snapshot.mjs'
 import { describeHeartbeatSupply, heartbeatGuardReason } from '../packages/dsh-plugin/host/session.mjs'
-import { collectHealth } from '../packages/core/lib/cli/health.mjs'
+import { collectHealth } from '../packages/cli/lib/cli/health.mjs'
 
 const TEMP_ROOTS = []
 const HARNESSES = []
@@ -521,7 +521,7 @@ test('host：状态刷新不改 goal/task/claims，也不创建缺失的记录',
 // -------------------------------------------------------------------- CLI
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
-const BIN = path.resolve(HERE, '..', 'bin', 'flow.mjs')
+const BIN = path.resolve(HERE, '..', 'packages', 'cli', 'bin', 'flow.mjs')
 
 /** Real-subprocess CLI run with an explicit project root. */
 function runCli(root, args) {

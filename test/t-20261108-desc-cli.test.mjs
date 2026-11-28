@@ -1,6 +1,6 @@
 // T-20261108 · D4：`flow desc` 命令面与 `check description` 的 CLI 契约。
 //
-// 被测对象是 bin/flow.mjs 的接线：参数登记（SPEC/VALUE_FLAGS/BOOL_FLAGS）、
+// 被测对象是 packages/cli/bin/flow.mjs 的接线：参数登记（SPEC/VALUE_FLAGS/BOOL_FLAGS）、
 // 位置参数 `<T-id>`、退出码映射、以及「只读命令真的只读」。core 的存储/校验
 // 语义由 t-20261108-desc-core.test.mjs 覆盖，这里只钉**通道**：
 //   - status/build/show/set/plan/apply/render 的文本与 --json 形状；
@@ -23,7 +23,7 @@ import { fileURLToPath } from 'node:url'
 process.env.PROJECT_FLOW_CLAIM_GATE = 'warn'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
-const BIN = path.resolve(HERE, '..', 'bin', 'flow.mjs')
+const BIN = path.resolve(HERE, '..', 'packages', 'cli', 'bin', 'flow.mjs')
 const TEMP_ROOTS = []
 
 after(() => {

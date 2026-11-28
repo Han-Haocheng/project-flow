@@ -80,7 +80,11 @@ function addTask(root, contract, input = {}, options) {
 }
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
-const BIN = path.resolve(HERE, '..', 'bin', 'flow.mjs')
+const BIN = path.resolve(HERE, '..', 'packages', 'cli', 'bin', 'flow.mjs')
+// B3（T-20261128144212）：`pluginBinPath()` 不再内置默认值（core→cli 耦合已解除），改由调用方
+// 注入。本文件大量用例在进程内直接 `initProject`，这里按 cli 的同一义务把本仓 CLI 入口告诉 core
+// （`packages/cli/bin/flow.mjs` 启动时做的是同一件事）。
+process.env.PROJECT_FLOW_CLI_BIN = BIN
 
 /** T-12 schema2 的七必填字段；既有实验夹具只需在 inputs 上铺这一层（不放松断言）。 */
 const EXPERIMENT_REQUIRED = Object.freeze({
@@ -1459,7 +1463,7 @@ test('heartbeat start：显式任务下标 goal 取任务标题、claims 取 sco
     title: '任务甲',
     status: 'active',
     owner: SESSION,
-    scope: { allow: ['lib/core.mjs', 'bin/flow.mjs'] },
+    scope: { allow: ['lib/core.mjs', 'packages/cli/bin/flow.mjs'] },
   })
 
   const record = startHeartbeat(root, contract, { session: SESSION })
@@ -1468,7 +1472,7 @@ test('heartbeat start：显式任务下标 goal 取任务标题、claims 取 sco
   assert.equal(record.task, task.id)
   assert.equal(record.task, `T-${stamp()}-01`)
   assert.equal(record.goal, '任务甲')
-  assert.deepEqual(record.claims, ['lib/core.mjs', 'bin/flow.mjs'])
+  assert.deepEqual(record.claims, ['lib/core.mjs', 'packages/cli/bin/flow.mjs'])
   assert.equal(record.status, 'working')
   assert.equal(record.turn, 1)
   assert.deepEqual(record.stats, { turns: 1, missed: 0 })
@@ -2882,7 +2886,7 @@ test('initProject 种子门禁：5 条默认清单、幂等、已有门禁不种
   }
 
   // 本插件 CLI 用运行时解析出的包内绝对路径（门禁 cwd 是项目根）
-  const expectedBin = path.resolve(HERE, '..', 'bin', 'flow.mjs')
+  const expectedBin = path.resolve(HERE, '..', 'packages', 'cli', 'bin', 'flow.mjs')
   assert.ok(byId['session-open'].steps[0].run.includes(expectedBin), byId['session-open'].steps[0].run)
   assert.match(byId['session-open'].steps[0].run, /heartbeat status --require-active/)
   assert.ok(byId['staged-files'].steps[0].run.includes(expectedBin))
@@ -2972,6 +2976,7 @@ test('CLI heartbeat：start 自动建任务、status --require-active 退出码�
   try {
     const started = runCli(root, [
       'heartbeat', 'start', '--session', session, '--goal', 'CLI 心跳',
+      // claim 用短假路径：本用例守的是心跳表格里的 claims 列，不是真实入口路径（长了会被列宽截断）。
       '--claim', 'lib/core.mjs', '--claim', 'bin/flow.mjs', '--agent', 'lead', '--json',
     ])
     assert.equal(started.code, 0)
@@ -4235,14 +4240,44 @@ test('时间口径：capture/instruction 审计时间戳改走 nowIso（无 Z）
   assert.equal(typeof capture, 'object')
 })
 
-// T-20261128105323：bin 路径可注入（monorepo P0）。默认值不变，env 覆盖生效且 seed 真的用它。
-test('pluginBinPath：默认指向本包 bin/flow.mjs；PROJECT_FLOW_CLI_BIN 可注入（种子门禁同步生效）', () => {
-  const expected = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'flow.mjs')
-  assert.equal(pluginBinPath({}), expected, '默认值必须与历史一致')
-  assert.equal(fs.existsSync(pluginBinPath({})), true, '默认入口必须存在：' + pluginBinPath({}))
+// T-20261128105323：bin 路径可注入（monorepo P0）。
+// T-20261128144212（B3）：默认值**已移除**——core 不得知道 cli 在哪（core→cli 耦合），
+// 没有注入就抛错并点名两条注入通路；env 与 `options.cliBin` 两条都真的进种子门禁。
+test('pluginBinPath：不再内置默认值（无注入即抛错），PROJECT_FLOW_CLI_BIN / options.cliBin 注入生效且种子门禁同步', () => {
+  const expected = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'packages', 'cli', 'bin', 'flow.mjs')
+  // 反例先自证会咬人：没有注入就必须抛，且报错要点名可执行的下一步。
+  assert.throws(
+    () => pluginBinPath({}),
+    (error) => error.code === 'invalid' && /PROJECT_FLOW_CLI_BIN/.test(error.message) && /cliBin/.test(error.message),
+    'core 不得再回落一个自己猜的 cli 路径',
+  )
+  assert.throws(() => pluginBinPath({ PROJECT_FLOW_CLI_BIN: '   ' }), /PROJECT_FLOW_CLI_BIN/, '空白等于未设置，必须抛')
+  assert.throws(() => pluginBinPath(null), /PROJECT_FLOW_CLI_BIN/, 'env 缺失必须抛')
   assert.equal(pluginBinPath({ PROJECT_FLOW_CLI_BIN: '/tmp/fake-flow/bin/flow.mjs' }), '/tmp/fake-flow/bin/flow.mjs')
-  assert.equal(pluginBinPath({ PROJECT_FLOW_CLI_BIN: '   ' }), expected, '空白等于未设置')
-  assert.equal(pluginBinPath(null), expected, 'env 缺失时回落默认')
+  assert.equal(fs.existsSync(expected), true, '本仓 CLI 入口必须存在：' + expected)
+
+  // 通路 b：options.cliBin（宿主 init 路由用这条），不设 env 也能种出可用的门禁。
+  const bare = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-bin-option-'))
+  const saved = process.env.PROJECT_FLOW_CLI_BIN
+  try {
+    delete process.env.PROJECT_FLOW_CLI_BIN
+    const seeded = initProject(bare, { name: 'cli-bin-option', cliBin: expected })
+    assert.deepEqual(seeded.seededGates, ['session-open', 'precommit', 'tests', 'staged-files', 'release'], 'options.cliBin 必须让种子成功：' + JSON.stringify(seeded.warnings))
+    const optionGate = JSON.parse(fs.readFileSync(path.join(bare, '.agents', 'gates', 'session-open.json'), 'utf8'))
+    assert.ok(optionGate.steps[0].run.includes(expected), '种子门禁必须用 options.cliBin：' + optionGate.steps[0].run)
+    // 两条通路都没有种子就该降级成一条 warning，而不是让 init 失败或静默种出坏门禁。
+    const orphan = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-bin-missing-'))
+    try {
+      const degraded = initProject(orphan, { name: 'cli-bin-missing' })
+      assert.deepEqual(degraded.seededGates, [], '没有注入时不得种出门禁')
+      assert.ok(degraded.warnings.some((line) => line.startsWith('default-gate-failed:')), '缺少注入必须留 warning：' + JSON.stringify(degraded.warnings))
+    } finally {
+      fs.rmSync(orphan, { recursive: true, force: true })
+    }
+  } finally {
+    if (saved !== undefined) process.env.PROJECT_FLOW_CLI_BIN = saved
+    fs.rmSync(bare, { recursive: true, force: true })
+  }
 
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-bin-inject-'))
   const previous = process.env.PROJECT_FLOW_CLI_BIN

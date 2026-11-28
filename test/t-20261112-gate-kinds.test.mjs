@@ -13,7 +13,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
-const BIN = path.resolve(HERE, '..', 'bin', 'flow.mjs')
+const BIN = path.resolve(HERE, '..', 'packages', 'cli', 'bin', 'flow.mjs')
 
 function runCli(cwd, args) {
   const env = { ...process.env }
@@ -252,7 +252,7 @@ test('gate run --phase：先跑结构门禁再跑行为门禁，结构失败不�
 })
 
 // ------------------------------------------------------------------ CLI 参数面
-// 参数面由 bin/flow.mjs 的 SPEC 声明（frontend 线接线）；这里锁住「分类能从人敲
+// 参数面由 packages/cli/bin/flow.mjs 的 SPEC 声明（frontend 线接线）；这里锁住「分类能从人敲
 // 的命令进得去、非法挂载点从命令行也被拒、--fail-fast 语义可覆盖」。
 
 test('CLI：gate add --kind/--mount-level/--mount-target 落盘，list/show 呈现分类', () => {
@@ -479,7 +479,7 @@ test('hook：--json 缺 data.runs 时 fail-closed（不能因 every([]) 放行�
 
 test('E2E：装 hook 后 commit 阶段红门禁真的拦下 git commit；改绿后放行', () => {
   const root = gitRepo('hook-e2e')
-  const bin = path.join(root, 'bin')
+  const bin = path.join(root, 'packages', 'cli', 'bin')
   fs.mkdirSync(bin, { recursive: true })
   fs.symlinkSync(BIN, path.join(bin, 'flow.mjs'))
 
@@ -505,7 +505,7 @@ test('E2E：装 hook 后 commit 阶段红门禁真的拦下 git commit；改绿�
 
 test('hook 判定收窄：步骤 stdout 出现 "ok":false 但门禁通过时 commit 放行（不误伤）', () => {
   const root = gitRepo('hook-noise')
-  const bin = path.join(root, 'bin')
+  const bin = path.join(root, 'packages', 'cli', 'bin')
   fs.mkdirSync(bin, { recursive: true })
   fs.symlinkSync(BIN, path.join(bin, 'flow.mjs'))
   fs.writeFileSync(path.join(root, 'print-noise.mjs'), 'process.stdout.write(' + JSON.stringify('"ok":false') + ')')

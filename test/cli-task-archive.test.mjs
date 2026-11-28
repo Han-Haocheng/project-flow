@@ -1,6 +1,6 @@
 // T-20261104-07 卡 B：CLI `flow task archive` + precommit 种子步的回归测试。
 //
-// 只使用 os.tmpdir() 下的一次性目录；用真实 CLI（spawnSync bin/flow.mjs）验证
+// 只使用 os.tmpdir() 下的一次性目录；用真实 CLI（spawnSync packages/cli/bin/flow.mjs）验证
 // 参数、退出码、文本/JSON 输出与落盘结果。core 级 sweep 的单元测试在
 // test/core.test.mjs（卡 A），这里只覆盖 CLI 面与初始化种子。
 import { after, test } from 'node:test'
@@ -12,9 +12,15 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { addTask as addTaskCore, endHeartbeat, getTask, initProject, loadContract, startHeartbeat, updateTask } from '../packages/core/lib/core.mjs'
+
+// B3（T-20261128144212）：`pluginBinPath()` 不再内置默认值（core→cli 耦合已解除），改由调用方注入。
+// 本文件在进程内直接 `initProject`（不经 cli 进程），按同一义务把本仓 CLI 入口告诉 core——
+// `packages/cli/bin/flow.mjs` 启动时设置的是同一个变量。
+process.env.PROJECT_FLOW_CLI_BIN = new URL('../packages/cli/bin/flow.mjs', import.meta.url).pathname
+
 import { archiveNoiseTasks } from '../packages/core/lib/tasks/records.mjs'
-import { listTitle } from '../packages/core/lib/cli/tasks.mjs'
-import { textWidth } from '../packages/core/lib/cli/shared.mjs'
+import { listTitle } from '../packages/cli/lib/cli/tasks.mjs'
+import { textWidth } from '../packages/cli/lib/cli/shared.mjs'
 
 /** T-15: `addTask` now requires `type`; fixtures default to feat (use addTaskCore to test the missing-type error). */
 function addTask(root, contract, input = {}, options) {
@@ -22,7 +28,7 @@ function addTask(root, contract, input = {}, options) {
 }
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
-const BIN = path.resolve(HERE, '..', 'bin', 'flow.mjs')
+const BIN = path.resolve(HERE, '..', 'packages', 'cli', 'bin', 'flow.mjs')
 const DAY_MS = 86_400_000
 const TEMP_ROOTS = []
 

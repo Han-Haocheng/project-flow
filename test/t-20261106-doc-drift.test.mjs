@@ -98,7 +98,7 @@ function runtimeTestCount() {
 
 /** `flow check list --json` 里实际注册的检查名（按注册顺序）。 */
 function actualCheckNames() {
-  const result = spawnSync(process.execPath, [path.join(REPO, 'bin', 'flow.mjs'), 'check', 'list', '--json'], {
+  const result = spawnSync(process.execPath, [path.join(REPO, 'packages', 'cli', 'bin', 'flow.mjs'), 'check', 'list', '--json'], {
     cwd: REPO,
     encoding: 'utf8',
     timeout: 120_000,
@@ -109,17 +109,17 @@ function actualCheckNames() {
 }
 
 /**
- * `bin/flow.mjs` 里 `BUILTIN_CHECKS` 的项名。
+ * `packages/cli/bin/flow.mjs` 里 `BUILTIN_CHECKS` 的项名。
  *
- * 直接正则解析源码，**不 import bin**：`bin/flow.mjs` 顶层会跑 `main()`，
+ * 直接正则解析源码，**不 import bin**：`packages/cli/bin/flow.mjs` 顶层会跑 `main()`，
  * import 它会真的执行 CLI。
  *
  * @returns {string[]}
  */
 function actualBuiltinCheckNames() {
-  const source = fs.readFileSync(path.join(REPO, 'bin', 'flow.mjs'), 'utf8')
+  const source = fs.readFileSync(path.join(REPO, 'packages', 'cli', 'bin', 'flow.mjs'), 'utf8')
   const block = /const BUILTIN_CHECKS = Object\.freeze\(\[([\s\S]*?)\n\]\)/.exec(source)
-  assert.ok(block !== null, 'bin/flow.mjs 里找不到 BUILTIN_CHECKS 字面量')
+  assert.ok(block !== null, 'packages/cli/bin/flow.mjs 里找不到 BUILTIN_CHECKS 字面量')
   return [...block[1].matchAll(/name:\s*'([a-z][a-z0-9-]*)'/g)].map((match) => match[1])
 }
 

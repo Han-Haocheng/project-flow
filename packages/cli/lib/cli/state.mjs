@@ -12,13 +12,13 @@
 // CLI 进程拿不到这些服务，所以它们由前端在拿到 payload 后自己补（index.js 的
 // `readStateViaCli`）。本命令只负责「store → 快照」这一段，和 HTTP 读路由同源。
 //
-// 原生单文件（bin/flow.mjs 用动态 import 调它）：CLI 其余命令保持惰性加载 core，
+// 原生单文件（packages/cli/bin/flow.mjs 用动态 import 调它）：CLI 其余命令保持惰性加载 core，
 // 不能因为加了 state 子命令就让每个 `flow <cmd>` 都先付一次 core import。
 
 import { existsSync } from 'node:fs'
 import { basename } from 'node:path'
 
-import { buildSnapshot, isoLocal, storeContractPath } from '../state-snapshot.mjs'
+import { buildSnapshot, isoLocal, storeContractPath } from '../../../core/entry/state.mjs'
 import { out } from './shared.mjs'
 
 /**
@@ -45,9 +45,9 @@ export async function cmdState(ctx) {
       generatedAt: isoLocal(new Date()),
       root,
       roots: [],
-      error: { code: 'not-initialized', message: `no flow store in ${root}; run: node bin/flow.mjs init` },
+      error: { code: 'not-initialized', message: `no flow store in ${root}; run: node packages/cli/bin/flow.mjs init` },
     }
-    if (ctx.json !== true) out(`未初始化：${root}（运行 node bin/flow.mjs init 创建台账）`)
+    if (ctx.json !== true) out(`未初始化：${root}（运行 node packages/cli/bin/flow.mjs init 创建台账）`)
     return empty
   }
 

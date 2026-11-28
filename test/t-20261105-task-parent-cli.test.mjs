@@ -13,7 +13,7 @@ import { initProject, loadContract } from '../packages/core/lib/core.mjs'
 import { apply as applyTasks } from '../packages/dsh-plugin/tasks.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
-const BIN = path.resolve(HERE, '..', 'bin', 'flow.mjs')
+const BIN = path.resolve(HERE, '..', 'packages', 'cli', 'bin', 'flow.mjs')
 const ROOT = path.resolve(HERE, '..')
 const TEMP_ROOTS = []
 

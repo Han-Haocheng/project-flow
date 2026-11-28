@@ -14,7 +14,7 @@ import { linkTask, readTeamBoard, reconcile, teamStatusOf, teamTaskIdOf, unlinkT
 import { buildStatusBlock } from '../packages/core/lib/capture.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
-const BIN = path.resolve(HERE, '..', 'bin', 'flow.mjs')
+const BIN = path.resolve(HERE, '..', 'packages', 'cli', 'bin', 'flow.mjs')
 const TEMP_ROOTS = []
 
 function runCli(cwd, args) {

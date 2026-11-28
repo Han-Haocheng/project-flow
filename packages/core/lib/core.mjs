@@ -23,7 +23,6 @@
 
 import { existsSync, readdirSync , writeFileSync , readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import process from 'node:process'
 
 // Split modules（task-49/task-52 起，2026-11-11 Phase 1 完成按域拆分）：每个域在
@@ -135,17 +134,30 @@ export {
 } from './decisions/records.mjs'
 
 /**
- * Absolute path of this package's CLI. Seeded gates run with the *project* root
- * as cwd, so a project-local `bin/flow.mjs` cannot be assumed.
+ * Absolute path of the CLI, **provided by the caller**（B3，T-20261128144212）。
  *
- * T-20261128105323（monorepo P0）：路径可注入。优先级
- * `PROJECT_FLOW_CLI_BIN`（非空）> 本包相对 `../../../bin/flow.mjs`。默认值与历史逐字节一致；
- * 每次调用都重新读 env，所以 seed 时设置或覆盖都能生效。
+ * Seeded gates run with the *project* root as cwd, so a project-local CLI cannot
+ * be assumed — they need an absolute path. But core is the bottom layer and must
+ * not know where the cli package lives: that knowledge used to sit here as a
+ * file-relative default, i.e. a core→cli coupling.
+ *
+ * 现在只认注入，两条通路等价：
+ *   - `PROJECT_FLOW_CLI_BIN` 环境变量（非空）——`packages/cli/bin/flow.mjs` 启动时自己设置，
+ *     宿主插件进程也可以设置；
+ *   - `initProject(root, { cliBin })` 的显式参数——宿主 init 路由用它注入。
+ *
+ * 两者都没有就抛错并给出可执行提示，而不是悄悄回落一个 core 猜测的路径。
  */
 export function pluginBinPath(env = process.env) {
   const raw = env === null || env === undefined ? undefined : env.PROJECT_FLOW_CLI_BIN
   const override = typeof raw === 'string' ? raw.trim() : ''
-  return override !== '' ? override : fileURLToPath(new URL('../../../bin/flow.mjs', import.meta.url))
+  if (override === '') {
+    throw new FlowError(
+      'invalid',
+      'core 不再内置 CLI 路径（core→cli 耦合已解除）：请设置 PROJECT_FLOW_CLI_BIN 指向 flow.mjs，或调用 initProject(root, { cliBin }) 显式注入',
+    )
+  }
+  return override
 }
 
 /** D4：把运行时目录写进项目 .gitignore（已存在则不重复；缺 .gitignore 则新建）。 */
@@ -221,7 +233,7 @@ export function initProject(root, options = {}) {
       // worth the write-path risk).
       if (options.noGates !== true) {
         try {
-          seededGates = seedDefaultGates(absRoot, contract, warnings)
+          seededGates = seedDefaultGates(absRoot, contract, warnings, injectedCliBin(options.cliBin))
         } catch (error) {
           warnings.push(`default-gate-failed: seed: ${error?.message ?? String(error)}`)
         }
@@ -233,15 +245,21 @@ export function initProject(root, options = {}) {
   throw new FlowError('conflict', 'init: store.root kept changing while acquiring the lock; retry')
 }
 
+/** `options.cliBin` 的归一：非空字符串才认，否则交给 `pluginBinPath(env)`。 */
+function injectedCliBin(value) {
+  const raw = typeof value === 'string' ? value.trim() : ''
+  return raw === '' ? undefined : raw
+}
+
 // ------------------------------------------------------ default gate seeds
 
 /**
  * The gates `flow init` seeds into an empty gates directory. Steps that call
  * this plugin use the runtime-resolved absolute CLI path because a gate runs
- * with the project root as cwd (which need not contain `bin/flow.mjs`).
+ * with the project root as cwd (which need not contain `packages/cli/bin/flow.mjs`).
  */
-function defaultGateSeeds() {
-  const cli = `"${pluginBinPath()}"`
+function defaultGateSeeds(cliBin = pluginBinPath()) {
+  const cli = `"${cliBin}"`
   return [
     {
       id: 'session-open',
@@ -312,7 +330,7 @@ function defaultGateSeeds() {
  * Idempotent: any existing gate skips seeding entirely. Every failure only
  * appends a warning, so `flow init` never fails because of a seed.
  */
-function seedDefaultGates(absRoot, contract, warnings) {
+function seedDefaultGates(absRoot, contract, warnings, cliBin) {
   const paths = storePaths(absRoot, contract)
   let names
   try {
@@ -325,7 +343,7 @@ function seedDefaultGates(absRoot, contract, warnings) {
   if (names.some((name) => name.toLowerCase().endsWith('.json'))) return []
   const existing = gateIds(paths)
   const seeded = []
-  for (const input of defaultGateSeeds()) {
+  for (const input of defaultGateSeeds(cliBin)) {
     try {
       const record = buildGate(input, { existingIds: existing })
       writeJsonAtomic(join(paths.gates, `${record.id}.json`), record)

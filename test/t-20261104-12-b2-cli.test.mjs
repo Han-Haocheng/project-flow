@@ -1,7 +1,7 @@
 // T-20261104-12 B2：CLI + 工具面的实验分流（schema2 七字段 / review / productize /
 // cleanup / task --experiment / check experiments / 六态计数）。
 //
-// 全部用真实 CLI（spawnSync bin/flow.mjs）验证参数、退出码、JSON 形状与落盘结果；
+// 全部用真实 CLI（spawnSync packages/cli/bin/flow.mjs）验证参数、退出码、JSON 形状与落盘结果；
 // core 的字段校验与分流规则由 B1 的 test/core.test.mjs 覆盖，这里只覆盖 CLI 面。
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -17,7 +17,7 @@ import { apply } from '../packages/dsh-plugin/index.js'
 import { apply as applyExperiments } from '../packages/dsh-plugin/experiments.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
-const BIN = path.resolve(HERE, '..', 'bin', 'flow.mjs')
+const BIN = path.resolve(HERE, '..', 'packages', 'cli', 'bin', 'flow.mjs')
 const TEMP_ROOTS = []
 
 after(() => {

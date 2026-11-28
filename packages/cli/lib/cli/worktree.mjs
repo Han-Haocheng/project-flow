@@ -9,7 +9,7 @@
 //   - 卡状态由 CLI 从台账读出后传入核心模块（lib/worktree.mjs 不 import core）。
 
 import { CliError, loadContractFor, out, printListFooter, readString, requireString, sliceForHuman } from './shared.mjs'
-import { tasks as backendTasks } from '../backend/api.mjs'
+import { tasks as backendTasks } from '../../../core/entry/backend.mjs'
 import {
   adoptLine,
   dropLineRecord,
@@ -21,7 +21,7 @@ import {
   removeWorktree,
   setWorktreeNaming,
   WORKTREE_STATUSES,
-} from '../worktree.mjs'
+} from '../../../core/entry/dispatch.mjs'
 
 function humanNew(record) {
   out('已建线 ' + record.name + '：' + record.path)
@@ -153,7 +153,7 @@ export async function cmdWorktree(ctx, sub) {
   }
   if (sub === 'adopt') {
     /* T-20261128085512：把已存在但未登记的线登记进 worktrees.json，并给卡补 source.line。
-       位置参数 <branch> 由 main 归一到 flags.name（worktree 通用归一，bin/flow.mjs）。 */
+       位置参数 <branch> 由 main 归一到 flags.name（worktree 通用归一，packages/cli/bin/flow.mjs）。 */
     const branch = requireString(flags, 'name', '用法: flow worktree adopt <branch> --card <T-id> [--base <rev>]')
     const card = requireString(flags, 'card', 'flow worktree adopt 需要 --card <T-id>（这条线绑定到哪张卡）')
     const contract = loadContractFor(ctx, ctx.root)
@@ -165,7 +165,7 @@ export async function cmdWorktree(ctx, sub) {
     }
     if (task === null || task === undefined) throw new CliError('not-found', '卡不存在：' + card)
     const record = adoptLine(ctx.root, { branch, card, base: readString(flags, 'base') ?? '' })
-    const records = await import('../tasks/records.mjs')
+    const records = await import('../../../core/entry/records.mjs')
     try {
       records.bindTaskLine(ctx.root, contract, card, { branch: record.branch, base: record.base })
     } catch (error) {

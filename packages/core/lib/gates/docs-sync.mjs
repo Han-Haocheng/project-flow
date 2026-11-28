@@ -5,7 +5,7 @@ import path from 'node:path'
 
 const SCAN_DIRS = ['docs', 'skills']
 const SCAN_FILES = ['README.md']
-const CMD_RE = /node\s+bin\/flow\.mjs\s+([a-z][a-z0-9-]*(?:\s+[a-z][a-z0-9-]*)?)/g
+const CMD_RE = /node\s+(?:packages\/cli\/)?bin\/flow\.mjs\s+([a-z][a-z0-9-]*(?:\s+[a-z][a-z0-9-]*)?)/g
 const TOOL_RE = /\bflow_[a-z][a-z0-9_]*\b/g
 const NUMBER_RE = /(?:当前|共|合计)?\s*(\d+)\s*(条命令|个命令|条|步|用例)/g
 // 校验项 C：文档里的模式名必须落在 lib/modes 导出的 MODES 内。
@@ -77,13 +77,13 @@ export function checkDocsSync(root, truth) {
         const words = match[1].trim().split(/\s+/)
         const top = words[0]
         if (topLevel.has(top) === false) {
-          issues.push({ code: 'unknown-command', file: rel, line: index + 1, name: top, suggestion: nearest(top, topLevel), text: line.trim(), fix: 'node bin/flow.mjs gate docs-sync' })
+          issues.push({ code: 'unknown-command', file: rel, line: index + 1, name: top, suggestion: nearest(top, topLevel), text: line.trim(), fix: 'node packages/cli/bin/flow.mjs gate docs-sync' })
         }
       }
       for (const match of line.matchAll(TOOL_RE)) {
         tools += 1
         if (toolNames.has(match[0]) === false) {
-          issues.push({ code: 'unknown-tool', file: rel, line: index + 1, name: match[0], suggestion: nearest(match[0], toolNames), text: line.trim(), fix: 'node bin/flow.mjs gate docs-sync' })
+          issues.push({ code: 'unknown-tool', file: rel, line: index + 1, name: match[0], suggestion: nearest(match[0], toolNames), text: line.trim(), fix: 'node packages/cli/bin/flow.mjs gate docs-sync' })
         }
       }
       // C：模式名白名单（uninitialized / simple / multi）。

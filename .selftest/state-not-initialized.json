@@ -11,6 +11,6 @@
   "team": null,
   "error": {
     "code": "not-initialized",
-    "message": "no flow ledger in /tmp/project-flow-selftest/plain; run: node bin/flow.mjs init"
+    "message": "no flow ledger in /tmp/project-flow-selftest/plain; run: node packages/cli/bin/flow.mjs init"
   }
 }

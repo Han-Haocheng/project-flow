@@ -1,4 +1,4 @@
-// 任务命令实现（自 bin/flow.mjs 原样搬出）
+// 任务命令实现（自 packages/cli/bin/flow.mjs 原样搬出）
 //
 // `flow task *`、next/verify、archive/sweep/normalize 与任务格式门禁助手。
 
@@ -7,8 +7,8 @@ import { existsSync, readFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 
 import { CliError, clip, collectWarnings, confirmDelete, drainCoreWarnings, fmtDuration, fmtTime, loadContractFor, out, printListFooter, printRecord, readList, readPositiveInteger, readString, requireString, shortSha, sliceForHuman, table, textWidth } from './shared.mjs'
-import { FlowError, contract as backendContract, gates, heartbeats, intents, runner, tasks, warnings } from '../backend/api.mjs'
-import { adoptLine, dropLineRecord, resolveRevision } from '../worktree.mjs'
+import { FlowError, contract as backendContract, gates, heartbeats, intents, runner, tasks, warnings } from '../../../core/entry/backend.mjs'
+import { adoptLine, dropLineRecord, resolveRevision } from '../../../core/entry/dispatch.mjs'
 
 /** 文本模式的归档结果（core 返回 {archived, candidates, days, cutoff, dryRun, locked}）。 */
 export function printArchiveResult(result, days, dryRun) {
@@ -75,7 +75,7 @@ const TASK_WRITE_SUBS = new Set(['add', 'update', 'claim', 'release', 'art', 'di
  * 的 `tasks` 命名空间是显式白名单（别的域的写域），所以这里直接 import 域模块。
  */
 async function loadTaskRecords() {
-  return await import(new URL('../tasks/records.mjs', import.meta.url).href)
+  return await import(new URL('../../../core/entry/records.mjs', import.meta.url).href)
 }
 
 /** 会话判活探针（心跳台账，与 task update 的 owner 守卫同一口径）。 */
@@ -95,7 +95,7 @@ function livenessProbe(root, contract) {
  * acceptance 的 `cmd:` 条目里再包一层门禁运行 = 反模式（T-20261113110938）。
  *
  * `gate:<gateId>` 由 verify 进程内走 `core.runGate`，门禁失败会如实判负；而
- * `cmd:node bin/flow.mjs gate run <id>` 是**再起一个 CLI**：门禁会重复执行，且外层
+ * `cmd:node packages/cli/bin/flow.mjs gate run <id>` 是**再起一个 CLI**：门禁会重复执行，且外层
  * 命令的退出码不承载门禁结论（`gate run` 门禁失败时进程仍 exit 0 → 假阳性）。
  * 命中即 usage 错误，引导改写成 `gate:<gateId>`。
  */
@@ -290,8 +290,8 @@ export async function cmdTask(ctx, sub) {
 
 
   if (sub === 'dispatch') {
-    const { resolvePluginMode } = await import('../modes/index.mjs')
-    const { modeOf: legacyModeOf } = await import('../simple/cards.mjs')
+    const { resolvePluginMode } = await import('../../../core/entry/dispatch.mjs')
+    const { modeOf: legacyModeOf } = await import('../../../core/entry/dispatch.mjs')
     const pluginMode = resolvePluginMode({ root: ctx.root })
     if (pluginMode.mode === 'simple' || legacyModeOf(ctx.root) === 'simple') {
       throw new CliError('mode-denied', 'mode=simple 下 canDispatch=false：task dispatch 不可用；flow mode set multi 后重试')
@@ -942,7 +942,7 @@ export async function cmdTask(ctx, sub) {
 /** `lib/stage.mjs`（边表 + 每边动作/验证命令）。懒加载，`flow --help` 不付钱。 */
 export async function loadStageModel() {
   try {
-    return await import(new URL('../stage.mjs', import.meta.url).href)
+    return await import(new URL('../../../core/entry/state.mjs', import.meta.url).href)
   } catch (error) {
     throw new CliError('io', `无法加载阶段机（lib/stage.mjs）：${error?.message || String(error)}`)
   }
@@ -1189,7 +1189,7 @@ export function warnTypeMapExtras(root, contract, typeById) {
  */
 export async function loadTeamSync() {
   try {
-    return await import(new URL('../team-sync.mjs', import.meta.url).href)
+    return await import(new URL('../../../core/entry/state.mjs', import.meta.url).href)
   } catch (error) {
     throw new CliError('io', `无法加载团队板同步模块（lib/team-sync.mjs）：${error?.message || String(error)}`)
   }

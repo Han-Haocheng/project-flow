@@ -16,7 +16,7 @@ process.env.GIT_CONFIG_SYSTEM = os.devNull
 process.env.GIT_CONFIG_NOSYSTEM = '1'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
-const BIN = path.resolve(HERE, '..', 'bin', 'flow.mjs')
+const BIN = path.resolve(HERE, '..', 'packages', 'cli', 'bin', 'flow.mjs')
 
 const TEMP_ROOTS = []
 

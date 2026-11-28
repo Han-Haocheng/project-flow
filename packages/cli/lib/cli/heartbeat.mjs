@@ -1,4 +1,4 @@
-// 心跳命令实现（自 bin/flow.mjs 原样搬出）
+// 心跳命令实现（自 packages/cli/bin/flow.mjs 原样搬出）
 //
 // 主会话判定、心跳根、status 块与 `flow heartbeat *` 的输出。
 
@@ -8,8 +8,8 @@ import * as zlib from 'node:zlib'
 import { readFileSync, readdirSync } from 'node:fs'
 
 import { CliError, clip, collectWarnings, fmtTime, loadContractFor, out, pad, readPositiveInteger, readString, table, textWidth } from './shared.mjs'
-import { heartbeats, tasks } from '../backend/api.mjs'
-import { activeHeartbeatSessions, processHeartbeatSession } from '../heartbeats/records.mjs'
+import { heartbeats, tasks } from '../../../core/entry/backend.mjs'
+import { activeHeartbeatSessions, processHeartbeatSession } from '../../../core/entry/records.mjs'
 
 /**
  * One decompressed session log header, or `undefined`. Session logs live under
@@ -166,7 +166,7 @@ export async function heartbeatStatusBlock(ctx, root, contract, stackRows) {
 }
 
 export async function loadCapture() {
-  return import(new URL('../capture.mjs', import.meta.url).href)
+  return import(new URL('../../../core/entry/state.mjs', import.meta.url).href)
 }
 
 /**

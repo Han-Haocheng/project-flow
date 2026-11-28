@@ -22,7 +22,7 @@ import { dispatchTask, resetScopedAgentsForTests } from '../packages/core/lib/di
 import { ensureLineWorktree, gcWorktrees, listStaleWorktrees, listWorktrees, scopeLineName } from '../packages/core/lib/worktree.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
-const BIN = path.resolve(HERE, '..', 'bin', 'flow.mjs')
+const BIN = path.resolve(HERE, '..', 'packages', 'cli', 'bin', 'flow.mjs')
 const TEMP_ROOTS = []
 after(() => {
   for (const dir of TEMP_ROOTS) {

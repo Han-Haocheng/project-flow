@@ -210,7 +210,7 @@ function currentBootId() {
 }
 
 /**
- * Whether this process is the one-shot CLI (`bin/flow.mjs`). The CLI must not
+ * Whether this process is the one-shot CLI (`packages/cli/bin/flow.mjs`). The CLI must not
  * write pid evidence; the plugin host (the DSH process) does.
  */
 function isFlowCliEntrypoint() {

@@ -8,7 +8,7 @@ import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 
 const ROOTS = []
-const BIN = path.resolve('bin/flow.mjs')
+const BIN = path.resolve('packages/cli/bin/flow.mjs')
 after(() => { for (const root of ROOTS) { try { fs.rmSync(root, { recursive: true, force: true }) } catch { /* best effort */ } } })
 
 function fresh(label) {

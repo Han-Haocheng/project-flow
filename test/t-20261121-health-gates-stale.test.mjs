@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { addGate, initProject, loadContract } from '../packages/core/lib/core.mjs'
-import { collectHealth, GATES_STALE_DAYS } from '../packages/core/lib/cli/health.mjs'
+import { collectHealth, GATES_STALE_DAYS } from '../packages/cli/lib/cli/health.mjs'
 const TEMP = []
 after(() => { for (const d of TEMP) { try { fs.rmSync(d, { recursive: true, force: true }) } catch {} } })
 function fresh() {

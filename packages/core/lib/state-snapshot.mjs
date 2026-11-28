@@ -66,7 +66,7 @@ const STORE_CONTRACT = join('.agents', 'flow', 'flow.json')
 
 // --------------------------------------------------------------- core module
 //
-// The store writer lives in lib/core.mjs and is shared with bin/flow.mjs. It is
+// The store writer lives in lib/core.mjs and is shared with packages/cli/bin/flow.mjs. It is
 // optional: a broken or absent module makes the state endpoint report an empty
 // store payload with a `core-unavailable` warning and the tools report an
 // actionable error, instead of failing the whole plugin load.
@@ -208,7 +208,7 @@ function coreAvailable() {
 function requireCore() {
   if (coreAvailable() === false) {
     throw new Error(
-      'project flow core is not installed (lib/core.mjs could not be loaded); reinstall the project-flow plugin or use the CLI: node bin/flow.mjs',
+      'project flow core is not installed (lib/core.mjs could not be loaded); reinstall the project-flow plugin or use the CLI: node packages/cli/bin/flow.mjs',
     )
   }
   return core

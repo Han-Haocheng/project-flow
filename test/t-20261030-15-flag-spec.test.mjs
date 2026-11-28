@@ -1,6 +1,6 @@
 // T-20261030-15：CLI 每命令参数白名单（SPEC）+ 未声明 flag 拒绝 + id 对齐。
 //
-// 只使用 os.tmpdir() 下的一次性项目；用真实 CLI（spawnSync bin/flow.mjs）验证
+// 只使用 os.tmpdir() 下的一次性项目；用真实 CLI（spawnSync packages/cli/bin/flow.mjs）验证
 // 退出码、错误消息与「失败发生在任何 core 写之前」（未初始化 root 不产生 .agents）。
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -13,13 +13,13 @@ import { fileURLToPath } from 'node:url'
 import { initProject, loadContract } from '../packages/core/lib/core.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
-const BIN = path.resolve(HERE, '..', 'bin', 'flow.mjs')
+const BIN = path.resolve(HERE, '..', 'packages', 'cli', 'bin', 'flow.mjs')
 const ROOT = path.resolve(HERE, '..')
 const BIN_SOURCE = fs.readFileSync(BIN, 'utf8')
 
 /** CLI 实现源码：bin 入口 +（拆分后）lib/cli 命令模块；缺失目录时只扫 bin。 */
 function cliSourceForFlags() {
-  const dir = path.join(ROOT, 'packages', 'core', 'lib', 'cli')
+  const dir = path.join(ROOT, 'packages', 'cli', 'lib', 'cli')
   const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter((name) => name.endsWith('.mjs')).sort() : []
   return [BIN_SOURCE, ...files.map((name) => fs.readFileSync(path.join(dir, name), 'utf8'))].join('\n')
 }

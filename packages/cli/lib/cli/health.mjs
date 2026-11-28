@@ -13,11 +13,11 @@
 import path from 'node:path'
 import { accessSync, constants, statSync } from 'node:fs'
 
-import { NEXT_TERMINAL_STAGES } from '../stage.mjs'
-import { doctorReport } from '../backup.mjs'
-import { api } from '../backend/api.mjs'
-import { listAspectLocks } from '../aspect-lock.mjs'
-import { checkRules } from '../gates/rules.mjs'
+import { NEXT_TERMINAL_STAGES } from '../../../core/entry/state.mjs'
+import { doctorReport } from '../../../core/entry/fs.mjs'
+import { api } from '../../../core/entry/backend.mjs'
+import { listAspectLocks } from '../../../core/entry/dispatch.mjs'
+import { checkRules } from '../../../core/entry/records.mjs'
 
 export const HEALTH_LEVELS = Object.freeze(['ok', 'warn', 'error'])
 /** status 的 data.health.findings 上限（doctor 用 full 时也不该无限增长）。 */
@@ -237,7 +237,7 @@ export async function collectHealth(root, contract, options = {}) {
     // 4. claim 孤儿：回执带 session 且该会话判死/判不清。
     await guard('claims', async () => {
       const tasks = await api.tasks.listTasks(root, contractValue)
-      const records = await import(new URL('../tasks/records.mjs', import.meta.url).href)
+      const records = await import(new URL('../../../core/entry/records.mjs', import.meta.url).href)
       const orphan = []
       for (const task of tasks) {
         const claim = records.claimStateOf(task, { isSessionLive: probe })

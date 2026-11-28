@@ -1,7 +1,7 @@
 // task-63：CLI 通道 `--stage`（D4 验收判据 3/4/6）。
 //
 // 这张卡只补**通道**：`stage` 早已在 core 的可更新白名单里并校验收值，缺的是
-// bin/flow.mjs 的三处登记（`VALUE_FLAGS` 白名单、`SPEC.task.*.flags`、handler 字段循环）。
+// packages/cli/bin/flow.mjs 的三处登记（`VALUE_FLAGS` 白名单、`SPEC.task.*.flags`、handler 字段循环）。
 //
 // 特别防的坑：`VALUE_FLAGS` 漏登记时的报错是「未知参数 --stage」——**看起来像功能没做，
 // 实际是白名单没登记**，排查方向相反。所以第一条用例专门断言"它不是未知参数"。
@@ -17,13 +17,13 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
-const BIN = path.resolve(HERE, '..', 'bin', 'flow.mjs')
+const BIN = path.resolve(HERE, '..', 'packages', 'cli', 'bin', 'flow.mjs')
 const ROOT = path.resolve(HERE, '..')
 const BIN_SOURCE = fs.readFileSync(BIN, 'utf8')
 
 /** CLI 实现源码：bin 入口 +（拆分后）lib/cli 命令模块；缺失目录时只扫 bin。 */
 function cliImplementationSource() {
-  const dir = path.join(ROOT, 'packages', 'core', 'lib', 'cli')
+  const dir = path.join(ROOT, 'packages', 'cli', 'lib', 'cli')
   const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter((name) => name.endsWith('.mjs')).sort() : []
   return [BIN_SOURCE, ...files.map((name) => fs.readFileSync(path.join(dir, name), 'utf8'))].join('\n')
 }

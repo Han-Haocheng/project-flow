@@ -65,7 +65,7 @@ function snapshot(dir) {
 test('seed fixture：A/B 作为互斥被检出，C 只作顺序敏感性，来源可定位到 文件:行号', () => {
   // 不读仓库真实 .agents：任何环境（含 CI）都稳定。
   const root = ledgerFixture('seed', {
-    gates: [{ id: 'precommit', enabled: true, steps: [{ id: 'description', run: 'node bin/flow.mjs check description' }] }],
+    gates: [{ id: 'precommit', enabled: true, steps: [{ id: 'description', run: 'node packages/cli/bin/flow.mjs check description' }] }],
   })
   const result = detectRuleConflicts({ root, sourceRoot: REPO_ROOT })
   const ids = result.conflicts.map((conflict) => conflict.id)
@@ -100,7 +100,7 @@ test('seed fixture：A/B 作为互斥被检出，C 只作顺序敏感性，来�
 
 test('门禁步骤表不可读 → strength 求不出的 A/B 一律 undetermined，不判互斥', () => {
   const root = ledgerFixture('gates-broken', {
-    gates: [{ id: 'precommit', enabled: true, steps: [{ id: 'description', run: 'node bin/flow.mjs check description' }] }],
+    gates: [{ id: 'precommit', enabled: true, steps: [{ id: 'description', run: 'node packages/cli/bin/flow.mjs check description' }] }],
   })
   // 把 gates 目录换成普通文件：readdir 报 ENOTDIR → 门禁表 unreadable。
   fs.rmSync(path.join(root, '.agents', 'gates'), { recursive: true, force: true })
@@ -165,7 +165,7 @@ test('门禁强度从 .agents/gates 台账求值：warn-only 降低 A 的等级�
       {
         id: 'precommit',
         enabled: true,
-        steps: [{ id: 'description', run: 'node bin/flow.mjs check description --warn-only', expect: 'exit 0' }],
+        steps: [{ id: 'description', run: 'node packages/cli/bin/flow.mjs check description --warn-only', expect: 'exit 0' }],
       },
     ],
     cards: [
@@ -185,7 +185,7 @@ test('门禁强度从 .agents/gates 台账求值：warn-only 降低 A 的等级�
 
 test('只读：检测器运行前后目标目录逐字节不变（文件清单 + sha256）', () => {
   const root = ledgerFixture('readonly', {
-    gates: [{ id: 'precommit', enabled: true, steps: [{ id: 'description', run: 'node bin/flow.mjs check description' }] }],
+    gates: [{ id: 'precommit', enabled: true, steps: [{ id: 'description', run: 'node packages/cli/bin/flow.mjs check description' }] }],
     cards: [{ id: 'T-1', scope: { read: [], write: [], deny: [] } }],
   })
   const before = snapshot(root)
@@ -197,7 +197,7 @@ test('只读：检测器运行前后目标目录逐字节不变（文件清单 +
 
 test('C 顺序敏感性按计划内容分档：只含 lib 文件走时间分支，含 test/** 且文件存在则整体跳过', () => {
   const libOnly = ledgerFixture('plan-lib', {
-    gates: [{ id: 'precommit', enabled: true, steps: [{ id: 'description', run: 'node bin/flow.mjs check description' }] }],
+    gates: [{ id: 'precommit', enabled: true, steps: [{ id: 'description', run: 'node packages/cli/bin/flow.mjs check description' }] }],
   })
   writeJson(path.join(libOnly, '.agents', 'description', 'tasks', 'T-plan-lib.json'), {
     task: 'T-plan-lib',
@@ -206,7 +206,7 @@ test('C 顺序敏感性按计划内容分档：只含 lib 文件走时间分支�
     files: [{ path: 'lib/x.mjs', op: 'change' }],
   })
   const withTests = ledgerFixture('plan-tests', {
-    gates: [{ id: 'precommit', enabled: true, steps: [{ id: 'description', run: 'node bin/flow.mjs check description' }] }],
+    gates: [{ id: 'precommit', enabled: true, steps: [{ id: 'description', run: 'node packages/cli/bin/flow.mjs check description' }] }],
   })
   fs.mkdirSync(path.join(withTests, 'test'), { recursive: true })
   fs.writeFileSync(path.join(withTests, 'test', 'x.test.mjs'), 'export {}\n')
@@ -235,7 +235,7 @@ test('C 顺序敏感性按计划内容分档：只含 lib 文件走时间分支�
 
 test('C 前提求不出（计划目录不可读）→ undetermined，不判互斥也不报敏感性', () => {
   const root = ledgerFixture('plan-broken', {
-    gates: [{ id: 'precommit', enabled: true, steps: [{ id: 'description', run: 'node bin/flow.mjs check description' }] }],
+    gates: [{ id: 'precommit', enabled: true, steps: [{ id: 'description', run: 'node packages/cli/bin/flow.mjs check description' }] }],
   })
   // 把 description/tasks 建成普通文件：readdir 会 ENOTDIR，前提求不出。
   fs.mkdirSync(path.join(root, '.agents', 'description'), { recursive: true })

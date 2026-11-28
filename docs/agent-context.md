@@ -124,7 +124,7 @@
 lead 会话必须按固定节奏巡检工程状态，不允许长期不看。
 
 - **时机**：开场首次回复前 / 每次派工前 / 每次收口前 / 收到子代理回执后 / 中断 >2h 恢复后 / 本地提交明显增多时。
-- **最小巡检集（只读四条）**：`git log -1`+`git status --porcelain`+`git rev-list --count origin/main..HEAD`；`node bin/flow.mjs status`；活动卡（status 非 done/archived/cancelled 的 id+stage+owner）；open 决策 id 与阻塞对象。
+- **最小巡检集（只读四条）**：`git log -1`+`git status --porcelain`+`git rev-list --count origin/main..HEAD`；`node packages/cli/bin/flow.mjs status`；活动卡（status 非 done/archived/cancelled 的 id+stage+owner）；open 决策 id 与阻塞对象。
 - **判读**：warn 项 >2、未推提交 >50、活动卡 owner 空 >3、存在 open 冲突决策 → 必须先处理再派新活。
 - **输出**：只报结论与需要动作的项，不搬原始输出/长日志。
 ## 2 门禁与基线
@@ -140,7 +140,7 @@ lead 会话必须按固定节奏巡检工程状态，不允许长期不看。
 | `verify` | manual | 全流程验证 5 步：tests / description / module-domain / doc-counts / e2e-pipeline |
 | `session-open` | manual | 会话心跳检查 |
 
-- 提交前：`node bin/flow.mjs gate run precommit` 必须全绿；中心在合并前后各复跑一次 `verify`。
+- 提交前：`node packages/cli/bin/flow.mjs gate run precommit` 必须全绿；中心在合并前后各复跑一次 `verify`。
 - 任一删除/移动/覆盖前先核对绝对路径；门禁失败先保留现场（输出、退出码、路径），停止盲目重试，上报中心。
 - 规则文件防篡改：`docs/module-domain.json`、`CONTRACT.md` 的登记区段、`.agents/flow/flow.json` 受 checksum 基线保护；改它们必须带理由走 `flow gate rules` 留痕流程，否则 `rules` 步直接红。
 
@@ -148,7 +148,7 @@ lead 会话必须按固定节奏巡检工程状态，不允许长期不看。
 
 - **基线 = 最近一次全绿的「命令 + 用例数/文件数 + commit + 时间」**，不是文档里钉死的数字；数字随代码漂移，文档只描述口径，数据看现场。
 - 基线证据放 `.agents/reports/<task-id>/`（原始 stdout/stderr 与退出码），报告只引用指针与摘要，不转述、不美化。
-- 当前必须保持绿的验收口径（顺序即 precommit/verify 里的顺序）：`node --test test/`、`node scripts/module-domain.mjs verify`、`node scripts/doc-counts.mjs`、`node bin/flow.mjs check description`、`node --test test/t-20261111-03-pipeline-e2e.test.mjs`。
+- 当前必须保持绿的验收口径（顺序即 precommit/verify 里的顺序）：`node --test test/`、`node scripts/module-domain.mjs verify`、`node scripts/doc-counts.mjs`、`node packages/cli/bin/flow.mjs check description`、`node --test test/t-20261111-03-pipeline-e2e.test.mjs`。
 - 新增/修改测试后必须同步 README 的用例数：`node scripts/doc-counts.mjs --fix` 只改那一行，不要手写数字。
 - 门禁红时不得以「别人的在途改动」作为唯一解释；必须给出命中路径与对照证据（例如同一命令在基线上的表现）。
 
@@ -240,9 +240,9 @@ needs: <一句话：要对方做什么；没有写 n/a>
 ### 4.4 描述与契约同步
 
 - 新增/删除/改名顶层声明或模块：`flow desc build`；语义（文件级/模块级，≥10 字符，写「是什么/负责什么」而不是复述文件名）用 `flow desc set --input <json>`。
-- 提交前 `node bin/flow.mjs check description` 必须 0 问题；不通过就补语义或修正成员归属，禁止为绿整段删区段。
+- 提交前 `node packages/cli/bin/flow.mjs check description` 必须 0 问题；不通过就补语义或修正成员归属，禁止为绿整段删区段。
 - 行为变化先改 `CONTRACT.md`（按登记区段），再让代码与测试跟上；`CONTRACT.md` 是共享文件，只改登记给本模块的区段。
-- **测试分层**：新增门禁或 CLI 动词必须配**真实路径测试**（`test/t-<卡号>-e2e-real.test.mjs`：临时 git 仓库/临时 root + 真 `git commit -m`/`spawn node bin/flow.mjs`，断言退出码与 JSON 信封），不能只有单元测试；单文件控制在 60s 内（T-20261114212916）。
+- **测试分层**：新增门禁或 CLI 动词必须配**真实路径测试**（`test/t-<卡号>-e2e-real.test.mjs`：临时 git 仓库/临时 root + 真 `git commit -m`/`spawn node packages/cli/bin/flow.mjs`，断言退出码与 JSON 信封），不能只有单元测试；单文件控制在 60s 内（T-20261114212916）。
 
 ### 4.5 自动派工开关：agent 只提议
 
@@ -309,7 +309,7 @@ needs: <一句话：要对方做什么；没有写 n/a>
 
 ## 5 会话接续（新会话 / 上下文压缩后）
 
-1. `node bin/flow.mjs status` + `flow task list` 读台账，`flow heartbeat list` 看谁在跑；不凭对话记忆改文件。
+1. `node packages/cli/bin/flow.mjs status` + `flow task list` 读台账，`flow heartbeat list` 看谁在跑；不凭对话记忆改文件。
 2. 找到自己要接的任务：`flow task show <id>` 读任务书与最新 artifact 指针；指针失效就按 §3 重新交接。
 3. 动手前核对写域与在途改动（`git status`、`module-domain.mjs owners`）；有冲突先上报，不抢文件。
 

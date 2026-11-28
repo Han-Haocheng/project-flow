@@ -786,7 +786,7 @@ function writeAspectDocs(root, aspects) {
 
 const aspectModule = await import('../packages/core/lib/aspect-lock.mjs')
 const { readAspectDefinitions, aspectsForFiles, releaseAspectLocksForSession, acquireTaskAspects } = aspectModule
-const { cmdAspect } = await import('../packages/core/lib/cli/aspect.mjs')
+const { cmdAspect } = await import('../packages/cli/lib/cli/aspect.mjs')
 
 test('aspect 定义：只读解析 docs/module-domain.json，文件域交集按双向前缀匹配', async () => {
   const { root, contract } = freshProject('aspect-defs')

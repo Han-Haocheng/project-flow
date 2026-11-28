@@ -1,6 +1,6 @@
 # CLI --json 契约（v1）
 
-> 单一真源：`packages/core/lib/cli/contract.mjs`（机器可读，含校验器）。
+> 单一真源：`packages/cli/lib/cli/contract.mjs`（机器可读，含校验器）。
 > 本文是同一份契约的**人类可读**版本；两边必须同步，契约测试 `test/cli-json-contract.test.mjs` 会抓漂移。
 > 任务卡：T-20261112161101（重构⑤）。父卡：T-20261112154348（后端收敛为单可执行）。
 
@@ -61,7 +61,7 @@ stderr 只在极少数非契约场景出现（见 §8）。
 ## 3 契约版本与兼容性
 
 - 当前版本：**`1`**（`CLI_CONTRACT_VERSION`）。
-- **增字段**（含新增命令）= 向后兼容：旧前端忽略未知字段即可，但**必须**同步 `packages/core/lib/cli/contract.mjs` 与本文，
+- **增字段**（含新增命令）= 向后兼容：旧前端忽略未知字段即可，但**必须**同步 `packages/cli/lib/cli/contract.mjs` 与本文，
   否则 `test/cli-json-contract.test.mjs` 立刻变红（未登记字段即失败）。
 - **删字段 / 改名 / 改类型 / 去掉命令** = 破坏性变更：必须把 `CLI_CONTRACT_VERSION` +1，并重跑全部前端。
 - 记录的 `schema` 字段（experiment=2、task=1、gate=1、heartbeat=1、decision=1）是**记录格式**版本，
@@ -71,7 +71,7 @@ stderr 只在极少数非契约场景出现（见 §8）。
 
 ## 4 逐命令 data 形状
 
-形状是**纯数据**（JSON 可序列化），完整定义见 `packages/core/lib/cli/contract.mjs` 的 `DATA_SHAPES` 与 `RECORD_SHAPES`，
+形状是**纯数据**（JSON 可序列化），完整定义见 `packages/cli/lib/cli/contract.mjs` 的 `DATA_SHAPES` 与 `RECORD_SHAPES`，
 也可用 `contractDocument()` 一次取全量。下面这张表由注册表生成，是命令面的索引。
 
 「开放对象」= 允许未登记字段（只用于 core 自有载荷，已在契约里显式标注）；
@@ -258,7 +258,7 @@ simple 三命令另有同构插件工具 `flow_new` / `flow_done` / `flow_list`�
 
 `test/cli-json-contract.test.mjs` 做五件事：
 
-1. 在一次性项目里**真实执行** SPEC 里的每一条命令（`bin/flow.mjs` 的 SPEC 是参数真源），
+1. 在一次性项目里**真实执行** SPEC 里的每一条命令（`packages/cli/bin/flow.mjs` 的 SPEC 是参数真源），
    校验信封 + data 形状；
 2. 断言 SPEC ↔ `DATA_SHAPES` ↔ 文档三方**一一对应**（漏登记、幽灵形状都红）；
 3. **自证**：对真实的 status/task 输出做改名、加字段、改类型、改枚举、改版本号，
@@ -268,11 +268,11 @@ simple 三命令另有同构插件工具 `flow_new` / `flow_done` / `flow_list`�
 
 新增/修改命令时的操作顺序（别反）：
 
-1. 改实现（`packages/core/lib/cli/*.mjs` 或 core 的返回值）；
-2. 同步 `packages/core/lib/cli/contract.mjs` 的形状表；
+1. 改实现（`packages/cli/lib/cli/*.mjs` 或 core 的返回值）；
+2. 同步 `packages/cli/lib/cli/contract.mjs` 的形状表；
 3. 同步本文 §4 / §5；
 4. 跑 `node --test test/cli-json-contract.test.mjs`，红了就按报错路径改；
-5. 全量 `node --test test/` 与 `node bin/flow.mjs gate run precommit`。
+5. 全量 `node --test test/` 与 `node packages/cli/bin/flow.mjs gate run precommit`。
 
 ## 7 前端接入建议（dsh-web / dsh-tui / 其他平台）
 
@@ -343,6 +343,6 @@ simple 三命令另有同构插件工具 `flow_new` / `flow_done` / `flow_list`�
 | 1 | 2026-11-28 | `flow worktree adopt`（T-20261128085512）：登记既有分支、幂等（重复登记只更新 base，不追加记录），形状为 worktree 对象 + adopted/alreadyRegistered/updated；`TASK.source` 形状拆成 union（捕获来源 / 建卡 git 绑定 `line={branch,base}`）。纯增命令与可选字段，schemaVersion 不变；当前 102 条 |
 | 1 | 2026-11-21 | `flow doctor` 追加可选 `consistency` 段（T-20261121181318 规则互斥只读检测：A/B 在 conflicts、C 在 sequenceSensitivity，undetermined 表示前提求不出；warn 语义，不改变 ok/退出码）。纯增字段，schemaVersion 不变 |
 | 1 | 2026-11-18 | 三模落地（`packages/core/lib/modes/index.mjs`，a826709）与 `flow gate docs-sync`：文档里的命令/工具名以真源为准、模式名必须落在 `MODES`、precommit 步数声明须与种子一致；当前 101 条（以 `commandKeys()` 输出为准） |
-| 1 | 2026-11-16 | 登记 `flow gate card-format`（卡结构 warn 模式）与 `flow gate seed-migrate`（card-format 步骤增量迁移，--refresh-step 收敛错误 run）；条数以 `node -e "import('./packages/core/lib/cli/contract.mjs').then(m=>console.log(m.commandKeys().length))"` 输出为准 |
+| 1 | 2026-11-16 | 登记 `flow gate card-format`（卡结构 warn 模式）与 `flow gate seed-migrate`（card-format 步骤增量迁移，--refresh-step 收敛错误 run）；条数以 `node -e "import('./packages/cli/lib/cli/contract.mjs').then(m=>console.log(m.commandKeys().length))"` 输出为准 |
 | 1 | 2026-11-15 | 两线合并：T-20261115195135-02 新增 `flow worktree gc`（回收已合流/卡全 done 的树，`--dry-run` 只列清单）与 `flow worktree list --stale`，worktree 形状追加 cards/unmerged/cardDone；T-20261115110334 新增 `flow instruction list/ack`（与 HTTP ack 共用 `packages/core/lib/instructions.mjs`，审计 actor=cli/panel）。纯增命令与字段，schemaVersion 不变；当前 95 条 |
 | 1 | 2026-11-12 | 首次冻结：信封 + schemaVersion + 全部命令（当前 101 条）的 data 形状 + 记录形状 + 退出码表 + 契约测试（T-20261112161101）；同日并入 `state`（前端快照）与 `gate rules`（规则防篡改） |

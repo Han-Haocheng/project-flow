@@ -27,13 +27,13 @@ import { apply as applyTasks } from '../packages/dsh-plugin/tasks.js'
 import { TASK_ADD_FIELDS, TASK_UPDATE_FIELDS } from '../packages/dsh-plugin/plugin/shared.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
-const BIN = path.resolve(HERE, '..', 'bin', 'flow.mjs')
+const BIN = path.resolve(HERE, '..', 'packages', 'cli', 'bin', 'flow.mjs')
 const BIN_SOURCE = fs.readFileSync(BIN, 'utf8')
 const ROOT = path.resolve(HERE, '..')
 
 /** CLI 实现源码：bin 入口 +（拆分后）lib/cli 命令模块；缺失目录时只扫 bin。 */
 function cliImplementationSource() {
-  const dir = path.join(ROOT, 'packages', 'core', 'lib', 'cli')
+  const dir = path.join(ROOT, 'packages', 'cli', 'lib', 'cli')
   const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter((name) => name.endsWith('.mjs')).sort() : []
   return [BIN_SOURCE, ...files.map((name) => fs.readFileSync(path.join(dir, name), 'utf8'))].join('\n')
 }
@@ -60,7 +60,7 @@ const TEMP_ROOTS = []
  */
 function specTaskFlags(source, command) {
   const start = source.indexOf('task: Object.freeze({')
-  if (start < 0) throw new Error('SPEC.task 段未找到：bin/flow.mjs 的 `task: Object.freeze({` 锚点变了')
+  if (start < 0) throw new Error('SPEC.task 段未找到：packages/cli/bin/flow.mjs 的 `task: Object.freeze({` 锚点变了')
   const end = source.indexOf('gate: Object.freeze({', start)
   if (end < 0) throw new Error('SPEC.task 段未闭合：`gate: Object.freeze({` 锚点变了')
   const section = source.slice(start, end)

@@ -11,7 +11,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url))
 const REPO = path.resolve(HERE, '..')
 const NEW = path.join(REPO, 'scripts', 'worktree-new.mjs')
 const MERGE = path.join(REPO, 'scripts', 'worktree-merge.mjs')
-const BIN = path.join(REPO, 'bin', 'flow.mjs')
+const BIN = path.join(REPO, 'packages', 'cli', 'bin', 'flow.mjs')
 const TEMP = []
 
 process.on('exit', () => {

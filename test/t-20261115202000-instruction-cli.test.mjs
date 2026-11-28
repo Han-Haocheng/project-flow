@@ -12,7 +12,7 @@ import { buildSnapshot } from '../packages/core/lib/state-snapshot.mjs'
 import { readInbox } from '../packages/core/lib/instructions.mjs'
 import { isoAt as localIsoAt } from '../packages/core/lib/util/time.mjs'
 
-const BIN = path.resolve('bin/flow.mjs')
+const BIN = path.resolve('packages/cli/bin/flow.mjs')
 const ROOTS = []
 
 after(() => {

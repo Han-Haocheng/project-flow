@@ -3355,7 +3355,7 @@ check('ErrorState: not-initialized shows the init guidance and one Initialize bu
   const text = JSON.stringify(element);
   assert.ok(text.includes('未初始化'), 'empty.title copy missing');
   assert.ok(text.includes('这个工作区还没有项目流台账。'), 'error.notInitialized copy missing');
-  assert.ok(text.includes('node bin/flow.mjs init'), 'error.initHint copy missing');
+  assert.ok(text.includes('node packages/cli/bin/flow.mjs init'), 'error.initHint copy missing');
   assert.ok(text.includes('点「初始化」'), 'error.initHint does not lead with the button');
   assert.ok(!text.includes('重试'), 'generic retry label leaked into the not-initialized card');
   const buttons = collect(element, 'project-flow-btn');
@@ -3371,7 +3371,7 @@ check('ErrorState: not-initialized shows the init guidance and one Initialize bu
   });
   const englishText = JSON.stringify(english);
   assert.ok(englishText.includes('Click Initialize'), 'en init hint copy missing');
-  assert.ok(englishText.includes('node bin/flow.mjs init'), 'en init hint command missing');
+  assert.ok(englishText.includes('node packages/cli/bin/flow.mjs init'), 'en init hint command missing');
   assert.equal(collect(english, 'project-flow-btn')[0].children[0], 'Initialize');
 
   // Every other code keeps today's copy (and must not show the init hint).
@@ -3379,7 +3379,7 @@ check('ErrorState: not-initialized shows the init guidance and one Initialize bu
   const genericText = JSON.stringify(generic);
   assert.ok(genericText.includes('无法读取实验状态'), 'error.title copy missing');
   assert.ok(genericText.includes('当前目录不是可读取的项目。'), 'error.noProject copy missing');
-  assert.ok(!genericText.includes('node bin/flow.mjs'), 'init hint leaked into a generic error');
+  assert.ok(!genericText.includes('node packages/cli/bin/flow.mjs'), 'init hint leaked into a generic error');
   assert.ok(!genericText.includes('初始化'), 'init button label leaked into a generic error');
   const genericButtons = collect(generic, 'project-flow-btn');
   assert.equal(genericButtons.length, 1, 'generic retry button missing');

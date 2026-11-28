@@ -1,16 +1,16 @@
-// 其余命令实现（自 bin/flow.mjs 原样搬出）
+// 其余命令实现（自 packages/cli/bin/flow.mjs 原样搬出）
 //
 // `init` / `status` / `backup` / `doctor` 与 USAGE 帮助正文。
 
 import path from 'node:path'
-import { createBackup } from '../backup.mjs'
+import { createBackup } from '../../../core/entry/fs.mjs'
 import { collectHealth } from './health.mjs'
-import { detectRuleConflicts } from '../gates/consistency.mjs'
+import { detectRuleConflicts } from '../../../core/entry/records.mjs'
 
 import { decisionSuspended } from './decisions.mjs'
 import { fmtAge, printStatusBlock, statusBlockOf } from './heartbeat.mjs'
 import { CliError, clip, collectWarnings, fmtDuration, fmtTime, jsonMode, out, pad, readString, textWidth } from './shared.mjs'
-import { api } from '../backend/api.mjs'
+import { api } from '../../../core/entry/backend.mjs'
 
 export const USAGE = `project-flow CLI（schema 2）
 
@@ -217,7 +217,7 @@ export async function cmdInit(ctx) {
   const fresh = Array.isArray(result?.created) && result.created.includes('.agents/flow/flow.json')
   if (fresh) {
     const applied = api.contract.applyInitMode?.(ctx.root, { multi: flags.multi === true })
-      ?? (await import('../modes/index.mjs')).applyInitMode(ctx.root, { multi: flags.multi === true })
+      ?? (await import('../../../core/entry/dispatch.mjs')).applyInitMode(ctx.root, { multi: flags.multi === true })
     if (applied && result) result.mode = applied.mode
   }
 
