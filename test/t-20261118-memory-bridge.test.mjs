@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { buildMemoryRecallTool, buildMemoryRememberTool } from '../packages/core/lib/tools/memory.mjs'
+import { buildMemoryRecallTool, buildMemoryRememberTool } from '../packages/dsh-plugin/tools/memory.mjs'
 
 function host(withMnemon) {
   const calls = []

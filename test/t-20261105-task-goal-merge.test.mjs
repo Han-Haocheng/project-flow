@@ -26,9 +26,9 @@ import {
   normalizeTaskFormat,
   updateTask,
 } from '../packages/core/lib/core.mjs'
-import { apply } from '../index.js'
+import { apply } from '../packages/dsh-plugin/index.js'
 // `flow_task` is mounted by its own module entry since the plugin split.
-import { apply as applyTasks } from '../tasks.js'
+import { apply as applyTasks } from '../packages/dsh-plugin/tasks.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(HERE, '..')

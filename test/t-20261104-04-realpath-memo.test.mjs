@@ -19,7 +19,7 @@ import * as core from '../packages/core/lib/core.mjs'
 import { buildSnapshot } from '../packages/core/lib/state-snapshot.mjs'
 
 // 静态导入已完成，此时还没有任何 patch。
-const plugin = await import('../index.js')
+const plugin = await import('../packages/dsh-plugin/index.js')
 
 // ------------------------------------------------------------------ fixture
 const FIXTURE = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-realpath-memo-'))

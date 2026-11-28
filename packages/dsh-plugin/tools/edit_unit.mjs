@@ -5,8 +5,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
 
-import { contract as backendContract, decisions as _decisions, tasks as ledgerTasks } from '../backend/api.mjs'
-import { isPlainObject } from '../util.mjs'
+import { contract as backendContract, decisions as _decisions, tasks as ledgerTasks } from '../../core/lib/backend/api.mjs'
+import { isPlainObject } from '../../core/lib/util.mjs'
 
 const UNITS_REL = 'docs/units.json'
 

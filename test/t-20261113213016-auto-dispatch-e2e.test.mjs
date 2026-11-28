@@ -10,8 +10,8 @@ import path from 'node:path'
 
 import * as core from '../packages/core/lib/core.mjs'
 import { addTask, closeDispatch, getTask, initProject, loadContract } from '../packages/core/lib/core.mjs'
-import { apply as applyTasks } from '../tasks.js'
-import { buildDefinition as buildSubtaskDefinition } from '../packages/core/lib/tools/subtasks.mjs'
+import { apply as applyTasks } from '../packages/dsh-plugin/tasks.js'
+import { buildDefinition as buildSubtaskDefinition } from '../packages/dsh-plugin/tools/subtasks.mjs'
 import { closeDispatchedChild, settleDispatchAfterClose } from '../packages/core/lib/dispatch.mjs'
 
 const TEMP_ROOTS = []

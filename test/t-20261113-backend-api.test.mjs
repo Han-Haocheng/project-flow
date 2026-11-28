@@ -38,15 +38,15 @@ const MIGRATED = [
   'packages/core/lib/cli/misc.mjs',
   'packages/core/lib/team-sync.mjs',
   'packages/core/lib/veto.mjs',
-  'packages/core/lib/tools/tasks.mjs',
-  'packages/core/lib/tools/subtasks.mjs',
-  'packages/core/lib/tools/gates.mjs',
-  'packages/core/lib/tools/experiments.mjs',
-  'packages/core/lib/host/tools.mjs',
-  'packages/core/lib/host/routes.mjs',
-  'packages/core/lib/host/session.mjs',
-  'packages/core/lib/host/enforce.mjs',
-  'packages/core/lib/host/team.mjs',
+  'packages/dsh-plugin/tools/tasks.mjs',
+  'packages/dsh-plugin/tools/subtasks.mjs',
+  'packages/dsh-plugin/tools/gates.mjs',
+  'packages/dsh-plugin/tools/experiments.mjs',
+  'packages/dsh-plugin/host/tools.mjs',
+  'packages/dsh-plugin/host/routes.mjs',
+  'packages/dsh-plugin/host/session.mjs',
+  'packages/dsh-plugin/host/enforce.mjs',
+  'packages/dsh-plugin/host/team.mjs',
   'packages/core/lib/cli/mcp-server.mjs',
 ]
 /** 已迁文件中唯一不 import api 的例外（面板读网关，切片 1 裁定）。 */
@@ -189,13 +189,13 @@ test('结构：网关调用只剩 state-snapshot 内部，index 仅保留启动�
   assert.doesNotMatch('api.tasks.listTasks()', GATEWAY_CALL)
 
   // 全库（lib/**、bin/**、index.js）只剩 state-snapshot 自己调用网关。
-  const callers = [...walk('packages/core/lib'), ...walk('bin'), 'index.js']
+  const callers = [...walk('packages/core/lib'), ...walk('bin'), 'packages/dsh-plugin/index.js']
     .filter((rel) => GATEWAY_CALL.test(readRepo(rel)))
     .sort()
   assert.deepEqual(callers, ['packages/core/lib/state-snapshot.mjs'], `网关调用者白名单漂移：${callers.join(', ')}`)
 
   // index.js 的唯一网关用途是启动降级探测（保留），不得再直接拿 core 模块。
-  const index = readRepo('index.js')
+  const index = readRepo('packages/dsh-plugin/index.js')
   assert.match(index, /coreAvailable\(\) === false/, '启动降级探测必须保留')
   assert.match(index, /coreUnavailableMessage\(\)/, '降级文案来源必须保留')
   assert.doesNotMatch(index, GATEWAY_CALL, 'index 不得再调用网关')
@@ -224,12 +224,12 @@ test('结构：降级网关保留在 state-snapshot，tools/host 不再走 requi
 
   // 正例：tools/host 确实 import api（迁移真的发生，而不是仅删除调用）。
   for (const file of [
-    'packages/core/lib/tools/tasks.mjs',
-    'packages/core/lib/tools/subtasks.mjs',
-    'packages/core/lib/tools/gates.mjs',
-    'packages/core/lib/tools/experiments.mjs',
-    'packages/core/lib/host/tools.mjs',
-    'packages/core/lib/host/routes.mjs',
+    'packages/dsh-plugin/tools/tasks.mjs',
+    'packages/dsh-plugin/tools/subtasks.mjs',
+    'packages/dsh-plugin/tools/gates.mjs',
+    'packages/dsh-plugin/tools/experiments.mjs',
+    'packages/dsh-plugin/host/tools.mjs',
+    'packages/dsh-plugin/host/routes.mjs',
   ]) {
     assert.ok(
       importSpecifiers(readRepo(file)).some((spec) => spec.endsWith('/backend/api.mjs')),
@@ -237,7 +237,7 @@ test('结构：降级网关保留在 state-snapshot，tools/host 不再走 requi
     )
   }
   // host/tools 的心跳降级提示仍用网关的可读文案（不自造一条）。
-  assert.match(readRepo('packages/core/lib/host/tools.mjs'), /coreUnavailableMessage\(\)/, '降级 warning 必须复用 state-snapshot 的文案')
+  assert.match(readRepo('packages/dsh-plugin/host/tools.mjs'), /coreUnavailableMessage\(\)/, '降级 warning 必须复用 state-snapshot 的文案')
 })
 
 // ------------------------------------------------------------------ 行为断言

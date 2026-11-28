@@ -3,9 +3,9 @@
 // Split out of index.js so the Team seam has its own write region
 // (docs/module-boundaries.md).
 
-import { brief, buildSnapshot } from '../state-snapshot.mjs'
-import { contract as backendContract } from '../backend/api.mjs'
-import { readTeamBoard, reconcileLinks, teamStatusOf } from '../team-sync.mjs'
+import { brief, buildSnapshot } from '../../core/lib/state-snapshot.mjs'
+import { contract as backendContract } from '../../core/lib/backend/api.mjs'
+import { readTeamBoard, reconcileLinks, teamStatusOf } from '../../core/lib/team-sync.mjs'
 import { applyAgentLiveness, applyHeartbeatVisibility, rootSessionVerdict } from './session.mjs'
 import { canonicalRoot, hasStoreAsync, rootName } from './shared.mjs'
 

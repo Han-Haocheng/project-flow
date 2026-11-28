@@ -5,10 +5,10 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
-import { apply } from '../index.js'
-import { apply as applyTasks } from '../tasks.js'
-import { allowedNamesFor, ensureAgentMode, findPluginRoot, guardToolCall, resolveForAgent } from '../packages/core/lib/host/mode-runtime.mjs'
-import { notePresetSelected, restrictRoleSurface, roleDenyNames, roleSurfaceReason } from '../packages/core/lib/host/enforce.mjs'
+import { apply } from '../packages/dsh-plugin/index.js'
+import { apply as applyTasks } from '../packages/dsh-plugin/tasks.js'
+import { allowedNamesFor, ensureAgentMode, findPluginRoot, guardToolCall, resolveForAgent } from '../packages/dsh-plugin/host/mode-runtime.mjs'
+import { notePresetSelected, restrictRoleSurface, roleDenyNames, roleSurfaceReason } from '../packages/dsh-plugin/host/enforce.mjs'
 
 process.env.PF_MODE_DEBUG = '1'
 

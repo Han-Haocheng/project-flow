@@ -11,7 +11,7 @@ import * as core from '../packages/core/lib/core.mjs'
 import { addTask, getTask, initProject, loadContract, updateTask } from '../packages/core/lib/core.mjs'
 import { dispatchTask, dispatchTaskRecord, resetBuilderAgentsForTests } from '../packages/core/lib/dispatch.mjs'
 import { writeContractConfig } from '../packages/core/lib/store/contract.mjs'
-import { apply as applyTasks } from '../tasks.js'
+import { apply as applyTasks } from '../packages/dsh-plugin/tasks.js'
 
 const ROOTS = []
 after(() => { for (const root of ROOTS) { try { fs.rmSync(root, { recursive: true, force: true }) } catch { /* best effort */ } } })

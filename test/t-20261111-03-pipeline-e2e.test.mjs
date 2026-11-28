@@ -14,8 +14,8 @@ import path from 'node:path'
 
 import { closeDispatch, getTask, initProject, listTasks, loadContract, releaseTask } from '../packages/core/lib/core.mjs'
 import { putArtifact } from '../packages/core/lib/tasks/records.mjs'
-import { apply as applyTasks } from '../tasks.js'
-import { buildDefinition as buildSubtaskDefinition } from '../packages/core/lib/tools/subtasks.mjs'
+import { apply as applyTasks } from '../packages/dsh-plugin/tasks.js'
+import { buildDefinition as buildSubtaskDefinition } from '../packages/dsh-plugin/tools/subtasks.mjs'
 
 const TEMP_ROOTS = []
 

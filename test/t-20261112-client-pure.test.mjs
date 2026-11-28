@@ -20,7 +20,7 @@ import { pathToFileURL } from 'node:url'
 import { fileURLToPath } from 'node:url'
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const CLIENT = path.join(REPO, 'client.js')
+const CLIENT = path.join(REPO, 'packages', 'dsh-plugin', 'client.js')
 const SOURCE = fs.readFileSync(CLIENT, 'utf8')
 const LINES = SOURCE.split('\n')
 const TEMP_DIRS = []

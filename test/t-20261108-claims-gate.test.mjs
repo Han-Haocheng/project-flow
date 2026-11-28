@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { apply } from '../index.js'
+import { apply } from '../packages/dsh-plugin/index.js'
 import {
   HEARTBEAT_STALE_SECONDS,
   heartbeatStatus,
@@ -19,7 +19,7 @@ import {
   startHeartbeat,
   updateHeartbeat,
 } from '../packages/core/lib/core.mjs'
-import { foreignClaimOwner } from '../packages/core/lib/host/session.mjs'
+import { foreignClaimOwner } from '../packages/dsh-plugin/host/session.mjs'
 import { hostTag } from '../packages/core/lib/lock.mjs'
 
 const TEMP_ROOTS = []

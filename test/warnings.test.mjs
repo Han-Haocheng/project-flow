@@ -33,10 +33,10 @@ import {
 function addTask(root, contract, input = {}, options) {
   return addTaskCore(root, contract, { type: 'feat', ...input }, options)
 }
-import { apply, panelStateReader } from '../index.js'
+import { apply, panelStateReader } from '../packages/dsh-plugin/index.js'
 // The module tools live in their own mountable entries since the plugin split:
 // `flow_task` is registered by tasks.js over the same shared mount plumbing.
-import { apply as applyTasks } from '../tasks.js'
+import { apply as applyTasks } from '../packages/dsh-plugin/tasks.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const BIN = path.resolve(HERE, '..', 'bin', 'flow.mjs')

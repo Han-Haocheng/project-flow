@@ -8,7 +8,7 @@ import path from 'node:path'
 
 import { getTask, initProject, loadContract } from '../packages/core/lib/core.mjs'
 import { writeContractConfig } from '../packages/core/lib/store/contract.mjs'
-import { apply as applyTasks } from '../tasks.js'
+import { apply as applyTasks } from '../packages/dsh-plugin/tasks.js'
 import { dispatchTask } from '../packages/core/lib/dispatch.mjs'
 
 const ROOTS = []

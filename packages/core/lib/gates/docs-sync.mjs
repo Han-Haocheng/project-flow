@@ -117,7 +117,7 @@ export function checkDocsSync(root, truth) {
   return { issues, numericReport, checked: { files, commands, tools } }
 }
 
-/** 从源码收集工具名真源（lib/tools 7 + lib/host/tools 3）。 */
+/** 从源码收集工具名真源（packages/dsh-plugin/tools 7 + host/tools 3）。 */
 export function collectToolNames(root) {
   const names = new Set()
   const scan = (rel) => {
@@ -126,8 +126,8 @@ export function collectToolNames(root) {
     const src = fs.readFileSync(abs, 'utf8')
     for (const m of src.matchAll(/name:\s*['"](flow_[a-zA-Z0-9_]+)['"]/g)) names.add(m[1])
   }
-  const dir = path.join(root, 'packages', 'core', 'lib', 'tools')
-  if (fs.existsSync(dir)) for (const name of fs.readdirSync(dir)) if (name.endsWith('.mjs')) scan('packages/core/lib/tools/' + name)
-  scan('packages/core/lib/host/tools.mjs')
+  const dir = path.join(root, 'packages', 'dsh-plugin', 'tools')
+  if (fs.existsSync(dir)) for (const name of fs.readdirSync(dir)) if (name.endsWith('.mjs')) scan('packages/dsh-plugin/tools/' + name)
+  scan('packages/dsh-plugin/host/tools.mjs')
   return [...names].sort()
 }

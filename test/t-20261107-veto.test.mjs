@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { apply } from '../index.js'
+import { apply } from '../packages/dsh-plugin/index.js'
 import { addDecision, addTask, getDecision, getTask, initProject, listDecisions, loadContract } from '../packages/core/lib/core.mjs'
 import { VETO_CHOICES, applyVetoAnswer, vetoSubtask, vetoTask } from '../packages/core/lib/veto.mjs'
 

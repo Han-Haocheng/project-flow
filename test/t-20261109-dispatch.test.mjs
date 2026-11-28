@@ -35,7 +35,7 @@ import {
   nextStages,
   stageNextStep,
 } from '../packages/core/lib/stage.mjs'
-import { apply as applyTasks } from '../tasks.js'
+import { apply as applyTasks } from '../packages/dsh-plugin/tasks.js'
 import * as core from '../packages/core/lib/core.mjs'
 import {
   DEFAULT_DISPATCH_MODEL,
@@ -58,7 +58,7 @@ import {
   resolveAutoDispatch,
   settleDispatchAfterClose,
 } from '../packages/core/lib/dispatch.mjs'
-import { buildDefinition as buildSubtaskDefinition } from '../packages/core/lib/tools/subtasks.mjs'
+import { buildDefinition as buildSubtaskDefinition } from '../packages/dsh-plugin/tools/subtasks.mjs'
 
 const TEMP_ROOTS = []
 

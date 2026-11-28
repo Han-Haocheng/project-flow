@@ -3,10 +3,10 @@
 // surface. Split out of index.js so the permission seam has its own write region
 // (docs/module-boundaries.md). Stage facts come from lib/stage.mjs only.
 
-import { brief, isPlainObject } from '../state-snapshot.mjs'
-import { contract as backendContract, tasks } from '../backend/api.mjs'
+import { brief, isPlainObject } from '../../core/lib/state-snapshot.mjs'
+import { contract as backendContract, tasks } from '../../core/lib/backend/api.mjs'
 import { service, warnMount } from '../plugin/mount.mjs'
-import { STAGE_ZH, actorForEdge, aggregateGateReason, edgeOf, nextStages } from '../stage.mjs'
+import { STAGE_ZH, actorForEdge, aggregateGateReason, edgeOf, nextStages } from '../../core/lib/stage.mjs'
 import { agentRoot, rootSessionVerdict } from './session.mjs'
 
 // ------------------------------------------------------- P2 permission surface

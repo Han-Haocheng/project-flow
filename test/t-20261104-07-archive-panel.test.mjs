@@ -26,7 +26,7 @@ import { addTask as addTaskCore, archiveTasks, getTask, initProject, loadContrac
 function addTask(root, contract, input = {}, options) {
   return addTaskCore(root, contract, { type: 'feat', ...input }, options)
 }
-import { cliPanelStateReader, cliStateSnapshotReader, panelStateReader, readAspectSection } from '../index.js'
+import { cliPanelStateReader, cliStateSnapshotReader, panelStateReader, readAspectSection } from '../packages/dsh-plugin/index.js'
 
 const DAY = 86_400_000
 /** 面板行对象字段（`lib/state-snapshot.mjs:panelTaskRow` 的投影面，顺序即契约）。 */
@@ -362,7 +362,7 @@ test('cliPanelStateReader：CLI 返回非对象信封同样降级，不把空 pa
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
 test('前端包结构：四个前端文件没有直读 .agents 的 store 调用，主路径是 flow state --json', () => {
-  const frontEnd = ['client.js', 'index.js', 'tui-panel.js', 'tui-host.js']
+  const frontEnd = ['packages/dsh-plugin/client.js', 'packages/dsh-plugin/index.js', 'packages/dsh-plugin/tui-panel.js', 'packages/dsh-plugin/tui-host.js']
   const readCall = /\b(?:readFileSync|readFile|readdirSync|readdir)\s*\(/
   const offenders = []
   for (const name of frontEnd) {
@@ -376,14 +376,14 @@ test('前端包结构：四个前端文件没有直读 .agents 的 store 调用�
   assert.deepEqual(offenders, [], '前端不得再有未标注降级的台账直读（改成走 CLI 契约）')
 
   // 主路径确实是后端 CLI 的 --json 契约，降级路径确实被标注。
-  const index = fs.readFileSync(path.join(REPO, 'index.js'), 'utf8')
+  const index = fs.readFileSync(path.join(REPO, 'packages', 'dsh-plugin', 'index.js'), 'utf8')
   assert.ok(index.includes("join(PACKAGE_ROOT, 'bin', 'flow.mjs')"), '必须 spawn 本包自带的 bin/flow.mjs')
   assert.ok(index.includes("'state', '--json'"), '主路径 must be flow state --json')
   assert.ok(index.includes('degraded = true'), '降级结果必须标 degraded')
   assert.ok(index.includes('cli-unavailable'), '降级原因必须写明是 CLI 不可用')
 
   // Web 侧的降级状态标记：页头 pill 的 key + 样式类都必须真的存在（不是只加 payload 字段）。
-  const client = fs.readFileSync(path.join(REPO, 'client.js'), 'utf8')
+  const client = fs.readFileSync(path.join(REPO, 'packages', 'dsh-plugin', 'client.js'), 'utf8')
   assert.ok(client.includes("'top.degraded'"), 'client 必须有降级文案 key')
   assert.ok(client.includes('project-flow-degraded'), 'client 必须渲染降级 pill 类名')
   assert.ok(client.includes('.project-flow-degraded{'), '降级 pill 必须有样式，不能裸 span')

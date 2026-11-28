@@ -104,7 +104,7 @@ test('owners 的 shared 行列出「谁 owns + 可改哪些区段」', () => {
 })
 
 test('owners 的 aspect 汇总来自 aspect.files 声明', () => {
-  const result = run(['owners', '--files', 'client.js', '--json'])
+  const result = run(['owners', '--files', 'packages/dsh-plugin/client.js', '--json'])
   assert.equal(result.status, 0, result.stderr)
   const row = JSON.parse(result.stdout).files[0]
   assert.equal(row.attribution, 'shared')

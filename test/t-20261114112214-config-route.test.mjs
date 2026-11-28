@@ -13,7 +13,7 @@ import { execFileSync } from 'node:child_process'
 
 import { initProject, loadContract } from '../packages/core/lib/core.mjs'
 import { configAuditPath, contractRevision } from '../packages/core/lib/store/contract.mjs'
-import { handleConfig } from '../packages/core/lib/host/routes.mjs'
+import { handleConfig } from '../packages/dsh-plugin/host/routes.mjs'
 
 const ROOTS = []
 after(() => { for (const root of ROOTS) { try { fs.rmSync(root, { recursive: true, force: true }) } catch { /* best effort */ } } })

@@ -7,7 +7,7 @@ import path from 'node:path'
 import { createHash } from 'node:crypto'
 
 import { addTask, initProject, loadContract, updateTask } from '../packages/core/lib/core.mjs'
-import { buildEditUnitTool } from '../packages/core/lib/tools/edit_unit.mjs'
+import { buildEditUnitTool } from '../packages/dsh-plugin/tools/edit_unit.mjs'
 
 const ROOTS = []
 after(() => { for (const root of ROOTS) { try { fs.rmSync(root, { recursive: true, force: true }) } catch { /* best effort */ } } })

@@ -1,5 +1,5 @@
 // T-20261118：记忆桥接（方案 B）。只转发到宿主 mnemon 服务，不自建存储。
-import { isPlainObject } from '../util.mjs'
+import { isPlainObject } from '../../core/lib/util.mjs'
 
 const WRITE_ROLES = new Set(['lead', 'analyzer', 'reviewer'])
 

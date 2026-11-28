@@ -7,8 +7,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
-import { apply } from '../index.js'
-import { apply as applyTasks } from '../tasks.js'
+import { apply } from '../packages/dsh-plugin/index.js'
+import { apply as applyTasks } from '../packages/dsh-plugin/tasks.js'
 import { getTask, initProject, listTasks, loadContract } from '../packages/core/lib/core.mjs'
 import { writeContractConfig } from '../packages/core/lib/store/contract.mjs'
 

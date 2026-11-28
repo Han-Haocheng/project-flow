@@ -2,9 +2,9 @@
 // capture pipeline hooks and the agent/created|disposed wiring. Split out of
 // index.js so the session seam has its own write region (docs/module-boundaries.md).
 
-import { closeDispatchedChild, dispatchProvider, dispatchTaskRecord, hasSubagentService, resolveAutoDispatch, settleDiagnostic, settleDispatchAfterClose } from '../dispatch.mjs'
+import { closeDispatchedChild, dispatchProvider, dispatchTaskRecord, hasSubagentService, resolveAutoDispatch, settleDiagnostic, settleDispatchAfterClose } from '../../core/lib/dispatch.mjs'
 import { fork } from 'node:child_process'
-import { backupHealthWarning } from '../backup.mjs'
+import { backupHealthWarning } from '../../core/lib/backup.mjs'
 import { existsSync, readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -24,8 +24,8 @@ import {
   takeCoreWarnings,
   timeValue,
   toPosix,
-} from '../state-snapshot.mjs'
-import { contract as backendContract, decisions, heartbeats, intents, tasks } from '../backend/api.mjs'
+} from '../../core/lib/state-snapshot.mjs'
+import { contract as backendContract, decisions, heartbeats, intents, tasks } from '../../core/lib/backend/api.mjs'
 import {
   EMPTY_STORE_NOTE,
   hasStore,
@@ -41,14 +41,14 @@ import {
 // The one mount implementation: service lookup, ctx.effect registration, the
 // core-warning wrapper and the mount-warning channel are shared with the three
 // module sub-plugins (tasks.js / gates.js / experiments.js).
-import { STAGE_ZH, actorForEdge, edgeOf, nextStages } from '../stage.mjs'
-import { readTeamBoard, reconcileLinks, teamStatusOf } from '../team-sync.mjs'
+import { STAGE_ZH, actorForEdge, edgeOf, nextStages } from '../../core/lib/stage.mjs'
+import { readTeamBoard, reconcileLinks, teamStatusOf } from '../../core/lib/team-sync.mjs'
 // saga intent 的恢复入口（T-20261112183138-02）：会话创建 = 宿主"启动"一次。
 // aspect 锁（T-20261112183138）：会话创建时清扫死/过期的占用，死会话不再占 aspect。
-import { releaseAspectLocksForSession, renewAspectLocksForSession, sweepAspectLocks } from '../aspect-lock.mjs'
+import { releaseAspectLocksForSession, renewAspectLocksForSession, sweepAspectLocks } from '../../core/lib/aspect-lock.mjs'
 import { buildDefinition as buildSubtaskDefinition } from '../tools/subtasks.mjs'
-import { answerDecisionAndApply, applyVetoAnswer, vetoSubtask, vetoTask } from '../veto.mjs'
-import { commandNameOf, parseCommand } from '../commands.mjs'
+import { answerDecisionAndApply, applyVetoAnswer, vetoSubtask, vetoTask } from '../../core/lib/veto.mjs'
+import { commandNameOf, parseCommand } from '../../core/lib/commands.mjs'
 import {
   buildStatusBlock,
   createCaptureState,
@@ -57,7 +57,7 @@ import {
   recordPreStep,
   stackTop,
   textOfContent,
-} from '../capture.mjs'
+} from '../../core/lib/capture.mjs'
 import {
   mountWarnings,
   provide,
@@ -995,9 +995,9 @@ export function registerHeartbeatKeepalive(ctx, captureState, options) {
    rootSessionVerdict 判成根会话，会给它们开心跳、做捕获，面板上就多出幽灵行。
    前缀表与判定函数只有一份实现（heartbeats 模块）：这里既 import 本地使用，
    也 re-export 给外部调用方（re-export 本身不产生本地绑定）。 */
-import { applyRegistryLiveness, isSyntheticSession, processHeartbeatSession } from '../heartbeats/records.mjs'
+import { applyRegistryLiveness, isSyntheticSession, processHeartbeatSession } from '../../core/lib/heartbeats/records.mjs'
 
-export { SYNTHETIC_SESSION_PREFIXES } from '../heartbeats/records.mjs'
+export { SYNTHETIC_SESSION_PREFIXES } from '../../core/lib/heartbeats/records.mjs'
 
 /** 每次挂载只跑一次心跳 GC：清旧代码留下的 subagent 记录与后台会话幽灵文件。 */
 let HEARTBEAT_GC_DONE = false
@@ -1051,7 +1051,7 @@ export function heartbeatTarget(ctx, payload) {
           return { root, session: hostSession, provenance: 'host-session' }
         }
       }
-      // A present but hostile id ("../escape", too long, separators) is a
+      // A present but hostile id ('../../core/lib/escape", too long, separators) is a
       // deliberate refusal, never a reason to fall back to another identity:
       // falling back would write a heartbeat the bad id asked us not to own.
       const rawId = typeof agent.id === 'string' ? agent.id.trim() : ''
@@ -1136,7 +1136,7 @@ export function bootstrapHeartbeatSupply(ctx) {
         const session = usableSessionId(rawId)
         if (session !== '' && isSyntheticSession(session) === true) continue
         if (session === '') {
-          // A hostile id ("../x") stays refused. A real root whose id the host
+          // A hostile id ('../../core/lib/x") stays refused. A real root whose id the host
           // does not expose is exactly the env-session case.
           const raw = typeof rawId === 'string' ? rawId.trim() : ''
           if (raw !== '') continue

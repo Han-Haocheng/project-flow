@@ -14,9 +14,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { addDecision, initProject, loadContract } from '../packages/core/lib/core.mjs'
 import { buildSnapshot } from '../packages/core/lib/state-snapshot.mjs'
-import { handleDecisionAnswer } from '../packages/core/lib/host/routes.mjs'
+import { handleDecisionAnswer } from '../packages/dsh-plugin/host/routes.mjs'
 
-const CLIENT = fileURLToPath(new URL('../client.js', import.meta.url))
+const CLIENT = fileURLToPath(new URL('../packages/dsh-plugin/client.js', import.meta.url))
 const ROOTS = []
 after(() => {
   for (const root of ROOTS) {

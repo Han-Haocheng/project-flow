@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { apply } from '../index.js'
+import { apply } from '../packages/dsh-plugin/index.js'
 
 function fakeCtx(overrides = {}) {
   const handlers = new Map()

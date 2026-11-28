@@ -8,8 +8,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { apply } from '../index.js'
-import { apply as applyTasks } from '../tasks.js'
+import { apply } from '../packages/dsh-plugin/index.js'
+import { apply as applyTasks } from '../packages/dsh-plugin/tasks.js'
 import { addTask, getTask, initProject, loadContract } from '../packages/core/lib/core.mjs'
 
 const TEMP_ROOTS = []
