@@ -28,7 +28,8 @@
       "title": "服务层（store 与后端 API）",
       "modules": [
         "store",
-        "backend"
+        "backend",
+        "remote"
       ]
     },
     "domain": {
@@ -390,6 +391,14 @@
       "sections": {},
       "tests": ["test/t-20261113-backend-api.test.mjs", "test/t-20261113-api-soft-load.test.mjs"],
       "semantics": "后端 API 层（T-20261112154526）：CLI/工具/MCP 等 adapter 只调本层；本层是 packages/core/lib/ 下唯一 import packages/core/lib/core.mjs 的 adapter 入口，只做按命名空间转发（锁、校验、写盘、警告仍在 core），不做 DTO/缓存/跨调用事务。"
+    },
+    "remote": {
+      "title": "远程 issue 同步（adapter / pending outbox / sync）",
+      "owns": ["packages/core/lib/remote/"],
+      "shared": [],
+      "sections": {},
+      "tests": ["test/t-20261129191458-remote-sync.test.mjs"],
+      "semantics": "任务真源搬到远程 issue 的传输层（T-20261129191458 / M1）：adapter 接口（create/find/get/update/comment/close）与 github/local 两个实现、pending 待提交缓冲、sync 编排（先按 body 幂等标记查重、拿到编号后才删 pending）；断网只排队不阻塞。默认 tasks.source=json 时不生效。"
     },
     "tasks": {
       "title": "任务模块（任务 CRUD / 九阶段状态机 / 捕获 / 子任务 / 团队板对账）",

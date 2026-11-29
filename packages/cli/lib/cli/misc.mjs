@@ -64,6 +64,14 @@ export const USAGE = `project-flow CLI（schema 2）
           verification 字段；任一项失败退出 1 并给修复命令（默认每项超时 600 秒）。
           进入 reviewing/done 前必须先通过验收；任务没有可执行验收项时默认只警告
           （tasks.requireAcceptance=strict 可改为拒绝，见 lib/tasks/records.mjs）。
+  task add|list|show --remote [--adapter github|local] [--repo owner/repo]
+          opt-in：任务真源在远程 issue（按 origin 选 adapter）。断网时 add 只写本地 pending
+          并 exit 0（提示「已存本地，恢复网络后 flow sync」）；list/show 断网明确报「需要联网」
+  sync [--status] [--dry-run] [--adapter github|local] [--repo owner/repo]
+          把 .agents/flow/pending 的待提交任务推到远程 issue：先按 body 里的幂等标记
+          <!-- flow:task=<uuid> --> 查重，命中只补链接、不重建；拿到编号写任务卡
+          remote{provider,owner,repo,number}+syncState 后才删 pending。--status 只报
+          缓冲数量与最老一条时长（不触网），--dry-run 只查不建。
   task link <TASK-ID> --team <BOARD-ID>   # 挂载团队板 id（只写本地台账，零外部写入）
   task unlink <TASK-ID>                   # 解除挂载（team=null；同样零外部写入）
   task archive [--older-than N] [--dry-run]

@@ -7,7 +7,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 
 import { CliError, clip, collectWarnings, confirmDelete, drainCoreWarnings, fmtDuration, fmtTime, loadContractFor, out, printListFooter, printRecord, readList, readPositiveInteger, readString, requireString, shortSha, sliceForHuman, table, textWidth } from './shared.mjs'
-import { FlowError, contract as backendContract, gates, heartbeats, intents, runner, tasks, warnings } from '../../../core/entry/backend.mjs'
+import { FlowError, contract as backendContract, gates, heartbeats, intents, remote, runner, tasks, warnings } from '../../../core/entry/backend.mjs'
 import { adoptLine, dropLineRecord, resolveRevision } from '../../../core/entry/dispatch.mjs'
 
 /** 文本模式的归档结果（core 返回 {archived, candidates, days, cutoff, dryRun, locked}）。 */
@@ -63,6 +63,51 @@ export function readParentFlag(flags) {
   if (raw === undefined) return undefined
   // 归一规则与 `flow_task` 共用 api.tasks.normalizeParentInput（''/none/null → 根）。
   return tasks.normalizeParentInput(raw)
+}
+
+// ------------------------------------------- 远程 issue（M1 / T-20261129191458）
+//
+// opt-in：显式 `--remote`，或项目契约写了 `tasks.source='remote'`。默认不启用，
+// 所以既有 add/list/show 的行为完全不变。
+
+/** 是否走远程真源（每命令显式开关，加项目级 `tasks.source='remote'` 兜底）。 */
+function wantsRemote(flags, contract) {
+  return flags.remote === true || remote.remoteModeOf(contract)
+}
+
+/** `--adapter github|local` / `--repo owner/repo` 归一成 core 的 options。 */
+function remoteOptionsOf(flags) {
+  const raw = readString(flags, 'repo')
+  const parts = typeof raw === 'string' && raw.includes('/') ? raw.trim().split('/') : []
+  if (typeof raw === 'string' && raw.trim() !== '' && (parts.length !== 2 || parts[0] === '' || parts[1] === '')) {
+    throw new CliError('usage', '--repo 需要 <owner>/<repo> 形式：' + raw)
+  }
+  return { adapterName: readString(flags, 'adapter'), owner: parts[0], repo: parts[1] }
+}
+
+/** 远程真源下 list/show 先证明能联网：断网明确报「需要联网」，绝不返回空列表冒充没任务。 */
+function requireRemoteOnline(ctx, contract) {
+  try {
+    return remote.assertRemoteReachable(ctx.root, contract, remoteOptionsOf(ctx.flags))
+  } catch (error) {
+    throw new CliError(typeof error?.code === 'string' ? error.code : 'io', String(error?.message ?? error))
+  }
+}
+
+/** add 的即时提交：离线只提示已存本地（仍 exit 0）；权限失败报错但 pending 保留。 */
+function submitToRemote(ctx, contract, record) {
+  let result
+  try {
+    result = remote.submitTask(ctx.root, contract, record, remoteOptionsOf(ctx.flags))
+  } catch (error) {
+    const kind = typeof error?.kind === 'string' ? error.kind : 'io'
+    throw new CliError(
+      'io',
+      String(error?.message ?? error) + '\n任务已存本地 pending（不会丢）；修复后运行 flow sync 提交（错误类型：' + kind + '）',
+    )
+  }
+  if (!ctx.json) out('  ' + result.message)
+  return tasks.getTask(ctx.root, contract, record.id)
 }
 
 /** 会写台账的子命令：跑一次 intent 恢复扫描（多步写崩溃后的补偿入口）。 */
@@ -151,6 +196,7 @@ export async function cmdTask(ctx, sub) {
   }
 
   if (sub === 'list') {
+    if (wantsRemote(flags, contract)) requireRemoteOnline(ctx, contract)
     const records = await tasks.listTasks(ctx.root, contract)
     /* 派工回执投影（T-20261113163323）：open claim 与孤儿标记是**读投影**，只加在
        CLI 列表上（面板另片）。`claim` 字段是可选形状（lib/cli/contract.mjs 的 TASK）。 */
@@ -190,6 +236,7 @@ export async function cmdTask(ctx, sub) {
 
   if (sub === 'show') {
     const id = requireString(flags, 'id', '用法: flow task show <id>')
+    if (wantsRemote(flags, contract)) requireRemoteOnline(ctx, contract)
     const record = await tasks.getTask(ctx.root, contract, id)
     const showRecords = await loadTaskRecords()
     const openDecisions = typeof showRecords.openTaskDecisions === 'function' ? showRecords.openTaskDecisions(ctx.root, contract, id) : []
@@ -227,6 +274,7 @@ export async function cmdTask(ctx, sub) {
     if (wantsBranch === false) {
       const record = await tasks.addTask(ctx.root, contract, input)
       if (!ctx.json) out(`已创建任务 ${record.id}  ${record.title}`)
+      if (wantsRemote(flags, contract)) return submitToRemote(ctx, contract, record)
       return record
     }
     const baseFlag = readString(flags, 'base')
@@ -284,6 +332,11 @@ export async function cmdTask(ctx, sub) {
       out(`已创建任务 ${created.id}  ${created.title}`)
       out('  分支：' + branch + '（base ' + baseSha.slice(0, 12) + '）')
       out('  worktrees.json 已登记；source.line 已写入卡')
+    }
+    /* 建卡即开线（--branch）暂不与 --remote 组合：分支/工作树是本地事实，远程提交与它
+       不是一回事，混在一起会让回滚语义变复杂（本卡不做）。这里只提示，不静默丢。 */
+    if (wantsRemote(flags, contract)) {
+      collectWarnings(['remote-skipped: --branch 建卡即开线的路径暂不与 --remote 组合；本次只写本地卡，需要时单独 flow sync 另建 pending'])
     }
     return created
   }
