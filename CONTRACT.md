@@ -1856,6 +1856,10 @@ flow task update <id> [--title T] [--type <t>] [--status draft|active|done|archi
                  #      --stage cancelled 必须同时给 --reason（撤销不是完成，台账保留）
                  # title 承载标题与目标：--goal 已删除（旧记录由 normalizeTaskFormat 迁移）；
                  # update 的 --title/--type 可解析但恒 exit 2（invalid: task <key> cannot be changed）
+flow task done <id> [--pr <n>] [--reason R] [--no-dispatch] [--no-artifact R]
+                # 收口这张卡（M2-lite）：无 remote 等价于 `task update <id> --stage done`；
+                # 有 remote 先校验远端——issue 还开着就 REST 关闭，--pr 要求 merged=true，
+                # 否则 exit 4；离线/凭据失败同样 exit 4（校验失败不放行，见 §6.1.6）
 flow task rm <id> --reason R [--purge] [--yes]
 flow task dispatch-queue <id> --agent A --role analyzer|implementer|reviewer [--ttl 秒]
 flow task dispatch-ack <id> --agent A [--session <id>] [--requester <name>]
@@ -1938,6 +1942,7 @@ flow check decisions
 flow check experiments
 flow check tasks [--type-map <file.json>]
 flow check description [--task <T-id>] [--strict] [--json]
+flow check issue-drift [--json]
 ```
 
 - `task update --owner <会话|none|null>`：写任务的**会话归属**（§3.2）；`none`/`null`/`''` 释放为
@@ -2474,13 +2479,13 @@ CLI 入口（SKILL.md 里声明的首选检查入口）。它是**只读**的：
 `<pkg>/lib/gates/checks/`），与 `--root` 指向的项目无关；
 解释器固定为 `bash`（`.sh`）与 `python3`（`doc_check.py`）。
 
-**内置例外（五个）**：`flow check decisions` / `flow check experiments` / `flow check tasks` /
-`flow check description` / `flow check git-sync` 不来自脚本目录，而由 `packages/cli/bin/flow.mjs` 特判路由到
+**内置例外（六个）**：`flow check decisions` / `flow check experiments` / `flow check tasks` /
+`flow check description` / `flow check git-sync` / `flow check issue-drift` 不来自脚本目录，而由 `packages/cli/bin/flow.mjs` 特判路由到
 `core.checkDecisions()` / `core.checkExperiments()` / `core.normalizeTaskFormat({fix:false})` /
-`core.checkDescription()` / `core.checkGitSync()`（只读，复用 `loadContract`/containment/路径归一）。`packages/core/lib/checks.mjs`
+`core.checkDescription()` / `core.checkGitSync()` / `core.checkIssueDrift()`（只读，复用 `loadContract`/containment/路径归一）。`packages/core/lib/checks.mjs`
 保持**不 import core、不读写 `.agents/flow`** 的纪律：内置项由 bin 侧追加，不进
-`checks.CHECKS`/`listChecks()`。所以 **`check list` 共九项** = 四项脚本检查
-（`staged`/`release-baseline`/`state`/`doc`）+ 五个内置项 `decisions` / `experiments` / `tasks` / `description` / `git-sync`：
+`checks.CHECKS`/`listChecks()`。所以 **`check list` 共十项** = 四项脚本检查
+（`staged`/`release-baseline`/`state`/`doc`）+ 六个内置项 `decisions` / `experiments` / `tasks` / `description` / `git-sync` / `issue-drift`：
 
 ```json
 {"name":"decisions","interpreter":"core","script":"packages/core/lib/core.mjs#checkDecisions",
@@ -2498,6 +2503,9 @@ CLI 入口（SKILL.md 里声明的首选检查入口）。它是**只读**的：
 {"name":"git-sync","interpreter":"core","script":"packages/core/lib/core.mjs#checkGitSync",
  "description":"任务卡与 git 分支/工作树记录不一致时逐条报告（内置检查：只读，恒 exit 0，只报不红）",
  "args":"[--strict]"}
+{"name":"issue-drift","interpreter":"core","script":"packages/core/lib/core.mjs#checkIssueDrift",
+ "description":"未完成卡的远程 issue 与本地卡漂移（远程 CLOSED 而本地未 done / 标题不同）时失败（内置检查：只读，只报告不改卡）",
+ "args":"（无额外参数）"}
 ```
 
 `interpreter: "core"` 是唯一非 `bash`/`python3` 的合法值，`script` 是包根相对的 POSIX 路径
@@ -2519,6 +2527,7 @@ CLI 入口（SKILL.md 里声明的首选检查入口）。它是**只读**的：
 | `tasks` | `flow check tasks [--type-map <file.json>] [--json]` | **不 spawn**：bin 特判路由 `core.normalizeTaskFormat({fix:false})`（只读内置项，见 §6.1.3） |
 | `description` | `flow check description [--task <T-id>] [--strict] [--json]` | **不 spawn**：bin 特判路由 `core.checkDescription()`（只读内置项，见 §6.1.4；`packages/core/lib/checks.mjs` 仍不 import core） |
 | `git-sync` | `flow check git-sync [--strict] [--json]` | **不 spawn**：bin 特判路由 `core.checkGitSync()`（只读内置项，见 §6.1.5；恒 exit 0，只报不红） |
+| `issue-drift` | `flow check issue-drift [--json]` | **不 spawn**：bin 特判路由 `core.checkIssueDrift()`（只读内置项，见 §6.1.6；有漂移 exit 1、远程读不到 exit 4） |
 
 - 所有子命令都吃全局 `--root <dir>`（默认 cwd）与 `--json`。脚本以 `--root` 为 cwd 执行，
   所以脚本里的 `git diff --cached` / `git log` / `git rev-list` 落在项目根。
@@ -2706,6 +2715,28 @@ warning（不影响退出码，`--json` 给 `warnings[]`）：`status === 'open'
   这是全仓唯一一个「data 为数组」的检查，因为它本身是清单而不是判定。
 - 退出码：恒 0。不在 git 仓里、缺 `.agents/flow/worktrees.json` 时同样 0，并在首行用
   `! <原因>` 说明「这次没得比」——不把「没检查」伪装成「很干净」。
+
+### 6.1.6 `check issue-drift`（issue ↔ 卡漂移，只报告不改卡）
+
+M2-lite（T-20261129212045）：把「本地卡说没完、远程 issue 已经关了」这类漂移摊开。范围是
+`status` 不是 `done`/`cancelled` 且卡上带 `remote{provider,owner,repo,number}` 的任务；
+**只读**——不关 issue、不改卡、不写 `.agents/**`。
+
+| 字段 | 漂移条件 |
+|---|---|
+| `state` | 远程 `state` 是 `closed` 而本地 `status` 不是 `done` |
+| `title` | 远程标题与本地标题不同（远程标题为空时跳过：不拿空串当差异） |
+
+- 人类输出逐行 `drift <T-id> #<n>: <字段> local=… remote=…`，末行
+  `issue-drift: 扫描 N 张 · drift M 条 · 错误 K 条`；`--json` 的 data 是
+  `{check, exitCode, stdout, stderr, durationMs, scanned, drift, errors}`。
+- 退出码：0 无漂移 · 1 有漂移（`check-failed`）· 4 远程读不到（`check-io`，
+  `errors[]` 带 `RemoteError.kind`）· 2 未初始化。**「读不到」不判通过**——断网不能伪装成
+  「台账很干净」。
+- 关闭与读取统一走 `gh api` REST：`gh issue close` 走 GraphQL，真机实测连续
+  `HTTP 504 Gateway Timeout`，REST `PATCH … -f state=closed` 一次成功。
+- 不改卡是刻意的：漂移的收敛动作是 `flow task done <id>`（写入口，见 §5.1），检查只负责
+  让人看见。
 
 ### 6.2 退出码
 

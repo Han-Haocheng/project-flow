@@ -100,6 +100,7 @@ stderr 只在极少数非契约场景出现（见 §8）。
 | flow task show | 记录 task |
 | flow task add | 记录 task |
 | flow task update | 记录 task |
+| flow task done | 记录 task + remoteCheck（必填记录；可选 issue{number,state,closed}、pr{number,state,merged}——无 remote 时两个键都省略） |
 | flow task claim | 记录 task（追加一条 open claim 回执） |
 | flow task release | 记录 task（关闭匹配 agent 的 claim 回执，可携带产物指针） |
 | flow task dispatch | 记录 task + dispatch{role,owner,from,to,artifact} |
@@ -183,6 +184,7 @@ stderr 只在极少数非契约场景出现（见 §8）。
 | flow check experiments | 对象（必填 check·exitCode·stdout·stderr·durationMs·enabled·checked·legacy·failed·warnings） |
 | flow check tasks | 对象（必填 check·exitCode·stdout·stderr·durationMs·ok·counts·issues·typeMap） |
 | flow check description | 对象（必填 check·exitCode·stdout·stderr·durationMs·mode·counts·failed·warnings） |
+| flow check issue-drift | 对象（必填 check·exitCode·stdout·stderr·durationMs·scanned·drift·errors；drift 元素为 id·number·field=state|title·local·remote，errors 元素为 id·number·kind·message） |
 
 **`flow task update --commits a,b`**：逗号分隔的短 sha 列表，写回任务记录的 `commits` 数组
 （与 `flow exp update --commits` 同义；`--commits ""` 清空为 `[]`）。这是参数说明，不改任何 data 形状。
@@ -339,6 +341,7 @@ simple 三命令另有同构插件工具 `flow_new` / `flow_done` / `flow_list`�
 
 | 契约版本 | 日期 | 变更 |
 |---|---|---|
+| 1 | 2026-11-29 | M2-lite（T-20261129212045 / feat）：新增 `flow task done <id> [--pr <n>]`（无 remote 等价于 `task update --stage done`；有 remote 先校验远端——issue 未关就 REST 关闭、`--pr` 要求 `merged=true`，离线/凭据/未合并一律 exit 4，校验失败不放行），data 为记录 task + 可选 `remoteCheck{issue,pr}`；新增内置检查 `flow check issue-drift`（只读，报 `drift <T-id> #<n>: <字段> local=… remote=…`，有漂移 exit 1、远程读不到 exit 4，不改卡）。纯增命令与可选字段，schemaVersion 不变；当前 104 条 |
 | 1 | 2026-11-29 | 删除 M1 的离线缓冲（T-20261129202339 / refactor）：移除离线同步命令与其 pending outbox、幂等重放、失败分桶（任务推进必须在线，本地不缓存）。`task add --remote` 改为**直接建 issue**：建成后把 `remote{provider,owner,repo,number}`+`syncState:'linked'` 写进卡；离线/凭据失败 exit 4 并回滚本卡（不写 pending）；issue 建成但写卡失败 → 关闭该 issue 并评论说明，绝不留下孤儿 issue。纯删命令，schemaVersion 不变；当前 102 条 |
 | 1 | 2026-11-29 | 任务真源搬到远程 issue 的传输层（T-20261129191458 / M1）：`task add/list/show` 增可选 `--remote/--adapter/--repo`（opt-in，默认行为不变）；记录 task 追加可选 `remote`/`syncState`。纯增可选字段，schemaVersion 不变（**其中离线同步命令与 pending 缓冲已由 T-20261129202339 删除**） |
 | 1 | 2026-11-28 | `flow desc build` 三守卫（T-20261128131947）：非主工作树拒绝、剪枝/清空语义前自动 backup（`--force` 跳过并显著提示）、语义只填不改（`--reset-semantics` 才重置且强制先备份）。纯增可选字段 backup/backupSkipped/semanticsPreserved/semanticsReset，schemaVersion 不变 |

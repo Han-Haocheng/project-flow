@@ -397,8 +397,8 @@
       "owns": ["packages/core/lib/remote/"],
       "shared": [],
       "sections": {},
-      "tests": ["test/t-20261129202339-remote-direct.test.mjs"],
-      "semantics": "任务真源搬到远程 issue 的传输层（T-20261129202339 / M1 收窄）：adapter 接口（create/find/get/update/comment/close）与 github/local 两个实现，加上「建卡即建 issue」的直接提交（建成写 remote+syncState=linked；离线/凭据失败 exit 4、回滚本卡、本地不缓存；写卡失败关闭该 issue 不留孤儿）与只读连通性门。离线缓冲（pending outbox、离线同步命令、幂等重放、失败分桶）已按用户 2026-11-29 决定整套删除。默认 tasks.source=json 时不生效。"
+      "tests": ["test/t-20261129202339-remote-direct.test.mjs", "test/t-20261129212045-remote-done.test.mjs"],
+      "semantics": "任务真源搬到远程 issue 的传输层（T-20261129202339 / M1 收窄 + T-20261129212045 / M2-lite）：adapter 接口（create/find/get/getPullRequest/update/comment/close）与 github/local 两个实现，加上「建卡即建 issue」的直接提交（建成写 remote+syncState=linked；离线/凭据失败 exit 4、回滚本卡、本地不缓存；写卡失败关闭该 issue 不留孤儿）与只读连通性门。离线缓冲（pending outbox、离线同步命令、幂等重放、失败分桶）已按用户 2026-11-29 决定整套删除。默认 tasks.source=json 时不生效。"
     },
     "tasks": {
       "title": "任务模块（任务 CRUD / 九阶段状态机 / 捕获 / 子任务 / 团队板对账）",
