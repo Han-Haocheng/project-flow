@@ -15,7 +15,7 @@ import { spawnSync } from 'node:child_process'
 
 import { OfflineError, RemoteError, bodyHasMarker, classifyRemoteFailure, registerAdapter, taskMarker } from './adapter.mjs'
 
-/** 单次 gh 调用的超时（毫秒）。超时按离线处理——重试由 sync 的「先查后建」兜。 */
+/** 单次 gh 调用的超时（毫秒）。超时按离线处理——没有离线重试，直接报错让人重试。 */
 export const GH_TIMEOUT_MS = 30_000
 
 /** 默认 runner：spawnSync('gh', …)。`input` 走 stdin（`--input -`）。 */

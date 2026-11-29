@@ -2,13 +2,13 @@
  * 远程 issue 适配层（M1 / T-20261129191458）。
  *
  * 本模块只认两件事：**issue 的增改查评论关闭**，以及**按幂等标记查重**。它不认识任务
- * 记录、不碰台账、不决定同步策略——那些在 `sync.mjs`。真正落地的实现有两个：
+ * 记录、不碰台账、不决定提交策略——那些在 `index.mjs`。真正落地的实现有两个：
  *
  *   - `github.mjs`：只经 `gh` CLI（凭据交给 gh，本仓库不读任何 token 环境变量）；
  *   - `local.mjs`：没有远程仓时的伪 issue（`.agents/flow/local-issues/<n>.json`）。
  *
- * 两个实现在自己文件里调用 `registerAdapter()` 注册，`sync.mjs` 从注册表按 provider
- * 名取实现；测试可以 `registerAdapter('fake', ...)` 或直接把 adapter 对象传进去，
+ * 两个实现在自己文件里调用 `registerAdapter()` 注册，`index.mjs`/调用方从注册表按
+ * provider 名取实现；测试可以 `registerAdapter('fake', ...)` 或直接把 adapter 对象传进去，
  * 全程不碰真网络。
  *
  * 统一错误：`RemoteError.kind` 区分 offline | auth | not-found | conflict | invalid |

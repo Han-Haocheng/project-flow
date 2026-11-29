@@ -372,9 +372,6 @@ test('契约形状：每条命令真实 --json 输出都符合登记形状', () 
   expect('task.sweep', ['task', 'sweep', '--dry-run'])
   expect('task.link', ['task', 'link', taskId, '--team', 'B-1'])
   expect('task.unlink', ['task', 'unlink', taskId])
-  /* T-20261129191458：M1 远程同步面（--status 只读缓冲；空缓冲的 sync 是 no-op）。 */
-  expect('sync', ['sync', '--status'])
-  expect('sync', ['sync', '--dry-run'])
 
   expect('gate.list', ['gate', 'list'])
   expect('gate.show', ['gate', 'show', 'precommit'])

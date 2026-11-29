@@ -151,17 +151,15 @@ const DESCRIPTION_MEMBERS = [
 ]
 const CHECK_MEMBERS = ['checkDecisions', 'checkExperiments', 'checkDescription']
 const RUNNER_MEMBERS = ['runStep']
-/* 远程 issue 层（M1 / T-20261129191458）：只转发 core 的原函数；类与常量单列（见
-   `remote` 命名空间），缺成员时按版本错配抛，不静默降级。 */
+/* 远程 issue 层（M1 / T-20261129202339）：只转发 core 的原函数；类与常量单列（见
+   `remote` 命名空间），缺成员时按版本错配抛，不静默降级。离线缓冲（pending/sync）
+   已删除，这里只剩 adapter 注册/选择与「直接建 issue」的提交/连通性门。 */
 const REMOTE_MEMBERS = [
   'adapterNames', 'registerAdapter', 'createAdapter', 'createAdapterFor', 'isAdapter',
   'parseRemoteUrl', 'readOriginUrl', 'detectRemote', 'remoteModeOf',
   'assertTaskUuid', 'taskMarker', 'markerUuidOf', 'bodyHasMarker', 'pingAdapter',
   'asRemoteError', 'classifyRemoteFailure',
-  'listPending', 'readPending', 'writePending', 'updatePending', 'removePending',
-  'syncPending', 'submitTask', 'enqueueTask', 'pendingStatusOf', 'assertRemoteReachable',
-  'describeSyncFailures',
-  'formatAge', 'issueBodyOf', 'recordTaskRemote', 'markTaskSyncState',
+  'submitTask', 'assertRemoteReachable', 'issueBodyOf', 'recordTaskRemote', 'markTaskSyncState',
 ]
 
 /** 契约、初始化与只读聚合。 */
@@ -208,9 +206,10 @@ export const checks = Object.freeze(members(CHECK_MEMBERS))
 /** 门禁步骤执行（verify 的 cmd 步骤）。 */
 export const runner = Object.freeze(members(RUNNER_MEMBERS))
 
-/** 远程 issue 层：adapter 注册/选择、pending 缓冲、sync 编排。 */
+/** 远程 issue 层：adapter 注册/选择、直接建 issue（失败即报错，本地不缓存）。 */
 export const remote = Object.freeze({
   ...members(REMOTE_MEMBERS),
+  NEEDS_ONLINE_MESSAGE: CORE_AVAILABLE && typeof core.NEEDS_ONLINE_MESSAGE === 'string' ? core.NEEDS_ONLINE_MESSAGE : '',
   TASK_SYNC_STATES: CORE_AVAILABLE && Array.isArray(core.TASK_SYNC_STATES) ? core.TASK_SYNC_STATES : Object.freeze([]),
   RemoteError: CORE_AVAILABLE && typeof core.RemoteError === 'function' ? core.RemoteError : RemoteUnavailableError,
   OfflineError: CORE_AVAILABLE && typeof core.OfflineError === 'function' ? core.OfflineError : OfflineUnavailableError,
