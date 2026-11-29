@@ -25,7 +25,6 @@ import {
 } from '../lib/cli/shared.mjs'
 import { cmdExp } from '../lib/cli/exp.mjs'
 import { cmdTask } from '../lib/cli/tasks.mjs'
-import { cmdSync } from '../lib/cli/sync.mjs'
 import { cmdGate } from '../lib/cli/gates.mjs'
 import { cmdHeartbeat } from '../lib/cli/heartbeat.mjs'
 import { cmdDecision } from '../lib/cli/decisions.mjs'
@@ -94,12 +93,11 @@ const BOOL_FLAGS = new Set([
   'unread',
   // T-20261128085512：`flow task add --branch` 是开关（分支名由卡号推导，不接受值）。
   'branch',
-  // M1（T-20261129191458）：远程真源开关；`--status` 由 normalizeArgv 改写成 `--sync-status`，
-  // 因为 status 在 exp/task 上是取值参数。
-  'remote', 'sync-status',
+  // M1（T-20261129202339）：远程真源开关（`task add/list/show --remote`）。
+  'remote',
 ])
 const VALUE_FLAGS = new Set([
-  // M1（T-20261129191458）：远程 adapter 选择与仓库覆盖。
+  // M1：远程 adapter 选择与仓库覆盖（task add/list/show 用）。
   'adapter', 'repo',
   'root', 'name', 'keep', 'stale-hours', 'limit',
   'title', 'hypothesis', 'factor', 'parent', 'expected', 'scale', 'notes',
@@ -169,8 +167,6 @@ export const SPEC = Object.freeze({
     cleanup: { flags: ['id'], repeat: ['flag', 'code', 'data'] },
     rm: { flags: ['id', 'yes'] },
   }),
-  // M1（T-20261129191458）：`flow sync` 把待提交缓冲推到远程 issue。
-  sync: Object.freeze({ flags: ['sync-status', 'dry-run', 'adapter', 'repo'] }),
   task: Object.freeze({
     list: { flags: ['verbose', 'limit', 'remote', 'adapter', 'repo'] },
     show: { flags: ['id', 'remote', 'adapter', 'repo'] },
@@ -531,8 +527,6 @@ async function dispatch(ctx, parsed) {
       return cmdExp(ctx, sub)
     case 'task':
       return cmdTask(ctx, sub)
-    case 'sync':
-      return cmdSync(ctx)
     case 'gate':
       return cmdGate(ctx, sub)
     case 'heartbeat':
@@ -646,35 +640,13 @@ function exitCodeOf(code) {
   return EXIT_BY_CODE[code] ?? EXIT.io
 }
 
-/**
- * `flow sync --status` 的别名改写：全局解析器把 `status` 当**取值参数**（exp/task 在用），
- * 而 sync 里它是开关。只在「第一个非全局位置参数就是 sync」时把裸 `--status` 改写成内部名
- * `--sync-status`，其它命令的 `--status <值>` 完全不受影响。
- */
-function normalizeArgv(argv) {
-  let index = -1
-  for (let i = 0; i < argv.length; i += 1) {
-    const token = argv[i]
-    if (token === '--root') {
-      i += 1
-      continue
-    }
-    if (token.startsWith('--root=')) continue
-    if (token === '--json' || token === '--help' || token === '-h') continue
-    index = i
-    break
-  }
-  if (index === -1 || argv[index] !== 'sync') return argv
-  return argv.map((token, i) => (i > index && token === '--status' ? '--sync-status' : token))
-}
-
 async function main() {
   // `flow [--root <dir>] mcp-serve` 先于一切 cli 输出装置分流：这条通道的 stdout 是
   // JSON-RPC，不能出现 usage / 信封 / 警告。前置的全局参数原样转给 MCP 服务端解析。
   const mcpServe = mcpServeInvocation(process.argv.slice(2))
   if (mcpServe !== null) return await runMcpServe(mcpServe.args)
 
-  const parsed = parseArgv(normalizeArgv(process.argv.slice(2)))
+  const parsed = parseArgv(process.argv.slice(2))
   setJsonMode(parsed.flags.json === true)
   topCommand = parsed.positional[0] ?? ''
 
@@ -831,9 +803,6 @@ async function main() {
   drainCoreWarnings()
   if (jsonMode) emitJson({ ok: true, data, warnings: pendingWarnings })
   else printWarnings()
-  // `flow sync` 的失败类别决定退出码（--dry-run 恒 0）：离线只是等网络，auth/invalid/
-  // unsupported/io 要人修，用非 0 让 CI 与脚本能区分。
-  if (command === 'sync' && typeof ctx.syncExitCode === 'number' && ctx.syncExitCode !== 0) return ctx.syncExitCode
   // gate run 失败必须体现在进程退出码：CI/脚本只看 exit code 时不能“假绿”。
   // JSON 信封仍带 data.ok=false；--step/--scope/--phase 都走同一返回。
   if (command === 'gate' && action === 'run' && data !== null && typeof data === 'object' && data.ok === false) return 1

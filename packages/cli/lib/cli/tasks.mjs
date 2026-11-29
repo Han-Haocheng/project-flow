@@ -65,10 +65,13 @@ export function readParentFlag(flags) {
   return tasks.normalizeParentInput(raw)
 }
 
-// ------------------------------------------- 远程 issue（M1 / T-20261129191458）
+// ------------------------------------------- 远程 issue（M1 / T-20261129202339）
 //
 // opt-in：显式 `--remote`，或项目契约写了 `tasks.source='remote'`。默认不启用，
 // 所以既有 add/list/show 的行为完全不变。
+//
+// 任务推进**必须在线**（用户 2026-11-29 决定）：没有 pending 缓冲、没有离线同步命令。
+// add --remote 直接建 issue，建成才写卡；任何失败都回滚本次新建的卡并报错 exit 4。
 
 /** 是否走远程真源（每命令显式开关，加项目级 `tasks.source='remote'` 兜底）。 */
 function wantsRemote(flags, contract) {
@@ -94,19 +97,31 @@ function requireRemoteOnline(ctx, contract) {
   }
 }
 
-/** add 的即时提交：离线只提示已存本地（仍 exit 0）；权限失败报错但 pending 保留。 */
+/**
+ * add 的即时提交：**直接建 issue**，建成才写卡。
+ *
+ * 失败语义（用户 2026-11-29 决定，无离线缓冲）：
+ *   - 建 issue 失败（离线/凭据/其它）→ core 回滚刚建的卡，这里统一报 exit 4，
+ *     文案点明「任务真源在远程 issue，需要联网；本地不缓存（设计如此）」；
+ *   - 写卡失败 → core 关闭刚建的 issue 并评论说明（不留孤儿），同样回滚卡后报错。
+ */
 function submitToRemote(ctx, contract, record) {
   let result
   try {
     result = remote.submitTask(ctx.root, contract, record, remoteOptionsOf(ctx.flags))
   } catch (error) {
     const kind = typeof error?.kind === 'string' ? error.kind : 'io'
+    const detail = String(error?.message ?? error)
     throw new CliError(
       'io',
-      String(error?.message ?? error) + '\n任务已存本地 pending（不会丢）；修复后运行 flow sync 提交（错误类型：' + kind + '）',
+      detail + '（错误类型：' + kind + '）\n本次没有留下任何本地记录：任务卡已回滚，也没有 pending 缓冲（设计如此）。',
     )
   }
-  if (!ctx.json) out('  ' + result.message)
+  if (!ctx.json) {
+    const where = [result.remote.owner, result.remote.repo].filter((part) => part !== '').join('/')
+    out('  已建成远程 issue #' + String(result.remote.number) + '（' + result.remote.provider + (where === '' ? '' : ' ' + where) + '）')
+    if (result.url !== '') out('  ' + result.url)
+  }
   return tasks.getTask(ctx.root, contract, record.id)
 }
 
@@ -336,7 +351,7 @@ export async function cmdTask(ctx, sub) {
     /* 建卡即开线（--branch）暂不与 --remote 组合：分支/工作树是本地事实，远程提交与它
        不是一回事，混在一起会让回滚语义变复杂（本卡不做）。这里只提示，不静默丢。 */
     if (wantsRemote(flags, contract)) {
-      collectWarnings(['remote-skipped: --branch 建卡即开线的路径暂不与 --remote 组合；本次只写本地卡，需要时单独 flow sync 另建 pending'])
+      collectWarnings(['remote-skipped: --branch 建卡即开线的路径暂不与 --remote 组合；本次只写本地卡（远程 issue 需人工补建，没有离线缓冲）'])
     }
     return created
   }

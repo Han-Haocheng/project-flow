@@ -114,11 +114,12 @@ export {
   withLock,
 } from './store/contract.mjs'
 
-// ------------------------------------------------------ remote issue（M1）
+// ------------------------------------------------------ remote issue（M1 收窄）
 //
-// 任务真源搬到远程 issue 的传输层（M1 / T-20261129191458）：adapter 接口与两个实现、
-// pending 缓冲、sync 编排。默认路径（tasks.source=json、不带 --remote）不调用它们，
-// 所以既有项目行为不变。
+// 任务真源搬到远程 issue 的传输层（M1 / T-20261129202339）：adapter 接口与两个实现、
+// 「建卡即建 issue」的直接提交与连通性门。默认路径（tasks.source=json、不带 --remote）
+// 不调用它们，所以既有项目行为不变。离线缓冲（pending outbox 与同步命令）已按用户
+// 2026-11-29 决定整套删除——任务推进必须在线，本地不缓存。
 export {
   REMOTE_ERROR_KINDS,
   RemoteError,
@@ -142,25 +143,10 @@ export {
   TASK_UUID_RE,
   PROBE_UUID,
   pingAdapter,
-  PENDING_DIRNAME,
-  pendingDir,
-  pendingDirOf,
-  newPendingUuid,
-  normalizePendingRecord,
-  buildPendingRecord,
-  listPending,
-  readPending,
-  writePending,
-  updatePending,
-  removePending,
   NEEDS_NETWORK_MESSAGE,
-  formatAge,
+  NEEDS_ONLINE_MESSAGE,
   issueBodyOf,
-  enqueueTask,
   submitTask,
-  syncPending,
-  describeSyncFailures,
-  pendingStatusOf,
   assertRemoteReachable,
 } from './remote/index.mjs'
 
