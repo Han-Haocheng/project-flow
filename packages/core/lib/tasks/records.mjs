@@ -72,6 +72,8 @@ const TASK_CREATE_KEYS = Object.freeze([
   'acceptance', 'checkpoints', 'experiment', 'parent', 'stage', 'source', 'team',
   'veto', 'decision', 'created_at', 'updated_at', 'done_at', 'archived_at',
   'cancelReason', 'cancelled_at', 'mergedInto', 'mount', 'analysis', 'review',
+  // M1（T-20261129191458）：远程 issue 链接与同步态。
+  'remote', 'syncState',
 ])
 
 /**
@@ -108,6 +110,10 @@ const TASK_UPDATABLE_KEYS = Object.freeze([
      It is on this list because the core patch path is the single writer; it is
      NOT on the tool whitelist, so a session cannot rewrite the link. */
   'team',
+  /* 远程 issue 链接（M1 / T-20261129191458）：`remote` 只由 `recordTaskRemote` 写、
+     `syncState` 只由 `recordTaskRemote`/`markTaskSyncState` 写。写路径是 core 的单一
+     写者；CLI 没有对应参数、工具白名单也没有它们，所以会话不能手写「我已经同步过了」。 */
+  'remote', 'syncState',
 ])
 
 /**
@@ -523,6 +529,46 @@ export function recordTaskVerification(root, contract, id, input) {
     steps: Array.isArray(value.steps) ? value.steps : [],
   }
   return updateTask(root, contract, id, { verification: record })
+}
+
+// ------------------------------------- 远程 issue 链接（M1 / T-20261129191458）
+
+/** 同步态：pending（已排本地缓冲）/ linked（远端已有编号）/ failed（最后一次提交失败）。 */
+export const TASK_SYNC_STATES = Object.freeze(['pending', 'linked', 'failed'])
+
+/** `remote` 形状校验（唯一写入口 recordTaskRemote 调用）。 */
+function normalizeTaskRemote(value) {
+  if (isPlainObject(value) === false) throw invalid('remote must be an object {provider, owner, repo, number}')
+  const provider = requireText(value.provider, 'remote.provider')
+  const owner = optionalText(value.owner, 'remote.owner', '').trim()
+  const repo = optionalText(value.repo, 'remote.repo', '').trim()
+  if (Number.isInteger(value.number) === false || value.number < 1) {
+    throw invalid('remote.number must be a positive integer')
+  }
+  return { provider, owner, repo, number: value.number }
+}
+
+/**
+ * 把远程 issue 编号写进任务卡：`remote` + `syncState`。
+ *
+ * 只有在**拿到编号之后**才调用（拿到编号 → 写卡 → 最后删 pending）；`syncState`
+ * 缺省 `linked`，排队/失败态走 `markTaskSyncState`。
+ */
+export function recordTaskRemote(root, contract, id, remote, options = {}) {
+  const link = normalizeTaskRemote(remote)
+  const state = isPlainObject(options) && options.syncState !== undefined ? options.syncState : 'linked'
+  if (TASK_SYNC_STATES.includes(state) === false) {
+    throw invalid(`syncState must be one of ${TASK_SYNC_STATES.join(', ')}`)
+  }
+  return updateTask(root, contract, id, { remote: link, syncState: state })
+}
+
+/** 只改同步态（pending/failed/linked），不动已有 `remote`。 */
+export function markTaskSyncState(root, contract, id, state) {
+  if (TASK_SYNC_STATES.includes(state) === false) {
+    throw invalid(`syncState must be one of ${TASK_SYNC_STATES.join(', ')}`)
+  }
+  return updateTask(root, contract, id, { syncState: state })
 }
 
 // ------------------------------------------------- task mount (2026-11-13 T-20261113165239)
@@ -1960,6 +2006,24 @@ function validateTaskFields(record) {
     }
   } else if (record.team === null) {
     record.team = null
+  }
+  /* `remote`/`syncState`（M1 / T-20261129191458）：任务真源在远程 issue 时的链接与同步态。
+     `remote` = {provider, owner, repo, number}，`syncState` = pending|linked|failed。
+     两者都是系统维护字段，只能经 `recordTaskRemote` / `markTaskSyncState` 写；老记录
+     两者缺省，读投影不补——「没有远程链接」是真实的旧事实。 */
+  if (record.remote !== undefined) {
+    record.remote = record.remote === null ? null : normalizeTaskRemote(record.remote)
+  }
+  if (record.syncState !== undefined) {
+    if (record.syncState === null) {
+      record.syncState = null
+    } else {
+      const state = typeof record.syncState === 'string' ? record.syncState.trim() : ''
+      if (TASK_SYNC_STATES.includes(state) === false) {
+        throw invalid(`syncState must be one of ${TASK_SYNC_STATES.join(', ')} or null`)
+      }
+      record.syncState = state
+    }
   }
   // `veto` (P4) records an analysis rejection: `{by:'analysis', reason, at}`.
   // Updatable because a task created before the rejection gets it later; the

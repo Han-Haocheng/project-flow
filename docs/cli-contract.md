@@ -110,6 +110,7 @@ stderr 只在极少数非契约场景出现（见 §8）。
 | flow task analysis | 记录 task（追加 analysis[]；CLI 形态 `flow task analysis set`） |
 | flow task review | 记录 task（追加 review[]；role=reviewer；CLI 形态 `flow task review set`） |
 | flow task dispatch-list | 数组<记录 dispatchOrder>（含 taskId·claim·round/attempt；可选 --stale/--orphan/--session） |
+| flow sync | 联合（--status：对象（必填 count·oldest·items —— oldest 为空表示缓冲已清空，items[] 含 uuid/id/createdAt/attempts/lastError/ageMs/ageText）；同步：对象（必填 dryRun·provider·scanned·created·existing·failed·kept·failures{offline,auth,invalid,unsupported,io,other}·items[]（uuid/id/action=create|link|offline|failed，可选 number/error）；退出码：全部成功或仅 offline 失败 → 0，auth/invalid/unsupported/io 失败 → 4，--dry-run 恒 0）） |
 | flow config get | 对象（key·value（未设置 null）·revision）；key 支持 dispatch.auto / dispatch.presets / dispatch.presets.<role> |
 | flow config set | 对象（key·before·after·revision·audit{at,actor,key,from,to,reason?}）；dispatch.presets 值为 JSON 对象，单角色值为 1–40 位字母数字连字符或空串 |
 | flow config explain | 对象（key·value·source=project|legacy-config|settings|default）；presets 无值时 value=null·source=default |
@@ -339,6 +340,7 @@ simple 三命令另有同构插件工具 `flow_new` / `flow_done` / `flow_list`�
 
 | 契约版本 | 日期 | 变更 |
 |---|---|---|
+| 1 | 2026-11-29 | 任务真源搬到远程 issue 的传输层（T-20261129191458 / M1）：新增 `flow sync`（`--status` 报 pending 数量与最老一条时长、`--dry-run` 只查不建；先按 body 幂等标记 `<!-- flow:task=<uuid> -->` 查重再建，拿到编号后写任务卡 `remote{provider,owner,repo,number}`+`syncState` 才删 pending）。`task add/list/show` 增可选 `--remote/--adapter/--repo`（opt-in，默认行为不变）；记录 task 追加可选 `remote`/`syncState`。纯增命令与可选字段，schemaVersion 不变；当前 103 条 |
 | 1 | 2026-11-28 | `flow desc build` 三守卫（T-20261128131947）：非主工作树拒绝、剪枝/清空语义前自动 backup（`--force` 跳过并显著提示）、语义只填不改（`--reset-semantics` 才重置且强制先备份）。纯增可选字段 backup/backupSkipped/semanticsPreserved/semanticsReset，schemaVersion 不变 |
 | 1 | 2026-11-28 | `flow worktree adopt`（T-20261128085512）：登记既有分支、幂等（重复登记只更新 base，不追加记录），形状为 worktree 对象 + adopted/alreadyRegistered/updated；`TASK.source` 形状拆成 union（捕获来源 / 建卡 git 绑定 `line={branch,base}`）。纯增命令与可选字段，schemaVersion 不变；当前 102 条 |
 | 1 | 2026-11-21 | `flow doctor` 追加可选 `consistency` 段（T-20261121181318 规则互斥只读检测：A/B 在 conflicts、C 在 sequenceSensitivity，undetermined 表示前提求不出；warn 语义，不改变 ok/退出码）。纯增字段，schemaVersion 不变 |

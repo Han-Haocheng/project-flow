@@ -81,6 +81,9 @@ export {
   taskRevision,
   taskRevisionOf,
   updateTask,
+  TASK_SYNC_STATES,
+  recordTaskRemote,
+  markTaskSyncState,
 } from './tasks/records.mjs'
 export {
   HEARTBEAT_SCHEMA,
@@ -110,6 +113,56 @@ export {
   storePaths,
   withLock,
 } from './store/contract.mjs'
+
+// ------------------------------------------------------ remote issue（M1）
+//
+// 任务真源搬到远程 issue 的传输层（M1 / T-20261129191458）：adapter 接口与两个实现、
+// pending 缓冲、sync 编排。默认路径（tasks.source=json、不带 --remote）不调用它们，
+// 所以既有项目行为不变。
+export {
+  REMOTE_ERROR_KINDS,
+  RemoteError,
+  OfflineError,
+  asRemoteError,
+  classifyRemoteFailure,
+  registerAdapter,
+  adapterNames,
+  createAdapter,
+  createAdapterFor,
+  isAdapter,
+  parseRemoteUrl,
+  readOriginUrl,
+  detectRemote,
+  remoteModeOf,
+  assertTaskUuid,
+  taskMarker,
+  markerUuidOf,
+  bodyHasMarker,
+  TASK_MARKER_PREFIX,
+  TASK_UUID_RE,
+  PROBE_UUID,
+  pingAdapter,
+  PENDING_DIRNAME,
+  pendingDir,
+  pendingDirOf,
+  newPendingUuid,
+  normalizePendingRecord,
+  buildPendingRecord,
+  listPending,
+  readPending,
+  writePending,
+  updatePending,
+  removePending,
+  NEEDS_NETWORK_MESSAGE,
+  formatAge,
+  issueBodyOf,
+  enqueueTask,
+  submitTask,
+  syncPending,
+  describeSyncFailures,
+  pendingStatusOf,
+  assertRemoteReachable,
+} from './remote/index.mjs'
 
 // ---------------------------------------------------------------- decisions
 //

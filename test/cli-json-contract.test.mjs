@@ -372,6 +372,9 @@ test('契约形状：每条命令真实 --json 输出都符合登记形状', () 
   expect('task.sweep', ['task', 'sweep', '--dry-run'])
   expect('task.link', ['task', 'link', taskId, '--team', 'B-1'])
   expect('task.unlink', ['task', 'unlink', taskId])
+  /* T-20261129191458：M1 远程同步面（--status 只读缓冲；空缓冲的 sync 是 no-op）。 */
+  expect('sync', ['sync', '--status'])
+  expect('sync', ['sync', '--dry-run'])
 
   expect('gate.list', ['gate', 'list'])
   expect('gate.show', ['gate', 'show', 'precommit'])
@@ -531,6 +534,37 @@ function patchTaskRecord(root, id, patch) {
   Object.assign(record, patch)
   fs.writeFileSync(file, JSON.stringify(record, null, 1))
 }
+
+test('task.show：remote/syncState 在未绑定、null、已绑定三种形态下都符合契约', () => {
+  const root = tempRoot('task-remote')
+  initProject(root, { name: 'tr' })
+  const added = run(root, ['task', 'add', '--title', 'T', '--type', 'feat', '--json'])
+  assert.equal(added.code, 0, added.stderr)
+  const id = added.json.data.id
+
+  // ① 未绑定（老记录）：两个字段都不出现，形状仍合法。
+  const plain = run(root, ['task', 'show', id, '--json'])
+  assert.equal(plain.code, 0, plain.stderr)
+  assert.deepEqual(validateInvocation('task.show', plain.json), [])
+  assert.equal(plain.json.data.remote, undefined, '未绑定：remote 不出现')
+  assert.equal(plain.json.data.syncState, undefined, '未绑定：syncState 不出现')
+
+  // ② 排队中：remote 显式为 null，syncState=pending。
+  patchTaskRecord(root, id, { remote: null, syncState: 'pending' })
+  const queued = run(root, ['task', 'show', id, '--json'])
+  assert.deepEqual(validateInvocation('task.show', queued.json), [])
+  assert.equal(queued.json.data.remote, null, 'remote 允许显式 null（还没拿到编号）')
+  assert.equal(queued.json.data.syncState, 'pending')
+
+  // ③ 已绑定：local adapter 真跑一遍（不触网），remote 四字段 + syncState=linked。
+  const bound = run(root, ['task', 'add', '--title', 'R', '--type', 'feat', '--remote', '--adapter', 'local', '--json'])
+  assert.equal(bound.code, 0, bound.stderr)
+  const linked = run(root, ['task', 'show', bound.json.data.id, '--json'])
+  assert.deepEqual(validateInvocation('task.show', linked.json), [])
+  assert.deepEqual(Object.keys(linked.json.data.remote).sort(), ['number', 'owner', 'provider', 'repo'])
+  assert.equal(linked.json.data.remote.number, 1)
+  assert.equal(linked.json.data.syncState, 'linked')
+})
 
 test('task.verify：带可执行验收时返回执行明细 + verification 回执（通过/失败两种信封）', () => {
   const root = tempRoot('verify')

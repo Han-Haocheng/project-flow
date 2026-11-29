@@ -18,6 +18,7 @@ export {
   gates,
   heartbeats,
   intents,
+  remote,
   runner,
   tasks,
   warnings,

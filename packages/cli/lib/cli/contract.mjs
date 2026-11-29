@@ -348,6 +348,10 @@ const TASK = obj(
         syncedAt: str(),
       }),
     ),
+    /* 远程 issue 链接（M1 / T-20261129191458）：任务真源在远程时的编号与同步态。
+       两者都只在拿到编号后由 core 写入，老记录缺省。 */
+    remote: maybe(obj({ provider: str(), owner: str(), repo: str(), number: int() })),
+    syncState: maybe(enumOf(['pending', 'linked', 'failed'])),
     source: maybe(TASK_SOURCE),
     veto: maybe(obj({ by: str(), reason: str(), at: str() })),
     decision: maybe(str()),
@@ -435,6 +439,8 @@ const TASK = obj(
       'cancelled_at',
       'mergedInto',
       'openDecisions',
+      'remote',
+      'syncState',
     ],
   },
 )
@@ -1261,6 +1267,39 @@ export const DATA_SHAPES = Object.freeze({
   'exp.rm': obj({ id: str(), removed: bool() }),
 
   'task.list': arr(ref('task')),
+  /* M1（T-20261129191458）：`flow sync` 两个分支——--status 的缓冲状态，
+     与一轮同步的结果（dry-run 只报计划）。 */
+  sync: union(
+    obj(
+      {
+        count: int(),
+        oldest: maybe(obj({ uuid: str(), id: str(), createdAt: str(), ageMs: int(), ageText: str() })),
+        items: arr(
+          obj({ uuid: str(), id: str(), createdAt: str(), attempts: int(), lastError: str(), ageMs: int(), ageText: str() }),
+        ),
+      },
+      { note: 'flow sync --status：pending 数量与最老一条时长（不触网）' },
+    ),
+    obj(
+      {
+        dryRun: bool(),
+        provider: str(),
+        scanned: int(),
+        created: int(),
+        existing: int(),
+        failed: int(),
+        kept: int(),
+        failures: obj({ offline: int(), auth: int(), invalid: int(), unsupported: int(), io: int(), other: int() }),
+        items: arr(
+          obj(
+            { uuid: str(), id: str(), action: enumOf(['create', 'link', 'offline', 'failed']), number: maybe(int()), error: maybe(str()) },
+            { optional: ['number', 'error'] },
+          ),
+        ),
+      },
+      { note: 'flow sync：一轮同步结果（dryRun 时只报计划，不写盘）' },
+    ),
+  ),
   'task.show': ref('task'),
   'task.add': ref('task'),
   'task.update': ref('task'),
