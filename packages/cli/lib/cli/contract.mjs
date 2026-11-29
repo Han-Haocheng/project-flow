@@ -983,6 +983,27 @@ const CHECK_DESCRIPTION = obj({
   warnings: arr(obj({ kind: str(), path: str(), detail: str(), hint: str(), level: str() }, { open: true })),
 })
 
+/** `flow check issue-drift`（M2-lite / T-20261129212045）：只报告不改卡。 */
+const CHECK_ISSUE_DRIFT = obj({
+  check: str(),
+  exitCode: int(),
+  stdout: str(),
+  stderr: str(),
+  durationMs: int(),
+  scanned: int(),
+  drift: arr(obj({ id: str(), number: int(), field: enumOf(['state', 'title']), local: str(), remote: str() })),
+  errors: arr(obj({ id: str(), number: int(), kind: str(), message: str() })),
+})
+
+/** `flow task done` 的远端校验回执（无 remote 时两键都省略：旧路径行为不变）。 */
+const REMOTE_CHECK = obj(
+  {
+    issue: maybe(obj({ number: int(), state: str(), closed: bool() })),
+    pr: maybe(obj({ number: int(), state: str(), merged: bool() })),
+  },
+  { optional: ['issue', 'pr'], note: 'task done 的远端校验回执；无 remote 时整体是空对象' },
+)
+
 const DESC_STATUS = obj({
   established: bool(),
   name: maybe(str()),
@@ -1281,6 +1302,8 @@ export const DATA_SHAPES = Object.freeze({
     dispatch: maybe(obj({ role: enumOf(['analyzer', 'implementer', 'reviewer']), owner: str(), from: str(), to: str(), artifact: maybe(ANY) }, { open: true })),
   }), { required: TASK.required, optional: ['dispatch'] }),
   'task.review': ref('task'),
+  // M2-lite：收口 + 远端校验回执（issue 关闭状态 / PR merged），记录形状不变。
+  'task.done': obj(Object.assign({}, TASK.fields, { remoteCheck: REMOTE_CHECK }), { required: TASK.required }),
   'decision.update': ref('decision'),
   'config.get': CONFIG_VALUE,
   'config.set': CONFIG_WRITE_RESULT,
@@ -1503,6 +1526,7 @@ export const DATA_SHAPES = Object.freeze({
   'check.experiments': CHECK_EXPERIMENTS,
   'check.tasks': CHECK_TASKS,
   'check.description': CHECK_DESCRIPTION,
+  'check.issue-drift': CHECK_ISSUE_DRIFT,
 })
 
 /**

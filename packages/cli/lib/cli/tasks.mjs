@@ -97,6 +97,45 @@ function requireRemoteOnline(ctx, contract) {
   }
 }
 
+// ------------------------------------------- 远端校验（M2-lite / T-20261129212045）
+//
+// 「合并即关闭」：卡收口时远端必须跟着走。三条纪律：
+//   1. 关闭/读取一律 `gh api` REST（`gh issue close` 走 GraphQL，真机连续 504）；
+//   2. 校验失败**不放行**——离线/凭据/PR 没合并都 exit 4，卡一字不动；
+//   3. `RemoteError.kind` 必须进文案：offline 等网络、auth 修凭据、not-found 补 issue。
+
+/**
+ * 远端校验失败 → CLI 错误。离线/凭据/不存在都是 **exit 4**（io）；
+ * 只有 adapter 配置非法（kind=invalid）是 exit 2，那是用法/配置错误不是网络问题。
+ */
+function remoteCheckFailure(error) {
+  const kind = typeof error?.kind === 'string' && error.kind !== '' ? error.kind : 'io'
+  const message = error instanceof Error ? error.message : String(error)
+  const code = kind === 'invalid' ? 'invalid' : 'io'
+  return new CliError(code, '远端校验失败（' + kind + '）：' + message + '；卡没有动，校验失败不放行')
+}
+
+/** `--pr <n>`：正整数；其余是用法错误。 */
+function readPrNumber(flags) {
+  const raw = readString(flags, 'pr')
+  if (raw === undefined) return undefined
+  const number = Number(raw)
+  if (Number.isInteger(number) === false || number <= 0) {
+    throw new CliError('usage', '--pr 需要正整数 PR 编号：' + raw)
+  }
+  return number
+}
+
+/** 卡上的 `remote` 投影；拿不到合法编号视为「没有远程」（与 core 的漂移检查同口径）。 */
+function taskRemoteLinkOf(record) {
+  const value = record?.remote
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return null
+  const number = Number(value.number)
+  if (Number.isInteger(number) === false || number <= 0) return null
+  const text = (item) => (typeof item === 'string' ? item.trim() : '')
+  return { provider: text(value.provider), owner: text(value.owner), repo: text(value.repo), number }
+}
+
 /**
  * add 的即时提交：**直接建 issue**，建成才写卡。
  *
@@ -126,7 +165,7 @@ function submitToRemote(ctx, contract, record) {
 }
 
 /** 会写台账的子命令：跑一次 intent 恢复扫描（多步写崩溃后的补偿入口）。 */
-const TASK_WRITE_SUBS = new Set(['add', 'update', 'claim', 'release', 'art', 'dispatch-queue', 'dispatch-ack', 'dispatch-close', 'archive', 'sweep', 'normalize', 'link', 'unlink', 'rm'])
+const TASK_WRITE_SUBS = new Set(['add', 'update', 'done', 'claim', 'release', 'art', 'dispatch-queue', 'dispatch-ack', 'dispatch-close', 'archive', 'sweep', 'normalize', 'link', 'unlink', 'rm'])
 
 /**
  * 任务域写原语的惰性加载入口（claim/release/art/dispatch-*）。
@@ -191,7 +230,7 @@ export async function cmdTask(ctx, sub) {
   if (!sub) {
     throw new CliError(
       'usage',
-      '用法: flow task <list|show|next|verify|add|update|claim|release|art|dispatch-queue|dispatch-ack|dispatch-close|dispatch-list|archive|sweep|normalize|link|unlink|rm>',
+      '用法: flow task <list|show|next|verify|add|update|done|claim|release|art|dispatch-queue|dispatch-ack|dispatch-close|dispatch-list|archive|sweep|normalize|link|unlink|rm>',
     )
   }
   const contract = loadContractFor(ctx, ctx.root)
@@ -490,6 +529,108 @@ export async function cmdTask(ctx, sub) {
     const record = await tasks.updateTask(ctx.root, contract, id, patch, writeOptions)
     if (!ctx.json) out(`已更新任务 ${record.id}  ${record.status || '-'}  ${record.title}`)
     return record
+  }
+
+  /* M2-lite（T-20261129212045）：「把这张卡收口」的单一入口。
+     无 remote → 就是 `task update <id> --stage done`，行为一字不变（既有 archived
+     卡不受影响）；有 remote → 先只读校验远端，再写本地卡，最后关闭 issue。
+     任何远程失败都 exit 4 且**本地一字未动**：校验失败不放行。 */
+  if (sub === 'done') {
+    const id = requireString(flags, 'id', '用法: flow task done <id> [--pr <number>]')
+    const prNumber = readPrNumber(flags)
+    const current = await tasks.getTask(ctx.root, contract, id)
+    const link = taskRemoteLinkOf(current)
+    const remoteCheck = {}
+    let adapter = null
+    let issueState = ''
+
+    if (link === null) {
+      if (prNumber !== undefined) {
+        throw new CliError(
+          'io',
+          '这张卡没有 remote（没有对应的远程 issue），无法校验 PR #' + prNumber + '：要么先 `task add --remote`，要么去掉 --pr',
+        )
+      }
+    } else {
+      const explicit = remoteOptionsOf(flags)
+      /* 默认跟随卡上的 remote（provider/owner/repo）；显式 --adapter/--repo 才覆盖。 */
+      const adapterOptions = {
+        contract,
+        adapterName: explicit.adapterName === undefined ? link.provider || undefined : explicit.adapterName,
+        owner: explicit.owner === undefined ? link.owner || undefined : explicit.owner,
+        repo: explicit.repo === undefined ? link.repo || undefined : explicit.repo,
+      }
+      let issue
+      try {
+        adapter = remote.createAdapterFor(ctx.root, adapterOptions)
+        issue = adapter.getIssue({ number: link.number })
+      } catch (error) {
+        throw remoteCheckFailure(error)
+      }
+      issueState = typeof issue?.state === 'string' ? issue.state : ''
+      /* --pr 必须在关闭 issue **之前**验：PR 没合并就先把 issue 关了，等于用一次远端
+         写把「没合完」记成「合完了」，事后再怎么查都补不回来。 */
+      if (prNumber !== undefined) {
+        let pr
+        try {
+          pr = adapter.getPullRequest({ number: prNumber })
+        } catch (error) {
+          throw remoteCheckFailure(error)
+        }
+        if (pr === null || typeof pr !== 'object' || pr.merged !== true) {
+          const state = typeof pr?.state === 'string' && pr.state !== '' ? pr.state : 'unknown'
+          const extra = pr?.unsupported === true ? '；adapter ' + link.provider + ' 没有 PR 概念' : ''
+          throw new CliError(
+            'io',
+            'PR #' + prNumber + ' 未合并（state=' + state + '）' + extra + '；卡没有动，合并后再跑 task done',
+          )
+        }
+        remoteCheck.pr = { number: prNumber, state: String(pr.state ?? ''), merged: true }
+      }
+    }
+
+    /* 本地收口：与 `task update --stage done` 同一条写路径、同一组门（acceptance /
+       派工 / 交接产物）；CLI 是用户路径，交接产物门按硬门执行。 */
+    const noDispatch = flags['no-dispatch'] === true
+    const reason = readString(flags, 'reason')
+    if (noDispatch && (reason === undefined || reason.trim() === '')) {
+      throw new CliError('usage', 'task done --no-dispatch 必须同时给 --reason <原因>（覆盖审查回执要留痕）')
+    }
+    const noArtifact = readString(flags, 'no-artifact')
+    const actorRole = readString(flags, 'role')
+    const updated = await tasks.updateTask(ctx.root, contract, id, { stage: 'done' }, {
+      artifactGate: 'hard',
+      ...(actorRole === undefined ? {} : { actorRole }),
+      ...(reason === undefined ? {} : { reason }),
+      ...(noArtifact === undefined ? {} : { noArtifact }),
+      ...(noDispatch ? { noDispatch: true, dispatchReason: reason.trim() } : {}),
+    })
+
+    /* 最后才关闭 issue：本地写失败时远端一字未动；关闭失败时卡已 done 而 issue 还开着
+       ——那正是 `check issue-drift` 要报的漂移，重跑 task done 幂等收敛。 */
+    if (adapter !== null) {
+      if (issueState.toLowerCase() === 'closed') {
+        remoteCheck.issue = { number: link.number, state: issueState, closed: true }
+        if (!ctx.json) out('issue #' + link.number + ' 已是 closed（跳过）')
+      } else {
+        try {
+          const closed = adapter.closeIssue({ number: link.number })
+          issueState = typeof closed?.state === 'string' && closed.state !== '' ? closed.state : 'closed'
+        } catch (error) {
+          const kind = typeof error?.kind === 'string' && error.kind !== '' ? error.kind : 'io'
+          const message = error instanceof Error ? error.message : String(error)
+          throw new CliError(
+            'io',
+            '任务已收口，但关闭 issue #' + link.number + ' 失败（' + kind + '）：' + message + '；重跑 task done 幂等重试',
+          )
+        }
+        remoteCheck.issue = { number: link.number, state: issueState, closed: true }
+        if (!ctx.json) out('已关闭 issue #' + link.number)
+      }
+    }
+
+    if (!ctx.json) out('已完成任务 ' + updated.id + '  ' + (updated.status || '-') + '  ' + updated.title)
+    return { ...updated, remoteCheck }
   }
 
   if (sub === 'analysis' || sub === 'review') {

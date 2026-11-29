@@ -47,6 +47,11 @@ export const USAGE = `project-flow CLI（schema 2）
            [--stage <s>] [--owner O] [--notes N] [--experiment E-id] [--parent T-id]
   task update <id> [--title T] [--type <t>] [--status draft|active|done|archived|cancelled]
            [--stage <s>] [--owner O] [--notes N] [--experiment E-id] [--parent T-id]
+  task done <id> [--pr <n>] [--reason R] [--no-dispatch] [--no-artifact R]
+          收口这张卡：没有 remote 时等价于 task update <id> --stage done（行为一字不变）；
+          有 remote 时先校验远端——issue 还开着就关闭（REST PATCH：gh issue close 走
+          GraphQL，真机实测连续 504），--pr 要求该 PR 的 merged 为 true，否则 exit 4；
+          离线/凭据失败同样 exit 4，**校验失败不放行**（卡一字不动）。
           type 必填（add）：feat|fix|docs|style|refactor|perf|test|chore|build|ci（commit 类型）
           stage（可选）：created|queued-analysis|analyzing|queued-implementation|implementing|
            queued-review|reviewing|done|archived|cancelled；写 stage 时 status 自动派生（见 CONTRACT §3.2.1）；
@@ -158,11 +163,14 @@ export const USAGE = `project-flow CLI（schema 2）
   check decisions | check experiments
   check tasks [--type-map <file.json>]
   check description [--task <T-id>] [--strict]
+  check issue-drift
   check state [--file <path>]
   check doc --file <path> --type task|design|incident|release
   check decisions                内置检查：阻塞决策命中暂存文件时失败（core 实现）
   check tasks                    内置检查：旧任务记录未归一（残留 goal 键 / 缺 type）时失败
   check description              内置检查：描述台账漂移（缺记录/陈旧 hash/成员/模块边/语义）时失败
+  check issue-drift              内置检查：未完成卡的远程 issue 与本地卡漂移（远程 CLOSED 而本地
+           未 done / 标题不同）时失败；只报告不改卡（改卡走 task done）
 
   心跳只面向主会话（同一项目的多个主会话互相避让）：子会话不登记心跳，
   在子会话里运行 heartbeat start/update/end 会被明确拒绝；list/status 只读，
