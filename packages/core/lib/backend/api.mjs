@@ -48,6 +48,22 @@ class CoreUnavailableFlowError extends Error {
   }
 }
 
+/** core 缺失时的 RemoteError/OfflineError 兜底（只保证 name/kind 可判，调用即失败见 member）。 */
+class RemoteUnavailableError extends Error {
+  constructor(kind, message) {
+    super(String(message))
+    this.name = 'RemoteError'
+    this.kind = typeof kind === 'string' ? kind : 'io'
+    this.provider = ''
+  }
+}
+class OfflineUnavailableError extends RemoteUnavailableError {
+  constructor(message) {
+    super('offline', message)
+    this.name = 'OfflineError'
+  }
+}
+
 /** 与 core 同一个 FlowError 类（adapter 的 `instanceof` 判定不能换成副本）；缺失时用兜底类。 */
 export const FlowError = CORE_AVAILABLE ? core.FlowError : CoreUnavailableFlowError
 
@@ -135,6 +151,17 @@ const DESCRIPTION_MEMBERS = [
 ]
 const CHECK_MEMBERS = ['checkDecisions', 'checkExperiments', 'checkDescription']
 const RUNNER_MEMBERS = ['runStep']
+/* 远程 issue 层（M1 / T-20261129191458）：只转发 core 的原函数；类与常量单列（见
+   `remote` 命名空间），缺成员时按版本错配抛，不静默降级。 */
+const REMOTE_MEMBERS = [
+  'adapterNames', 'registerAdapter', 'createAdapter', 'createAdapterFor', 'isAdapter',
+  'parseRemoteUrl', 'readOriginUrl', 'detectRemote', 'remoteModeOf',
+  'assertTaskUuid', 'taskMarker', 'markerUuidOf', 'bodyHasMarker', 'pingAdapter',
+  'asRemoteError', 'classifyRemoteFailure',
+  'listPending', 'readPending', 'writePending', 'updatePending', 'removePending',
+  'syncPending', 'submitTask', 'enqueueTask', 'pendingStatusOf', 'assertRemoteReachable',
+  'formatAge', 'issueBodyOf', 'recordTaskRemote', 'markTaskSyncState',
+]
 
 /** 契约、初始化与只读聚合。 */
 export const contract = Object.freeze({ ...members(CONTRACT_MEMBERS), initialized })
@@ -180,6 +207,14 @@ export const checks = Object.freeze(members(CHECK_MEMBERS))
 /** 门禁步骤执行（verify 的 cmd 步骤）。 */
 export const runner = Object.freeze(members(RUNNER_MEMBERS))
 
+/** 远程 issue 层：adapter 注册/选择、pending 缓冲、sync 编排。 */
+export const remote = Object.freeze({
+  ...members(REMOTE_MEMBERS),
+  TASK_SYNC_STATES: CORE_AVAILABLE && Array.isArray(core.TASK_SYNC_STATES) ? core.TASK_SYNC_STATES : Object.freeze([]),
+  RemoteError: CORE_AVAILABLE && typeof core.RemoteError === 'function' ? core.RemoteError : RemoteUnavailableError,
+  OfflineError: CORE_AVAILABLE && typeof core.OfflineError === 'function' ? core.OfflineError : OfflineUnavailableError,
+})
+
 /** 描述台账的 enforce 模式清单（与 core 同一数组；降级为空表）。 */
 export const DESCRIPTION_ENFORCE_MODES = DESCRIPTION_ENFORCE_MODES_VALUE
 
@@ -187,4 +222,4 @@ export const DESCRIPTION_ENFORCE_MODES = DESCRIPTION_ENFORCE_MODES_VALUE
 export const TASK_TYPES = TASK_TYPES_VALUE
 
 /** 合并视图：命名空间与本地变量重名的文件（如 misc 的 `let tasks`）用 `api.tasks.x` 访问。 */
-export const api = Object.freeze({ contract, warnings, tasks, intents, gates, experiments, decisions, heartbeats, description, checks, runner })
+export const api = Object.freeze({ contract, warnings, tasks, intents, gates, experiments, decisions, heartbeats, description, checks, runner, remote })
