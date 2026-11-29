@@ -21,6 +21,7 @@ import {
   RemoteError,
   assertRemoteReachable,
   createAdapter,
+  describeSyncFailures,
   enqueueTask,
   formatAge,
   listPending,
@@ -107,6 +108,27 @@ function runCli(root, args) {
     json = null
   }
   return { code: result.status, stdout: result.stdout, stderr: result.stderr, json }
+}
+
+/**
+ * 假的 `gh`（放进 PATH 最前面）：用真实 github adapter 跑通「分类 → 退出码 → stderr 汇总」
+ * 全链路，但一次网络都不出。
+ */
+function fakeGhBin(stderrText, status = 1) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-ghbin-'))
+  TEMP_ROOTS.push(dir)
+  const file = path.join(dir, 'gh')
+  fs.writeFileSync(file, '#!/bin/sh\necho "' + stderrText + '" >&2\nexit ' + String(status) + '\n')
+  fs.chmodSync(file, 0o755)
+  return dir
+}
+
+/** 带 PATH 覆盖的 CLI 调用（gh 指向假实现）。 */
+function runCliWithPath(root, args, binDir) {
+  const env = { ...process.env, PATH: binDir + path.delimiter + String(process.env.PATH ?? '') }
+  delete env.DSH_SESSION_ID
+  const result = spawnSync(process.execPath, [BIN, '--root', root, ...args], { cwd: root, encoding: 'utf8', env })
+  return { code: result.status, stdout: result.stdout, stderr: result.stderr }
 }
 
 after(() => {
@@ -323,4 +345,54 @@ test('⑪ origin 解析：https / ssh / scp 三种写法归一到同一 owner/re
   assert.equal(parseRemoteUrl('https://gitlab.com/acme/flow.git').provider, 'gitlab.com')
   assert.equal(parseRemoteUrl('not-a-url'), null)
   assert.equal(parseRemoteUrl(''), null)
+})
+
+test('⑫ 失败分桶：离线不算致命，auth/io 计入 describeSyncFailures', () => {
+  const off = freshProject('bucket-offline')
+  const offTask = addTask(off.root, off.contract, { type: 'feat', title: '离线桶' })
+  enqueueTask(off.root, off.contract, offTask)
+  const offRun = syncPending(off.root, off.contract, { adapter: fakeRemote({ offline: true }).adapter })
+  assert.deepEqual(offRun.failures, { offline: 1, auth: 0, invalid: 0, unsupported: 0, io: 0, other: 0 })
+  assert.deepEqual(describeSyncFailures(offRun.failures), { total: 1, text: 'offline 1', fatal: 0 })
+
+  const au = freshProject('bucket-auth')
+  const auTask = addTask(au.root, au.contract, { type: 'feat', title: '凭据桶' })
+  enqueueTask(au.root, au.contract, auTask)
+  const auRun = syncPending(au.root, au.contract, { adapter: fakeRemote({ authFailed: true }).adapter })
+  assert.equal(auRun.failures.auth, 1)
+  assert.deepEqual(describeSyncFailures(auRun.failures), { total: 1, text: 'auth 1', fatal: 1 })
+  assert.deepEqual(describeSyncFailures({}), { total: 0, text: '', fatal: 0 })
+})
+
+test('⑬ CLI 退出码：offline→0、auth→4、io→4；--status 与 --dry-run 恒 0', () => {
+  const syncCase = (label, ghStderr, ghStatus, extraArgs = []) => {
+    const { root, contract } = freshProject('rc-' + label)
+    const task = addTask(root, contract, { type: 'feat', title: 'rc ' + label })
+    enqueueTask(root, contract, task)
+    const binDir = fakeGhBin(ghStderr, ghStatus)
+    const result = runCliWithPath(root, ['sync', '--adapter', 'github', '--repo', 'acme/flow', ...extraArgs], binDir)
+    return { ...result, root, pending: listPending(root, contract).length }
+  }
+
+  const offline = syncCase('offline', 'dial tcp: lookup api.github.com: no such host')
+  assert.equal(offline.code, 0, '离线只排队：exit 0')
+  assert.equal(offline.pending, 1, '离线 pending 必须保留')
+  assert.doesNotMatch(offline.stderr, /条待同步失败/)
+
+  const auth = syncCase('auth', 'HTTP 401: Bad credentials')
+  assert.equal(auth.code, 4, '凭据失败必须非 0')
+  assert.match(auth.stderr, /1 条待同步失败（原因：auth 1）/)
+  assert.equal(auth.pending, 1, '失败也要保留 pending')
+
+  const io = syncCase('io', 'unexpected transport failure')
+  assert.equal(io.code, 4, 'io 失败必须非 0')
+  assert.match(io.stderr, /（原因：io 1）/)
+
+  const statusRoot = freshProject('rc-status')
+  const status = runCli(statusRoot.root, ['sync', '--status'])
+  assert.equal(status.code, 0, '--status 只读，恒 0')
+
+  const dry = syncCase('dry', 'HTTP 401: Bad credentials', 1, ['--dry-run'])
+  assert.equal(dry.code, 0, '--dry-run 只查不建，恒 0（即使遇到 auth）')
+  assert.equal(dry.pending, 1, '--dry-run 不删 pending')
 })

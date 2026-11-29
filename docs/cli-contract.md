@@ -110,7 +110,7 @@ stderr 只在极少数非契约场景出现（见 §8）。
 | flow task analysis | 记录 task（追加 analysis[]；CLI 形态 `flow task analysis set`） |
 | flow task review | 记录 task（追加 review[]；role=reviewer；CLI 形态 `flow task review set`） |
 | flow task dispatch-list | 数组<记录 dispatchOrder>（含 taskId·claim·round/attempt；可选 --stale/--orphan/--session） |
-| flow sync | 联合（--status：对象（必填 count·oldest·items —— oldest 为空表示缓冲已清空，items[] 含 uuid/id/createdAt/attempts/lastError/ageMs/ageText）；同步：对象（必填 dryRun·provider·scanned·created·existing·failed·kept·items[]（uuid/id/action=create|link|offline|failed，可选 number/error））） |
+| flow sync | 联合（--status：对象（必填 count·oldest·items —— oldest 为空表示缓冲已清空，items[] 含 uuid/id/createdAt/attempts/lastError/ageMs/ageText）；同步：对象（必填 dryRun·provider·scanned·created·existing·failed·kept·failures{offline,auth,invalid,unsupported,io,other}·items[]（uuid/id/action=create|link|offline|failed，可选 number/error）；退出码：全部成功或仅 offline 失败 → 0，auth/invalid/unsupported/io 失败 → 4，--dry-run 恒 0）） |
 | flow config get | 对象（key·value（未设置 null）·revision）；key 支持 dispatch.auto / dispatch.presets / dispatch.presets.<role> |
 | flow config set | 对象（key·before·after·revision·audit{at,actor,key,from,to,reason?}）；dispatch.presets 值为 JSON 对象，单角色值为 1–40 位字母数字连字符或空串 |
 | flow config explain | 对象（key·value·source=project|legacy-config|settings|default）；presets 无值时 value=null·source=default |

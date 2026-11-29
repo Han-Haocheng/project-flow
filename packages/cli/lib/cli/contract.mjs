@@ -1289,6 +1289,7 @@ export const DATA_SHAPES = Object.freeze({
         existing: int(),
         failed: int(),
         kept: int(),
+        failures: obj({ offline: int(), auth: int(), invalid: int(), unsupported: int(), io: int(), other: int() }),
         items: arr(
           obj(
             { uuid: str(), id: str(), action: enumOf(['create', 'link', 'offline', 'failed']), number: maybe(int()), error: maybe(str()) },

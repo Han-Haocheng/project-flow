@@ -39,6 +39,38 @@ export function formatAge(ms) {
   return days + 'd' + (hours % 24 === 0 ? '' : ' ' + (hours % 24) + 'h')
 }
 
+/** 失败分桶：这五类是已知类别，其余（not-found/conflict/…）归 other。 */
+const FAILURE_KINDS = Object.freeze(['offline', 'auth', 'invalid', 'unsupported', 'io'])
+
+function emptyFailures() {
+  return { offline: 0, auth: 0, invalid: 0, unsupported: 0, io: 0, other: 0 }
+}
+
+function bucketOf(kind) {
+  return FAILURE_KINDS.includes(kind) ? kind : 'other'
+}
+
+/**
+ * 一轮同步的失败摘要（CLI 用它决定退出码与 stderr 那行汇总）。
+ *
+ * `fatal` = 需要人处理的数量：**离线不算**（等网络即可），其余都算。
+ * 返回 `{total, text, fatal}`；text 形如 `auth 2 / io 1`，只列非零类别。
+ */
+export function describeSyncFailures(failures) {
+  const counts = failures !== null && typeof failures === 'object' ? failures : {}
+  const parts = []
+  let total = 0
+  for (const kind of [...FAILURE_KINDS, 'other']) {
+    const count = Number(counts[kind]) || 0
+    if (count > 0) {
+      parts.push(kind + ' ' + count)
+      total += count
+    }
+  }
+  const offline = Number(counts.offline) || 0
+  return { total, text: parts.join(' / '), fatal: total - offline }
+}
+
 function ageMsOf(createdAt, now) {
   const parsed = Date.parse(typeof createdAt === 'string' ? createdAt : '')
   if (Number.isFinite(parsed) === false) return -1
@@ -168,12 +200,13 @@ export function syncPending(root, contract, options = {}) {
   const dryRun = options !== null && typeof options === 'object' && options.dryRun === true
   const entries = listPending(root, contract)
   if (entries.length === 0) {
-    return { dryRun, provider: '', scanned: 0, created: 0, existing: 0, failed: 0, kept: 0, items: [] }
+    return { dryRun, provider: '', scanned: 0, created: 0, existing: 0, failed: 0, kept: 0, failures: emptyFailures(), items: [] }
   }
   const adapter = createAdapterFor(root, { ...options, contract })
   const descriptor = describeOf(adapter)
   const provider = typeof descriptor.provider === 'string' ? descriptor.provider : ''
   const items = []
+  const failures = emptyFailures()
   let created = 0
   let existing = 0
   let failed = 0
@@ -220,6 +253,7 @@ export function syncPending(root, contract, options = {}) {
         }
       }
       failed += 1
+      failures[bucketOf(remote.kind)] += 1
       items.push({ ...base, action: remote.kind === 'offline' ? 'offline' : 'failed', error: remote.kind + ': ' + remote.message })
     }
   }
@@ -231,6 +265,7 @@ export function syncPending(root, contract, options = {}) {
     existing,
     failed,
     kept: listPending(root, contract).length,
+    failures,
     items,
   }
 }

@@ -159,6 +159,7 @@ export {
   enqueueTask,
   submitTask,
   syncPending,
+  describeSyncFailures,
   pendingStatusOf,
   assertRemoteReachable,
 } from './remote/index.mjs'

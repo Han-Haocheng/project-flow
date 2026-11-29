@@ -7,7 +7,7 @@
 //
 // 所有写都经 core：本文件不读写 JSON、不直接调 gh。
 
-import { CliError, loadContractFor, out, readString, table } from './shared.mjs'
+import { CliError, errOut, loadContractFor, out, readString, table } from './shared.mjs'
 import { remote } from '../../../core/entry/backend.mjs'
 
 /** `--repo <owner>/<repo>` 拆成 {owner, repo}；格式不对直接 usage 失败。 */
@@ -70,6 +70,14 @@ export async function cmdSync(ctx) {
     return status
   }
   const result = remote.syncPending(ctx.root, contract, { ...options, dryRun: ctx.flags['dry-run'] === true })
-  if (!ctx.json) printSync(result)
+  /* 退出码按失败类别分：离线只是等网络（0），其余要人修（4）；--dry-run 恒 0。
+     JSON 模式的判据是 data.failures + 退出码（信封仍只吐一行 JSON，不写 stderr）。 */
+  const summary = remote.describeSyncFailures(result.failures)
+  const fatal = result.dryRun !== true && summary.fatal > 0
+  ctx.syncExitCode = fatal ? 4 : 0
+  if (!ctx.json) {
+    printSync(result)
+    if (fatal) errOut(summary.total + ' 条待同步失败（原因：' + summary.text + '）')
+  }
   return result
 }

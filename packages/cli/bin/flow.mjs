@@ -831,6 +831,9 @@ async function main() {
   drainCoreWarnings()
   if (jsonMode) emitJson({ ok: true, data, warnings: pendingWarnings })
   else printWarnings()
+  // `flow sync` 的失败类别决定退出码（--dry-run 恒 0）：离线只是等网络，auth/invalid/
+  // unsupported/io 要人修，用非 0 让 CI 与脚本能区分。
+  if (command === 'sync' && typeof ctx.syncExitCode === 'number' && ctx.syncExitCode !== 0) return ctx.syncExitCode
   // gate run 失败必须体现在进程退出码：CI/脚本只看 exit code 时不能“假绿”。
   // JSON 信封仍带 data.ok=false；--step/--scope/--phase 都走同一返回。
   if (command === 'gate' && action === 'run' && data !== null && typeof data === 'object' && data.ok === false) return 1

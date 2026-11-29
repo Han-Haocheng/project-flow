@@ -160,6 +160,7 @@ const REMOTE_MEMBERS = [
   'asRemoteError', 'classifyRemoteFailure',
   'listPending', 'readPending', 'writePending', 'updatePending', 'removePending',
   'syncPending', 'submitTask', 'enqueueTask', 'pendingStatusOf', 'assertRemoteReachable',
+  'describeSyncFailures',
   'formatAge', 'issueBodyOf', 'recordTaskRemote', 'markTaskSyncState',
 ]
 
