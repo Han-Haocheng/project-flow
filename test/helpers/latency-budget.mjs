@@ -22,21 +22,42 @@ export const TIMING_POLICY = Object.freeze({
 })
 
 /**
+ * 一组样本的中位数：用来顶掉**单边重尾**的宿主抢占。
+ *
+ * 计时类样本被抬高只会往上走（抢占、编译、别的测试抢同一颗核），不会往下走，所以单次采样
+ * 撞上抢占就会把整条判据带偏；中位数对「少数几个尖峰」不敏感，只要求多数样本代表常态。
+ * 空数组 / 无有限值返回 NaN，让调用方的判定退化成「基线无效」而不是把 0 当样本。
+ */
+export function median(values) {
+  const rows = Array.isArray(values) ? values.map(Number).filter(Number.isFinite).sort((a, b) => a - b) : []
+  if (rows.length === 0) return Number.NaN
+  const mid = Math.floor(rows.length / 2)
+  return rows.length % 2 === 1 ? rows[mid] : (rows[mid - 1] + rows[mid]) / 2
+}
+
+/**
  * 比值判定：value 相对**同轮基线**的倍数是否在预算内。
  * 返回 `ok` 与可直接进断言消息的 `detail`（含 value / baseline / ratio / budget）。
+ *
+ * 可选 `samples`：传入同轮多次采样的原始数组时，判定用它们的**中位数**（见 `median`），
+ * `value` 可省略；不传则完全沿用旧的「单个 value」语义（现有调用点一字不动）。
  */
-export function judgeRatio({ label = '耗时', value, baseline, ratioMax, floorMs = 0, unit = 'ms' }) {
+export function judgeRatio({ label = '耗时', value, samples, baseline, ratioMax, floorMs = 0, unit = 'ms' }) {
+  const aggregated = Array.isArray(samples) && samples.length > 0
+  const measured = aggregated ? median(samples) : value
   const base = Number.isFinite(baseline) && baseline > 0 ? baseline : 0
-  const ratio = base > 0 ? value / base : Number.POSITIVE_INFINITY
+  const ratio = base > 0 ? measured / base : Number.POSITIVE_INFINITY
   const budget = Math.max(ratioMax * base, floorMs)
   const shown = Number.isFinite(ratio) ? ratio.toFixed(2) : '∞'
+  const how = aggregated ? `${samples.length} 次中位 ` : ''
   return {
-    ok: value <= budget,
-    value,
+    ok: Number.isFinite(measured) && measured <= budget,
+    value: measured,
+    sampleCount: aggregated ? samples.length : 1,
     baseline: base,
     ratio,
     budget,
-    detail: `${label} ${value.toFixed(1)}${unit} / 同轮基线 ${base.toFixed(1)}${unit} = ${shown}×（上限 ${ratioMax}×，预算 ${budget.toFixed(1)}${unit}）`,
+    detail: `${label} ${how}${measured.toFixed(1)}${unit} / 同轮基线 ${base.toFixed(1)}${unit} = ${shown}×（上限 ${ratioMax}×，预算 ${budget.toFixed(1)}${unit}）`,
   }
 }
 
