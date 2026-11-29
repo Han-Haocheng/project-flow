@@ -149,7 +149,7 @@ const DESCRIPTION_MEMBERS = [
   'listDescriptionFiles', 'setDescriptionProject', 'setDescriptionFile',
   'getDescriptionPlan', 'setDescriptionPlan', 'applyDescriptionPlan',
 ]
-const CHECK_MEMBERS = ['checkDecisions', 'checkExperiments', 'checkDescription']
+const CHECK_MEMBERS = ['checkDecisions', 'checkExperiments', 'checkDescription', 'checkIssueDrift']
 const RUNNER_MEMBERS = ['runStep']
 /* 远程 issue 层（M1 / T-20261129202339）：只转发 core 的原函数；类与常量单列（见
    `remote` 命名空间），缺成员时按版本错配抛，不静默降级。离线缓冲（pending/sync）

@@ -22,6 +22,8 @@ import { recordTaskRemote, removeTask } from '../tasks/records.mjs'
 import { RemoteError, asRemoteError, createAdapterFor, pingAdapter } from './adapter.mjs'
 
 export * from './adapter.mjs'
+// M2-lite（T-20261129212045）：issue ↔ 任务卡漂移检查（只报告，不改卡）。
+export * from './issue-drift.mjs'
 
 /** 需要联网时的统一提示：明确说「需要联网」，绝不返回空列表冒充「没有任务」。 */
 export const NEEDS_NETWORK_MESSAGE =

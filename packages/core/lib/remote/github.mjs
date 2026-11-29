@@ -49,6 +49,15 @@ function parseJsonOutput(output, provider) {
   }
 }
 
+/** 标签投影：REST 给 `[{name}]`，`gh issue list --json` 给 `[string]`，两种都收。 */
+function labelsOf(value) {
+  if (Array.isArray(value) === false) return []
+  const names = value
+    .map((item) => (typeof item === 'string' ? item.trim() : textOf(item?.name)))
+    .filter((item) => item !== '')
+  return names
+}
+
 function issueOf(parsed, provider) {
   const number = Number(parsed?.number)
   if (Number.isInteger(number) === false || number < 1) {
@@ -60,6 +69,7 @@ function issueOf(parsed, provider) {
     title: textOf(parsed?.title),
     body: typeof parsed?.body === 'string' ? parsed.body : '',
     state: textOf(parsed?.state),
+    labels: labelsOf(parsed?.labels),
   }
 }
 
@@ -146,9 +156,38 @@ export function createGithubAdapter(config = {}) {
       return null
     },
 
+    /**
+     * 读一个 issue：REST `GET /repos/{o}/{r}/issues/{n}`。
+     *
+     * 返回 `{number, state, title, url, labels}`（外加 body 供既有调用方使用）。
+     * 读也走 REST 而不是 `gh issue view`：与关闭路径同一套 API，避免 GraphQL
+     * 抖动把「读」和「写」分成两种行为（见 closeIssue 的 504 事故说明）。
+     */
     getIssue({ number } = {}) {
       const parsed = parseJsonOutput(api('GET', '/issues/' + String(number)), provider)
       return issueOf(parsed, provider)
+    },
+
+    /**
+     * 读一个 PR：REST `GET /repos/{o}/{r}/pulls/{n}` → `{number,state,merged,title,mergedAt}`。
+     *
+     * `merged` **只认 REST 的布尔字段**：GitHub 对「没合并就关掉」的 PR 同样回
+     * `state:'closed'`，把 `state === 'closed'` 当「已合并」会把没合完的活判成合完——
+     * `task done --pr` 的 fail-closed 就建立在这个布尔上。
+     */
+    getPullRequest({ number } = {}) {
+      const parsed = parseJsonOutput(api('GET', '/pulls/' + String(number)), provider)
+      if (parsed === null || typeof parsed !== 'object') {
+        throw new RemoteError('io', 'gh 回包里没有 PR 对象：#' + String(number), { provider })
+      }
+      const mergedAt = textOf(parsed.merged_at)
+      return {
+        number: Number(parsed.number),
+        state: textOf(parsed.state),
+        merged: parsed.merged === true,
+        title: textOf(parsed.title),
+        mergedAt: mergedAt === '' ? null : mergedAt,
+      }
     },
 
     updateIssue({ number, title, body, labels, assignee, state } = {}) {
@@ -170,6 +209,15 @@ export function createGithubAdapter(config = {}) {
       return { id: Number(parsed?.id), url: textOf(parsed?.html_url) }
     },
 
+    /**
+     * 关闭 issue：**必须走 REST PATCH**，不许改回 `gh issue close`。
+     *
+     * 2026-11-29 真机实测：`gh issue close` 走 GraphQL，连续两次
+     * `HTTP 504 Gateway Timeout`；同一操作改
+     * `gh api --method PATCH repos/{o}/{r}/issues/{n} -f state=closed` 一次成功。
+     * 这不是「实现细节可换」——GraphQL 那条路在这台网络环境下会把关闭变成
+     * 随机失败，而「卡 done 了 issue 还开着」正是 issue-drift 要报的漂移。
+     */
     closeIssue({ number } = {}) {
       const parsed = parseJsonOutput(api('PATCH', '/issues/' + String(number), { state: 'closed' }), provider)
       return issueOf(parsed, provider)
