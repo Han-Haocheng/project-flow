@@ -99,6 +99,8 @@ const BOOL_FLAGS = new Set([
 const VALUE_FLAGS = new Set([
   // M1：远程 adapter 选择与仓库覆盖（task add/list/show 用）。
   'adapter', 'repo',
+  // M2-lite（T-20261129212045）：`task done --pr <n>` 校验该 PR 已 merged。
+  'pr',
   'root', 'name', 'keep', 'stale-hours', 'limit',
   'title', 'hypothesis', 'factor', 'parent', 'expected', 'scale', 'notes',
   'status', 'measured', 'metrics', 'commits',
@@ -174,6 +176,8 @@ export const SPEC = Object.freeze({
     add: { flags: ['id', 'title', 'type', 'status', 'owner', 'notes', 'experiment', 'parent', 'stage', 'reason', 'merged-into', 'mount', 'mount-kind', 'branch', 'base', 'remote', 'adapter', 'repo'] },
     // `--commits` 与 `flow exp update` 对齐（T-20261113110938 ①）：逗号分隔的短 sha 列表。
     update: { flags: ['id', 'title', 'type', 'status', 'owner', 'notes', 'experiment', 'parent', 'stage', 'commits', 'no-dispatch', 'no-artifact', 'reason', 'merged-into', 'mount', 'mount-kind', 'role'] },
+    // M2-lite（T-20261129212045）：收口 + 远端校验（issue 关闭 / --pr 已合并）。
+    done: { flags: ['id', 'pr', 'adapter', 'repo', 'reason', 'no-dispatch', 'no-artifact', 'role'] },
     // T-20261116-card-schema：分析/审查结果 append-only。
     analysis: { flags: ['id', 'text', 'author'] },
     review: { flags: ['id', 'text', 'author', 'role', 'verdict'] },
@@ -311,6 +315,8 @@ export const SPEC = Object.freeze({
     experiments: { flags: [] },
     tasks: { flags: ['type-map'] },
     description: { flags: ['task', 'strict'] },
+    // M2-lite（T-20261129212045）：issue 漂移检查（只读；无参数）。
+    'issue-drift': { flags: [] },
   }),
 })
 
@@ -491,6 +497,13 @@ const BUILTIN_CHECKS = Object.freeze([
     script: 'packages/core/lib/core.mjs#checkGitSync',
     description: '任务卡与 git 分支/工作树记录不一致时逐条报告（内置检查：只读，恒 exit 0，只报不红）',
     args: '[--strict]',
+  }),
+  Object.freeze({
+    name: 'issue-drift',
+    interpreter: 'core',
+    script: 'packages/core/lib/core.mjs#checkIssueDrift',
+    description: '未完成卡的远程 issue 与本地卡漂移（远程 CLOSED 而本地未 done / 标题不同）时失败（内置检查：只读，只报告不改卡）',
+    args: '（无额外参数）',
   }),
 ])
 
@@ -767,6 +780,8 @@ async function main() {
         'plan', 'apply',
         // 2026-11-11：`flow task next T-xxx` / `flow task verify T-xxx`
         'next', 'verify',
+        // M2-lite（T-20261129212045）：`flow task done T-xxx`（拓扑与 update 同形）。
+        'done',
         // T-20261113163323：`flow task claim T-xxx` / `flow task release T-xxx`
         'claim', 'release',
         // T-20261113170144：`flow task art put|list|show <id>`

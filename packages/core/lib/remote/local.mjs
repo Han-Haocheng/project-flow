@@ -33,6 +33,7 @@ function issueProjection(record) {
     title: textOf(record.title),
     body: typeof record.body === 'string' ? record.body : '',
     state: textOf(record.state) === '' ? 'open' : textOf(record.state),
+    labels: Array.isArray(record.labels) ? record.labels.map(String) : [],
   }
 }
 
@@ -117,9 +118,29 @@ export function createLocalAdapter(config = {}) {
       return null
     },
 
+    /** 读本地伪 issue；投影与 github 适配器同构（含 labels）。 */
     getIssue({ number } = {}) {
       const paths = storePaths(root, contract)
       return issueProjection(readOne(paths, number))
+    },
+
+    /**
+     * PR 不在本地伪 issue 的范围内（本地没有 git 托管、也就没有 PR）。
+     *
+     * 返回一个**明确未合并**的投影而不是抛错，是为了让 `task done --pr` 走到
+     * 统一的 fail-closed 分支：`merged:false` + `unsupported:true` → exit 4 并说清
+     * 「local provider 没有 PR」。假装合并成功会让「合并即关闭」在本地模式下变成
+     * 空校验，那正是要避免的假绿。
+     */
+    getPullRequest({ number } = {}) {
+      return {
+        number: Number(number),
+        state: 'unknown',
+        merged: false,
+        title: '',
+        mergedAt: null,
+        unsupported: true,
+      }
     },
 
     updateIssue({ number, title, body, labels, assignee, state } = {}) {

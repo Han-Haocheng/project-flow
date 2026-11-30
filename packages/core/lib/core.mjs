@@ -148,6 +148,8 @@ export {
   issueBodyOf,
   submitTask,
   assertRemoteReachable,
+  checkIssueDrift,
+  ISSUE_DRIFT_SKIP_STATUSES,
 } from './remote/index.mjs'
 
 // ---------------------------------------------------------------- decisions

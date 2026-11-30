@@ -28,6 +28,8 @@ export async function cmdCheck(ctx, sub, BUILTIN_CHECKS) {
   if (sub === 'tasks') return runCheckTasks(ctx)
   if (sub === 'description') return runCheckDescription(ctx)
   if (sub === 'git-sync') return runCheckGitSync(ctx)
+  // M2-lite（T-20261129212045）：未完成卡的 issue ↔ 本地卡漂移（只报告不改卡）。
+  if (sub === 'issue-drift') return runCheckIssueDrift(ctx)
   const checks = await loadChecks()
   const names = checks.CHECKS.map((entry) => entry.name)
   // usage 与未知检查提示共用完整目录（脚本检查 + 内置检查），不再漏列内置项。
@@ -335,6 +337,66 @@ export function runCheckDescription(ctx) {
  * 末行 `git-sync: 红 N / 黄 M / 白名单 K`。`--json` 时 data 就是
  * `[{level, rule, subject, detail, evidence}]` 数组。
  */
+/**
+ * `flow check issue-drift`：未完成卡的远程 issue 与本地卡的漂移（M2-lite）。
+ *
+ * **只读**：不关 issue、不改卡、不写 `.agents/**`——「看见漂移」和「替人决定漂移
+ * 怎么收敛」是两件事，后者要人看远程状态再动手（`task done` 才是写入口）。
+ *
+ * 退出码：0 无漂移 · 1 有漂移（check-failed）· 4 远程读不到（check-io）· 2 未初始化。
+ * 「读不到」绝不能算通过——那会把断网变成「台账很干净」的假绿。
+ *
+ * 人类输出逐行 `drift <T-id> #<n>: <字段> local=… remote=…`，末行汇总；
+ * `--json` 的 data 是 `{check, exitCode, stdout, stderr, durationMs, scanned, drift, errors}`。
+ */
+export function runCheckIssueDrift(ctx) {
+  const loaded = contract.loadContract(ctx.root)
+  collectWarnings(loaded.warnings)
+  contract.assertInitialized(ctx.root)
+  const started = Date.now()
+  const result = checks.checkIssueDrift(ctx.root, loaded.contract)
+  const durationMs = Date.now() - started
+  const lines = []
+  for (const item of result.errors) {
+    lines.push('error ' + item.id + ' #' + item.number + ': ' + item.kind + ' ' + item.message)
+  }
+  for (const item of result.drift) {
+    lines.push('drift ' + item.id + ' #' + item.number + ': ' + item.field + ' local=' + item.local + ' remote=' + item.remote)
+  }
+  lines.push(
+    'issue-drift: 扫描 ' + result.scanned + ' 张 · drift ' + result.drift.length + ' 条 · 错误 ' + result.errors.length + ' 条',
+  )
+  const stdout = lines.join('\n')
+  if (!ctx.json) {
+    for (const line of lines) out(line)
+  }
+  const base = {
+    check: 'issue-drift',
+    stdout,
+    stderr: '',
+    durationMs,
+    scanned: result.scanned,
+    drift: result.drift,
+    errors: result.errors,
+  }
+  if (result.errors.length > 0) {
+    // 有错误就不判「无漂移」：读不到的卡到底漂没漂，没人知道。
+    const error = new Error('检查未通过：issue-drift（远程读取失败，无法判定漂移）')
+    error.code = 'check-io'
+    error.silent = true
+    error.payload = { ...base, exitCode: 4 }
+    throw error
+  }
+  if (result.drift.length > 0) {
+    const error = new Error('检查未通过：issue-drift（' + result.drift.length + ' 条漂移；只报告，改卡请用 task done）')
+    error.code = 'check-failed'
+    error.silent = true
+    error.payload = { ...base, exitCode: 1 }
+    throw error
+  }
+  return { ...base, exitCode: 0 }
+}
+
 export function runCheckGitSync(ctx) {
   const started = Date.now()
   // 不 assertInitialized：没有 .agents 时仍要出报告（红 0 / 黄 0 / 白名单 0 + 提示），

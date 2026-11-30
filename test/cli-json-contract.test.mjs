@@ -438,6 +438,8 @@ test('契约形状：每条命令真实 --json 输出都符合登记形状', () 
   expect('desc.render', ['desc', 'render'])
 
   expect('check.list', ['check', 'list'])
+  // M2-lite（T-20261129212045）：没有 remote 卡时零远程调用，data 是全零报告。
+  expect('check.issue-drift', ['check', 'issue-drift'])
   expect('check.tasks', ['check', 'tasks'])
   expect('check.experiments', ['check', 'experiments'])
   expect('check.decisions', ['check', 'decisions'])
@@ -458,6 +460,11 @@ test('契约形状：每条命令真实 --json 输出都符合登记形状', () 
   covered.add('exp.productize')
   for (const error of validateInvocation('exp.productize', productized.json)) problems.push('exp.productize → ' + error)
   expect('exp.rm', ['exp', 'rm', expId, '--yes'])
+  // M2-lite：收口 + 远端校验回执（无 remote 时 remoteCheck 是空对象）。
+  const doneTask = run(root, ['task', 'add', '--type', 'feat', '--title', 'done 卡', '--json'])
+  assert.equal(doneTask.json?.ok, true, doneTask.stdout + doneTask.stderr)
+  patchTaskRecord(root, doneTask.json.data.id, { stage: 'reviewing', status: 'active' })
+  expect('task.done', ['task', 'done', doneTask.json.data.id, '--no-artifact', '契约覆盖', '--no-dispatch', '--reason', '契约覆盖'])
   expect('task.rm', ['task', 'rm', taskId, '--yes'])
 
   /* T-20261113153750：每线一 worktree（建树要求主树 clean，先把契约测试自己的改动收口）。 */

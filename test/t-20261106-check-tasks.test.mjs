@@ -302,13 +302,13 @@ test('A8b：check tasks 只读复核——fixture 上 exit 1 且 .agents/flow �
 
 // -------------------------------------------------------------------- A9
 
-test('A9：check list 收录第 8 项 description 与第 9 项 git-sync（精确列表 + 五键；tasks 仍是第 7 项）', () => {
+test('A9：check list 收录第 8 项 description、第 9 项 git-sync 与第 10 项 issue-drift（精确列表 + 五键；tasks 仍是第 7 项）', () => {
   const root = freshProject('a9')
   const result = runCli(root, ['--root', root, 'check', 'list', '--json'])
   assert.equal(result.code, 0)
   assert.deepEqual(
     result.json.data.checks.map((item) => item.name),
-    ['staged', 'release-baseline', 'state', 'doc', 'decisions', 'experiments', 'tasks', 'description', 'git-sync'],
+    ['staged', 'release-baseline', 'state', 'doc', 'decisions', 'experiments', 'tasks', 'description', 'git-sync', 'issue-drift'],
   )
   const tasks = result.json.data.checks[6]
   assert.deepEqual(tasks, {
@@ -334,6 +334,14 @@ test('A9：check list 收录第 8 项 description 与第 9 项 git-sync（精确
     description: '任务卡与 git 分支/工作树记录不一致时逐条报告（内置检查：只读，恒 exit 0，只报不红）',
     args: '[--strict]',
   })
+  const issueDrift = result.json.data.checks[9]
+  assert.deepEqual(issueDrift, {
+    name: 'issue-drift',
+    interpreter: 'core',
+    script: 'packages/core/lib/core.mjs#checkIssueDrift',
+    description: '未完成卡的远程 issue 与本地卡漂移（远程 CLOSED 而本地未 done / 标题不同）时失败（内置检查：只读，只报告不改卡）',
+    args: '（无额外参数）',
+  })
   const plain = runCli(root, ['--root', root, 'check', 'list'])
   assert.ok(plain.stdout.includes('tasks  [core]'), plain.stdout)
   assert.ok(plain.stdout.includes('check tasks [--type-map <file.json>]'), plain.stdout)
@@ -341,6 +349,8 @@ test('A9：check list 收录第 8 项 description 与第 9 项 git-sync（精确
   assert.ok(plain.stdout.includes('check description [--task <T-id>] [--strict]'), plain.stdout)
   assert.ok(plain.stdout.includes('git-sync  [core]'), plain.stdout)
   assert.ok(plain.stdout.includes('check git-sync [--strict]'), plain.stdout)
+  assert.ok(plain.stdout.includes('issue-drift  [core]'), plain.stdout)
+  assert.ok(plain.stdout.includes('check issue-drift'), plain.stdout)
 })
 
 // -------------------------------------------------------------------- A10

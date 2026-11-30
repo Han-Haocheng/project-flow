@@ -43,9 +43,10 @@ test('task-15 A2：§5.1 命令树含 `flow check tasks [--type-map <file.json>]
   )
 })
 
-test('task-15 A3：`check list` 共九项，且不许残留「共八项」「共七项」「共六项」', () => {
+test('task-15 A3：`check list` 共十项，且不许残留「共九项」「共八项」「共七项」「共六项」', () => {
   const text = fs.readFileSync(CONTRACT, 'utf8')
-  assert.ok(text.includes('`check list` 共九项'), 'CONTRACT 缺「check list 共九项」表述')
+  assert.ok(text.includes('`check list` 共十项'), 'CONTRACT 缺「check list 共十项」表述')
+  assert.equal(text.includes('共九项'), false, 'CONTRACT 不许残留「共九项」')
   assert.equal(text.includes('共八项'), false, 'CONTRACT 不许残留「共八项」')
   assert.equal(text.includes('共七项'), false, 'CONTRACT 不许残留「共七项」')
   assert.equal(text.includes('共六项'), false, 'CONTRACT 不许残留「共六项」')
