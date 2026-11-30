@@ -286,7 +286,10 @@
         "test/t-20261116-preset-composition.test.mjs",
         "test/fixtures/standard-preset-plugins.json",
         "test/fixtures/standard.patch.yml",
-        "test/t-20261115212959-skills.test.mjs"
+        "test/t-20261115212959-skills.test.mjs",
+        "packages/dsh-plugin/tools/cli.mjs",
+        "test/t-20261130-cli-proxy.test.mjs",
+        "test/t-20261130-tool-cli-parity.test.mjs"
       ],
       "shared": [],
       "sections": {
@@ -415,6 +418,7 @@
         "packages/dsh-plugin/tools/simple.mjs",
         "packages/dsh-plugin/tools/memory.mjs",
         "test/t-20261116-simple-tools.test.mjs",
+        "test/t-20261130-task-tool-actions.test.mjs",
         "packages/core/lib/dispatch.mjs"
       ],
       "shared": [
@@ -582,7 +586,8 @@
         "test/t-20261118160000-desc-autobuild.test.mjs",
         "test/t-20261121-seed-migrate-refresh.test.mjs",
         "test/t-20261121-module-domain-root.test.mjs",
-        "test/t-20261128-git-sync.test.mjs"
+        "test/t-20261128-git-sync.test.mjs",
+        "test/t-20261130-gate-decision-heartbeat.test.mjs"
       ],
       "shared": [
         "packages/core/lib/core.mjs",

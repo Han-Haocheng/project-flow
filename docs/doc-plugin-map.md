@@ -7,7 +7,7 @@
 > 门禁步骤 `node packages/cli/bin/flow.mjs gate show precommit --json`；工具名 `grep -rho "name: 'flow_[a-z_]*'" packages/core/lib/tools/*.mjs packages/core/lib/host/tools.mjs | sort -u`；
 > 阶段集 `node -e "import('./packages/core/lib/stage.mjs').then(m=>console.log(m.STAGE_IDS.join(',')))"`；计数 `node scripts/doc-counts.mjs`。
 
-统计：一致 22 · 文档过时 17 · 实现缺失 6（另见文末待办清单）。
+统计：一致 22 · 文档过时 18 · 实现缺失 6（另见文末待办清单）。
 
 | # | 文档位置 | 文档声称 | 插件实际行为 | 判定 | 处理方式 |
 |---|---|---|---|---|---|
@@ -56,6 +56,7 @@
 | 43 | `flow task dispatch --role …` | 按阶段自动选 preset（dispatch.presets.analyzer/implementer/reviewer） | `task dispatch` 已进 CLI 分发表（`packages/cli/bin/flow.mjs:744`），契约形状尚未登记（DATA_SHAPES 只有 dispatch-queue/ack/close/list） | 实现缺失（在途） | 文档按冻结接口写；契约登记后复核 |
 | 44 | `pf-worker` 别名 | 别名保留一个版本周期，指向 pf-implementer | 代码仍以 `pf-worker` 注册；`dispatch.presets.implementer` 可继续指向它 | 一致（过渡期） | 不改；别名退役时再更新 |
 | 45 | `docs/lead-mode.md:38` 组合来源 | 与 analyzer/implementer/reviewer 同一机制，pf-worker 为别名 | 注册机制一致（排除法组合），当前实际注册两个 | 一致 | 已改写措辞；数量随第 41 行落地 |
+| 46 | `CONTRACT.md` §9.3 / `docs/lead-mode.md` / 本表 | 模型侧「另有 6 个工具」的旧口径 | 决策 D-20261130-01 = `hybrid`：13 个结构化工具 + 透传 `flow_cli` = 14 个；动作面 flow_task 14 / flow_gate 10（含 `rules`）/ flow_exp 9 / flow_decision 7 / flow_heartbeat 5 / flow_subtask 3 / flow_veto 2 + 5 个单用途工具；`flow_cli` 判权到 flag 级（只读白名单=命令键→允许的 flag 列表，空列表=不允许任何 flag）；全量 CLI 命令（`commandKeys()`，当前 104 条）的「命令 → 结构化 action / 透传白名单」映射由 `packages/dsh-plugin/host/parity.mjs` 机械守卫，用例 `test/t-20261130-tool-cli-parity.test.mjs` 双向断言 | 文档过时 | 已重写 §9.3（逐工具 action 集 + flag 级判权 + 渲染专用契约 + 反例清单）与 lead-mode；本行记对齐 |
 
 ## ⚠ 实现缺失清单（未改代码，待建卡派域）
 
@@ -69,3 +70,4 @@
 8. **角色预设注册**：`index.js` 仍只注册 `pf-worker`/`pf-lead`；`pf-analyzer`/`pf-implementer`/`pf-reviewer` 与新工具面未落地 → host-runtime。
 9. **角色技能挂载**：`packages/core/lib/host/skills.mjs` 的 `SKILL_META` 需加入四个 `role-*` 名称，否则文件存在但模型看不到 → host-runtime。
 10. **统一派工入口**：`flow task dispatch --role …` 未实现（现为 dispatch-queue/ack/close/list 四段）→ cli/host。
+11. ~~parity 守卫未落地~~ **已落地**：`packages/dsh-plugin/host/parity.mjs`（`MAPPING` + `READ_ONLY_FLAGS` 命令键→flag 列表）与 `test/t-20261130-tool-cli-parity.test.mjs`（`commandKeys()` 与 MAPPING 双向相等、结构化 action 真实存在、absent 理由非空）；第 46 行与 §9.3 已按实现复核。

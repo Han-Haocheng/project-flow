@@ -3547,17 +3547,63 @@ H7/H8/H10/H11 新口径。
 
 ### 9.3 与工具的关系
 
-模型侧另有 6 个工具：`flow_status`、`flow_exp`、`flow_task`、`flow_gate`、`flow_heartbeat`、
-`flow_decision`。
-`flow_heartbeat` 的 `action` 为 **`update|list|status`**——生命周期（开与关）归插件，
-会话侧只剩"修改"与"读"。`update` 只在主会话可用；心跳根解析到项目主工作区；`root` 参数
+**模型侧工具面 = 14 个**（决策 D-20261130-01 取 `hybrid` 口径：13 个结构化工具 + 1 个透传工具）。
+结构化工具承载核心写动作，长尾命令走 `flow_cli` 透传；「CLI 命令 → 工具 action」的覆盖关系由
+`packages/dsh-plugin/host/parity.mjs` 机械守卫——全量 CLI 命令（`commandKeys()`，当前 104 条）
+每一条都必须命中某个结构化 action，否则必须显式登记进 `flow_cli` 的透传白名单；缺一条即红，
+新增 CLI 命令不配套工具就过不了这步。工具面清单（工具及 action 集合，括号里是 action 数）：
+
+| 工具 | action 集合 |
+|---|---|
+| `flow_task`（14） | `list`/`show`/`add`/`update`/`remove`/`dispatch`/`done`/`next`/`verify`/`claim`/`release`/`art`/`analysis`/`review` |
+| `flow_gate`（10） | `list`/`show`/`add`/`update`/`remove`/`run`/`enable`/`disable`/`logs`/`rules` |
+| `flow_exp`（9） | `list`/`show`/`tree`/`add`/`update`/`review`/`productize`/`cleanup`/`remove` |
+| `flow_decision`（7） | `ask`/`list`/`show`/`answer`/`withdraw`/`update`/`gc` |
+| `flow_heartbeat`（5） | `update`/`list`/`status`/`gc`/`rm` |
+| `flow_subtask`（3） | `add`/`update`/`remove` |
+| `flow_veto`（2） | `veto`/`answer` |
+| `flow_new`/`flow_done`/`flow_list` | 单用途、无 action 参数：simple 模式的建卡/收卡/列卡（`flow_done` 必须 `confirm:true`） |
+| `flow_status` | 单用途只读：台账总览（契约源、各类计数、门禁定义与最近结果） |
+| `flow_memory_recall`/`flow_memory_remember` | 单用途：mnemon 记忆桥（召回结论 / 写结论）；无 mnemon 空间时明确报不可用 |
+| `flow_cli` | 透传：`flow <cmd> … --json` 的长尾命令，受**flag 级判权**（见下） |
+
+**`flow_gate rules`（第 10 个动作）**：它是「记账留痕」——`mode:'record'` 给改过的受控规则文件
+（`CONTRACT.md` 锚点区段、`docs/module-domain.json`、`.agents/flow/flow.json`）留一条理由并推进基线，
+必填 `reason`（≥4 字符，要能独立看懂）、可选 `paths` 只推进指定受控文件；`mode:'verify'` 只核对
+基线。**只允许主会话调用**，子会话被拒并给出路（把需要的改动写进回执，由主会话执行
+`flow_gate rules record`）；`verify` 红时**不抛错**，返回结构化 `ok:false` 与差异项，让调用方自己判。
+
+**原则（强化）：CLI 是人的逃生口，不是会话能力。** 会话不该靠拼命令行参数、解析退出码、
+搬运引号来操作台账：结构化工具提供字段白名单（`assertOnlyFields`）、CAS（`expectedRevision`）、
+会话/角色判定与 `code`/`details` 结构化错误，这些在字符串透传里都会丢。hybrid 口径把这条
+原则落成三条边界：
+
+1. **核心写动作必须走结构化工具**：建卡与推进阶段（`flow_task`）、门禁生命周期与运行
+   （`flow_gate`）、实验状态机（`flow_exp`）、决策 ask/answer（`flow_decision`）、
+   心跳修改与清理（`flow_heartbeat`）、子任务（`flow_subtask`）、否决（`flow_veto`）。
+   这些入口的字段校验与写门不能被绕开。
+2. **长尾走 `flow_cli` 透传，受 flag 级判权**：只读白名单的形状是**「命令键 → 允许的 flag 列表」**，
+   不是命令键集合——空列表表示只允许「无 flag」调用；未列出的 flag 一律 DENY，并在拒绝理由里
+   **点名是哪个 flag**。例：`desc.plan` 只放行 `--show`，`--accept-current`/`--input`/`--rebuild`/
+   `--amend`/`--rebase`/`--template` 全被拒（同一命令键下 `--show` 是纯读，其余会经
+   `setDescriptionPlan` 写计划文件——只按命令键放行等于给透传开后门）。写类命令要求实现者角色
+   且不得是主会话；未登记命令、结构化命令、`absent` 命令在**执行前**就拒，连 spawn 都不发生。
+   **`heartbeat start|end` 仍在 `absent` 名单里**——生命周期归插件（`agent/created` 自动开、
+   `agent/disposed` 自动关），人要手动补时才用 CLI：这是逃生口，不是会话能力。
+3. **同一套实现**：结构化工具、`flow_cli` 与 CLI 最终都进 `packages/core/lib/core.mjs`
+   与 `core/entry/**`；收回的是入口，不是能力。
+
+`flow_heartbeat` 的 `action` 为 **`update|list|status|gc|rm`**（5 个）——生命周期（开与关）归插件，
+会话侧只剩"修改"、"读"与"清理"（`gc` 回收遗留/已结束的记录、`rm` 删指定会话的心跳）。
+`update` 只在主会话可用；`gc`（回收遗留/已结束记录）任意会话可调用；`rm` 子会话只能删**自己**
+的心跳，显式删他人仅主会话允许；心跳根解析到项目主工作区；`root` 参数
 仍可覆盖工作区，但不会绕开主工作区解析与会话判定。
 `start`/`end` 被拒并给出路：文案说明生命周期归插件（`agent/created` 自动开、
 `agent/disposed` 自动关），并指出人要手动补时用 CLI `flow heartbeat start|end`——
 **CLI 是人的逃生口，不是会话能力**（CLI 与插件内部仍调 `core.startHeartbeat`/`endHeartbeat`，
 同一 `packages/core/lib/core.mjs`；收回的是入口，不是能力）。
-`flow_decision` 的 `action` 为 `ask|list|show|answer|withdraw|gc`，与 CLI `flow decision ...`
-一一对应（同一 `packages/core/lib/core.mjs`）。**`ask` 允许子会话作为 proposal**（T-20261114161037）：
+`flow_decision` 的 `action` 为 `ask|list|show|answer|withdraw|update|gc`（7 个），与 CLI
+`flow decision` 的 7 条命令一一对应（同一 `packages/core/lib/core.mjs`）；`update` 只用于把 global 决策改绑到另一个 global gate（必填 `gate`），不关闭决策。**`ask` 允许子会话作为 proposal**（T-20261114161037）：
 子会话创建的 `D-` 记录 `asked_session` 为该子会话，面板/主会话可见，但关闭仍由主会话/用户完成；
 `answer`/`withdraw`/`gc` 是主会话专属写动作，子会话调用抛错并给出可执行下一步——
 「可继续 ask 提议；若自认主会话则修 header.origin/delegationDepth 或让 agents.roots() 包含本 agent」。
@@ -3569,6 +3615,32 @@ H7/H8/H10/H11 新口径。
 引用本卡 id）的决策；`open`/`withdrawn` 都不算。不满足 → `invalid`，文案点名缺哪条决策、给
 `flow decision ask … --blocks <task>` + 主会话 `answer` 的可执行路径；错误 JSON 额外带
 `details: {taskId, missing:'decision-answered'}`。无 `[needs-user]` 标记的卡行为不变。
+
+#### 什么时候用 `flow_cli` 而不是结构化工具
+
+**判据**：命令是一次性/人机边界/尚无结构化封装，且不需要模型反复调用与字段级校验时，才走
+透传；一旦某命令会被模型反复调用、需要 CAS 或字段白名单，就升级成结构化 action，并保留
+parity 映射。典型透传面（反例清单——不要为它们再造结构化工具；标「写类」的只有实现者子会话
+能透传，主会话与只读角色会被判权拒绝）：
+
+- worktree：`flow worktree list` 只读；`new|merge|remove|gc|config|adopt` 写类（合流带门禁，是实现者的动作）；
+- 片段编辑：`flow unit list|show` 只读；`add|verify` 写类；
+- 生成物：`flow desc show|status` 只读、`flow desc plan` 只放行 `--show`；`apply|build|render|set` 写类；
+- 机械检查：`flow check …` 全只读（含 `check doc`/`check issue-drift`）；`flow doctor` 只读（`--stale-hours`）；
+- 配置与观测：`flow config get|explain`、`flow trace summary`、`flow state` 只读；`config set`、`mode`、`aspect`、`backup` 写类；
+- 指令收件箱：`flow instruction list` 只读（`--unread`）；`instruction ack` 写类；
+- 团队板与派工：`flow task dispatch-list` 只读；`task link|unlink|archive|normalize|sweep` 与
+  `task dispatch-queue|dispatch-ack|dispatch-close` 写类（插件/CLI 侧编排）；
+- 门禁维护：`flow gate rm|seed-migrate|card-format|docs-sync|install-hook` 写类（`rules` 有结构化动作
+  `flow_gate rules`，不要走透传）；
+- **明确 `absent`（连透传也不给）**：`flow init`（会在任意 cwd 造出 `.agents/flow`，属越界写）、
+  `flow heartbeat start|end`（生命周期归插件）。
+
+**渲染是专用契约（有意为之）**：`flow_cli` 的成功首行固定为 `flow_cli <cmd> → ok（exit 0）`，
+失败为 `flow_cli <cmd> 失败：<code>`（有 message 时追加 ` — <message>`），**不走**其它工具的通用
+`<tool> — 摘要` 形状。原因是透传的判据就是「哪条命令 + 退出码/错误码」：flag 级拒绝、
+`use-structured-tool`、`unknown-command`、`absent-command` 这些出口必须原样露在首行，
+套通用摘要会把判据埋进正文，模型就看不出该改走哪个工具。
 
 ### 9.4 面板决策节（`GET state` 的 `decisions`）
 
