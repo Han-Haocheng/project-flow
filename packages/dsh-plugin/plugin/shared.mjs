@@ -888,6 +888,21 @@ function renderFlowGate(name, value, hint) {
   const action = actionHint(hint)
   const failed = renderFailure(name, value, action)
   if (failed !== null) return failed.join('\n')
+  // `run --phase` 的批量结果：{summary:{phase,runs,skipped,segments}}，一行汇总
+  // （跑了几个 / 跳过几个 / 结构·行为两段），失败的门禁在同一行点名单。
+  if (isPlainObject(value.summary)) {
+    const summary = value.summary
+    const runs = Array.isArray(summary.runs) ? summary.runs : []
+    const skipped = Array.isArray(summary.skipped) ? summary.skipped : []
+    const segments = isPlainObject(summary.segments) ? summary.segments : {}
+    const segCount = ['structure', 'behavior'].filter((kind) => isPlainObject(segments[kind])).length
+    const failed = runs.filter((run) => isPlainObject(run) && run.ok !== true)
+    const phase = cellText(summary.phase)
+    const counts = [`${runs.length} 跑`, `${skipped.length} 跳过`, `${segCount} 段`]
+    if (failed.length > 0) counts.push(`失败 ${failed.length}（${failed.map((run) => cellText(run.gate)).join('、')}）`)
+    const summaryText = `${phase === '' ? '' : `phase=${phase}：`}${counts.join(' / ')}`
+    return headLine(name, action === '' ? 'run' : action, summaryText)
+  }
   if (isPlainObject(value.run)) return renderGateRun(name, action, value.run).join('\n')
   if (isPlainObject(value.gate)) {
     const gate = value.gate

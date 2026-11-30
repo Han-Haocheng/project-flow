@@ -305,14 +305,14 @@ export function buildToolDefinitions(deps, settings) {
     {
       name: 'flow_heartbeat',
       description:
-        'Main-session work heartbeat for the project ledger. The plugin owns the lifecycle: it opens the heartbeat automatically on `agent/created` (goal/default task/claims come from the task stack top) and closes it on `agent/disposed`, so a session cannot start or end one. A session only refreshes what it knows: update goal/task/claims/last_action/status. list and status read the section. A human can still open or close one by hand with the CLI (`flow heartbeat start|end`) as an escape hatch. The ledger lives in the project main worktree, even when the current session runs in a linked worktree. Writes require a .agents/flow store.',
+        'Main-session work heartbeat for the project ledger. The plugin owns the lifecycle: it opens the heartbeat automatically on `agent/created` (goal/default task/claims come from the task stack top) and closes it on `agent/disposed`, so a session cannot start or end one. A session only refreshes what it knows: update goal/task/claims/last_action/status. list and status read the section. `update` writes this session\'s record and is served to main sessions only (a delegated child reports progress in its final message); list/status/gc/rm work in any session. gc reclaims legacy/ended records (dryRun/olderThanHours) and rm deletes one session\'s record outright; both are ledger maintenance and never touch this session\'s lifecycle. A human can still open or close one by hand with the CLI (`flow heartbeat start|end`) as an escape hatch. The ledger lives in the project main worktree, even when the current session runs in a linked worktree. Writes require a .agents/flow store.',
       parameters: {
         type: 'object',
         properties: {
           action: {
             type: 'string',
-            enum: ['update', 'list', 'status'],
-            description: 'update refreshes this session\'s heartbeat; list/status read the section. The lifecycle (start/end) belongs to the plugin.',
+            enum: ['update', 'list', 'status', 'gc', 'rm'],
+            description: 'update refreshes this session\'s heartbeat; list/status read the section; gc reclaims legacy/ended records, rm deletes one session\'s record. The lifecycle (start/end) belongs to the plugin.',
           },
           root: ROOT_PROPERTY,
           goal: { type: 'string', description: 'What this turn works on. start defaults it to the current task title.' },
@@ -331,6 +331,18 @@ export function buildToolDefinitions(deps, settings) {
             type: 'string',
             enum: ['working', 'idle', 'waiting'],
             description: 'update only: working keeps the turn open, idle parks the heartbeat, waiting marks a turn-closed session whose subagents still run.',
+          },
+          session: {
+            type: 'string',
+            description: 'rm only: heartbeat session id to delete outright (defaults to this session; matches CLI flow heartbeat rm <session>).',
+          },
+          dryRun: {
+            type: 'boolean',
+            description: 'gc only: report what would be removed without deleting it (matches CLI --dry-run).',
+          },
+          olderThanHours: {
+            type: 'integer',
+            description: 'gc only: also reclaim records that ended more than N hours ago (matches CLI --older-than-hours).',
           },
         },
         required: ['action'],
@@ -437,14 +449,61 @@ export function buildToolDefinitions(deps, settings) {
           )
         }
 
+        requireStore(root)
+        const { contract } = backendContract.loadContract(root)
         const session = requireSession(exec)
+
+        // 台账维护（任意会话可调用，对齐 CLI）：gc 回收遗留/已结束的记录；rm 精确删一条，
+        // 但子会话只能删**自己**的记录 —— 显式删他人仅主会话允许（session 入参由调用方
+        // 决定，不比对本会话 id 就等于把心跳台账的删除权交给任何子会话）。
+        if (action === 'gc') {
+          if (typeof heartbeats.gcLegacyHeartbeats !== 'function') {
+            throw new Error('flow_heartbeat gc needs a newer lib/core.mjs: heartbeat support is missing')
+          }
+          const options = { dryRun: args.dryRun === true }
+          if (args.olderThanHours !== undefined) {
+            const hours = Number(args.olderThanHours)
+            if (!Number.isInteger(hours) || hours < 0) {
+              throw new Error('flow_heartbeat gc: olderThanHours must be a non-negative integer')
+            }
+            options.olderThanHours = hours
+          }
+          const result = heartbeats.gcLegacyHeartbeats(root, contract, options)
+          return {
+            root,
+            workspace,
+            store: true,
+            dir: result.dir,
+            dryRun: result.dryRun,
+            olderThanHours: result.olderThanHours ?? null,
+            removed: result.removed,
+            kept: result.kept,
+          }
+        }
+
+        if (action === 'rm') {
+          if (typeof heartbeats.removeHeartbeat !== 'function') {
+            throw new Error('flow_heartbeat rm needs a newer lib/core.mjs: heartbeat support is missing')
+          }
+          // 显式 session 优先，缺省删本会话的那条（与 CLI 的 session 参数一致）。
+          const explicit = typeof args.session === 'string' ? args.session.trim() : ''
+          const target = explicit !== '' ? explicit : session
+          if (target !== session && rootSessionVerdict(ctx, exec.agent) === false) {
+            throw new Error(
+              'flow_heartbeat rm from a delegated child only deletes its own heartbeat (session=' +
+                session +
+                '); ask the main session to remove another record',
+            )
+          }
+          const result = heartbeats.removeHeartbeat(root, contract, target)
+          return { root, workspace, store: true, session: result.session, removed: result.removed }
+        }
+
         // Delegated child sessions never keep a heartbeat: refuse loudly with an
         // actionable hint instead of silently writing a hidden ledger file.
         if (rootSessionVerdict(ctx, exec.agent) === false) {
           throw new Error(ROOT_SESSION_HEARTBEAT_ONLY)
         }
-        requireStore(root)
-        const { contract } = backendContract.loadContract(root)
 
         if (action === 'update') {
           if (typeof heartbeats.updateHeartbeat !== 'function') {
@@ -470,14 +529,14 @@ export function buildToolDefinitions(deps, settings) {
     {
       name: 'flow_decision',
       description:
-        'Decision ledger for questions only the user can settle: `ask` records one open item (choice/approval/input), `list` and `show` read it, `answer` closes it with the user\'s choice, `withdraw` drops it with a reason, `gc` removes closed records past the retention window. R1: call ask BEFORE you pose the question, then put the returned id in the question text as [D-<id>]. R2: in the same turn the user answers, call answer with their choice. R5: recommendation and default are proposals, not the answer - never adopt one on the user\'s behalf. An approval asked without a recommendation recommends approve (pass recommendation reject to recommend rejection). Write actions serve main sessions only: a subagent reports the pending decision in its final message, and only the parent (main) session creates and closes a D record. list/show work in any session; ask is allowed from subagents as a proposal (answer/withdraw/gc remain main-session only); writes require a .agents/flow store.',
+        'Decision ledger for questions only the user can settle: `ask` records one open item (choice/approval/input), `list` and `show` read it, `answer` closes it with the user\'s choice, `withdraw` drops it with a reason, `update` re-binds an existing global decision to a different global gate (gateHistory keeps the trail; it never answers one), `gc` removes closed records past the retention window. R1: call ask BEFORE you pose the question, then put the returned id in the question text as [D-<id>]. R2: in the same turn the user answers, call answer with their choice. R5: recommendation and default are proposals, not the answer - never adopt one on the user\'s behalf. An approval asked without a recommendation recommends approve (pass recommendation reject to recommend rejection). Write actions serve main sessions only: a subagent reports the pending decision in its final message, and only the parent (main) session creates and closes a D record. list/show work in any session; ask is allowed from subagents as a proposal (answer/withdraw/gc remain main-session only); writes require a .agents/flow store.',
       parameters: {
         type: 'object',
         properties: {
           action: {
             type: 'string',
-            enum: ['ask', 'list', 'show', 'answer', 'withdraw', 'gc'],
-            description: 'ask creates, list/show read, answer/withdraw close one, gc prunes closed records.',
+            enum: ['ask', 'list', 'show', 'answer', 'withdraw', 'update', 'gc'],
+            description: 'ask creates, list/show read, answer/withdraw close one, update re-binds a global decision to another global gate, gc prunes closed records.',
           },
           root: ROOT_PROPERTY,
           id: { type: 'string', description: 'Decision id, e.g. D-20261031-01.' },
@@ -587,6 +646,20 @@ export function buildToolDefinitions(deps, settings) {
         requireStore(root)
         const { contract } = backendContract.loadContract(root)
 
+        if (action === 'update') {
+          if (typeof decisions.updateDecisionGate !== 'function') {
+            throw new Error('flow_decision update needs a newer lib/core.mjs: decision support is missing')
+          }
+          const id = requireId('flow_decision', action, args.id)
+          // 只补绑/改绑全局门禁（CLI `flow decision update <id> --gate <g>` 的同一实现）；
+          // core 只允许 scope=global 的决策，并写 gateHistory 留痕。
+          if (typeof args.gate !== 'string' || args.gate.trim() === '') {
+            throw new Error('flow_decision update requires gate (the global gate id)')
+          }
+          const input = { gate: args.gate.trim() }
+          if (args.by !== undefined) input.by = args.by
+          return { root, decision: decisions.updateDecisionGate(root, contract, id, input) }
+        }
         if (action === 'ask') {
           if (typeof decisions.addDecision !== 'function') {
             throw new Error('flow_decision ask needs a newer lib/core.mjs: decision support is missing')
