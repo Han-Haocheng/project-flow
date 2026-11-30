@@ -6,11 +6,22 @@
 // `deps`; every rule (store probe, core accessor, field whitelists, caps) is
 // imported from the single shared implementation.
 
+import { spawnSync } from 'node:child_process'
 import { isAbsolute, relative, resolve, sep } from 'node:path'
 
-import { taskCountsOf } from '../../core/entry/state.mjs'
-import { contract as backendContract, tasks } from '../../core/entry/backend.mjs'
 import {
+  DEFAULT_STAGE,
+  NEXT_TERMINAL_STAGES,
+  STAGE_ZH,
+  completeBoardTask,
+  mountTaskOnBoard,
+  stageNextStep,
+  taskCountsOf,
+  teamMountEnabled,
+} from '../../core/entry/state.mjs'
+import { contract as backendContract, gates, heartbeats, remote, runner, tasks } from '../../core/entry/backend.mjs'
+import {
+  adoptLine,
   autoDispatchEnabled,
   autoDispatchTask,
   AGGREGATE_ROUND,
@@ -21,8 +32,10 @@ import {
   dispatchProvider,
   dispatchRoleModel,
   dispatchTaskRecord,
+  dropLineRecord,
+  resolveRevision,
 } from '../../core/entry/dispatch.mjs'
-import { completeBoardTask, mountTaskOnBoard, teamMountEnabled } from '../../core/entry/state.mjs'
+import { claimTask, listArtifacts, putArtifact, readArtifact, releaseTask } from '../../core/entry/records.mjs'
 import { FlowError, isPlainObject } from '../../core/entry/fs.mjs'
 import {
   assertOnlyFields,
@@ -40,7 +53,6 @@ import {
   TASK_PLAN_FIELDS,
   TASK_UPDATE_FIELDS,
   toolOutput,
-  WRITE_TIMEOUT_MS,
 } from '../plugin/shared.mjs'
 
 /**
@@ -52,15 +64,40 @@ import {
  * 记录，进而污染 revision 本身。所以这里只给 `assertOnlyFields` 一张本地表。
  */
 const TASK_UPDATE_ARG_FIELDS = Object.freeze([...TASK_UPDATE_FIELDS, 'expectedRevision'])
+/**
+ * 每个动作的入参白名单（D-20261130-01 hybrid：补齐「会话日常写路径」）。
+ *
+ * 新参数与 CLI 的 flag 一一对齐：`mount`/`mountKind`（--mount/--mount-kind）、
+ * `branch`/`base`（--branch/--base）、`remote`/`adapter`/`repo`（M1/M2-lite）、
+ * `noDispatch`/`noArtifact`/`role`（回执门覆盖）、`pr`、`text`/`author`/`verdict`、
+ * `agent`/`outcome`/`summary`/`file`、`timeout`。不在这张表里的参数一律拒绝——
+ * `assertOnlyFields` 是唯一拦截点，白名单漏登记等于新参数被静默丢成「工具不收」。
+ */
 const TASK_ACTION_ARG_FIELDS = Object.freeze({
   ...TASK_ACTION_FIELDS,
-  add: [...TASK_ADD_FIELDS, 'reason'],
-  update: [...TASK_UPDATE_ARG_FIELDS, 'reason', 'mergedInto'],
+  list: ['remote', 'adapter', 'repo'],
+  show: ['remote', 'adapter', 'repo'],
+  add: [...TASK_ADD_FIELDS, 'reason', 'mount', 'mountKind', 'branch', 'base', 'remote', 'adapter', 'repo'],
+  update: [...TASK_UPDATE_ARG_FIELDS, 'reason', 'mergedInto', 'mount', 'mountKind', 'noDispatch', 'noArtifact', 'role'],
   remove: [...(Array.isArray(TASK_ACTION_FIELDS.remove) ? TASK_ACTION_FIELDS.remove : []), 'reason', 'purge'],
+  done: ['pr', 'adapter', 'repo', 'reason', 'noDispatch', 'noArtifact', 'role'],
+  next: [],
+  verify: ['timeout'],
+  claim: ['agent', 'role', 'reason'],
+  release: ['agent', 'outcome', 'reason', 'role', 'summary', 'file'],
+  art: ['role', 'summary', 'file', 'agent'],
+  analysis: ['text', 'author'],
+  review: ['text', 'author', 'role', 'verdict'],
 })
 
 /** CAS 令牌形状：`taskRevisionOf()` 的 16 位小写十六进制签名。 */
 const TASK_REVISION_RE = /^[0-9a-f]{16}$/
+
+/**
+ * 工具级超时：`verify` 会在进程内跑 acceptance 的 cmd:/gate:（每条默认 600s），
+ * 30s 的写超时会把它腰斩。其余动作远短于这个上限，只有超时上限被放宽。
+ */
+const TASK_TOOL_TIMEOUT_MS = 15 * 60 * 1000
 
 /**
  * 校验并归一 `expectedRevision`：缺省/空串表示「不带 CAS」，与旧调用完全兼容；
@@ -96,6 +133,398 @@ function taskWithRevision(root, contract, task) {
   } catch {
     return task
   }
+}
+
+// ------------------------------------------- 会话日常写路径（D-20261130-01 hybrid）
+//
+// 2026-11-30：`flow_task` 的动作面补齐到「会话日常写路径」。口径逐条对齐 CLI
+// （packages/cli/lib/cli/tasks.mjs），能力只从 packages/core/entry 取：远程 issue 走
+// `remote`，claim/release/art 走 `records` 入口，阶段机走 `state`。下面每个 helper 都只做
+// 「CLI 里那几行」的等价物，不在这里造第二套规则。
+
+/** 入参 → 远程选项（形状与校验同 CLI 的 remoteOptionsOf）。 */
+function remoteOptions(args) {
+  const raw = typeof args.repo === 'string' ? args.repo.trim() : ''
+  const parts = raw !== '' && raw.includes('/') ? raw.split('/') : []
+  if (raw !== '' && (parts.length !== 2 || parts[0] === '' || parts[1] === '')) {
+    throw new FlowError('usage', 'repo 需要 <owner>/<repo> 形式：' + raw)
+  }
+  const adapter = typeof args.adapter === 'string' ? args.adapter.trim() : ''
+  return { adapterName: adapter, ...(parts.length === 2 ? { owner: parts[0], repo: parts[1] } : {}) }
+}
+
+/** list/show 的远程连通性门：不通就报「需要联网」，绝不返回空列表冒充没任务。 */
+function requireRemoteOnline(root, contract, options) {
+  try {
+    return remote.assertRemoteReachable(root, contract, options)
+  } catch (error) {
+    throw new FlowError(typeof error?.code === 'string' ? error.code : 'io', String(error?.message ?? error))
+  }
+}
+
+/** 远端校验失败 → FlowError：kind=invalid 是配置错，其余（offline/auth/not-found）一律 io。 */
+function remoteCheckFailure(error) {
+  const kind = typeof error?.kind === 'string' && error.kind !== '' ? error.kind : 'io'
+  const message = error instanceof Error ? error.message : String(error)
+  return new FlowError(
+    kind === 'invalid' ? 'invalid' : 'io',
+    '远端校验失败（' + kind + '）：' + message + '；卡没有动，校验失败不放行',
+  )
+}
+
+/** `pr`：正整数（与 CLI 的 --pr 同口径；其余是用法错误）。 */
+function requirePrNumber(value) {
+  if (value === undefined) return undefined
+  const number = Number(value)
+  if (Number.isInteger(number) === false || number <= 0) {
+    throw new FlowError('usage', 'pr 需要正整数 PR 编号：' + String(value))
+  }
+  return number
+}
+
+/** 卡上的 `remote` 投影；拿不到合法编号视为「没有远程」（与 core 的漂移检查同口径）。 */
+function taskRemoteLinkOf(record) {
+  const value = record !== null && typeof record === 'object' ? record.remote : null
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return null
+  const number = Number(value.number)
+  if (Number.isInteger(number) === false || number <= 0) return null
+  const text = (item) => (typeof item === 'string' ? item.trim() : '')
+  return { provider: text(value.provider), owner: text(value.owner), repo: text(value.repo), number }
+}
+
+/**
+ * add 的即时提交：**直接建 issue，建成才写卡**（与 CLI 的 submitToRemote 同一顺序）。
+ * 失败语义由 core 负责回滚（卡与 issue 都不留半成品），这里只翻译错误、点明「需要联网」。
+ */
+function submitToRemote(root, contract, args, record) {
+  let result
+  try {
+    result = remote.submitTask(root, contract, record, remoteOptions(args))
+  } catch (error) {
+    const kind = typeof error?.kind === 'string' && error.kind !== '' ? error.kind : 'io'
+    const detail = String(error?.message ?? error)
+    throw new FlowError(
+      'io',
+      detail + '（错误类型：' + kind + '）\n本次没有留下任何本地记录：任务卡已回滚，也没有 pending 缓冲（设计如此）。',
+    )
+  }
+  return result
+}
+
+/**
+ * `mount`/`mountKind` 必须成对给出；`mount: none|null|''` 表示清空。
+ * 与 CLI 的 readMountFlags 同一规则（清空不需要 kind，设置必须成对）。
+ */
+function mountOfArgs(args) {
+  const kind = typeof args.mountKind === 'string' && args.mountKind.trim() !== '' ? args.mountKind.trim() : undefined
+  const raw = typeof args.mount === 'string' ? args.mount.trim() : undefined
+  if (kind === undefined && raw === undefined) return undefined
+  if (raw !== undefined && (/^(none|null)$/i.test(raw) || raw === '')) return null
+  if (kind === undefined || raw === undefined) {
+    throw new FlowError('usage', 'mount 与 mountKind 必须成对给出（清空只给 mount=none/null/空串）')
+  }
+  return { kind, id: raw }
+}
+
+/** 一次 git 调用（数组参数，不拼 shell）。 */
+function runGit(root, gitArgs) {
+  const result = spawnSync('git', ['-C', root, ...gitArgs], { encoding: 'utf8' })
+  return {
+    status: result.status,
+    stdout: String(result.stdout ?? '').trim(),
+    stderr: String(result.stderr ?? '').trim(),
+  }
+}
+
+/**
+ * add 的开线分支（`branch: true`）：与 CLI `task add --branch` 同一顺序——
+ * 切分支 → 写卡（含 source.line）→ 登记 worktrees.json；任一步失败按相反顺序补偿
+ * （撤记录 → 删卡（--purge 留审计）→ 删分支），并把回滚结果写进错误文案。
+ */
+async function addTaskWithBranch({ root, contract, input, args }) {
+  const baseRev = typeof args.base === 'string' && args.base.trim() !== '' ? args.base.trim() : 'main'
+  const baseSha = resolveRevision(root, baseRev)
+  if (baseSha === '') throw new FlowError('invalid', 'base 不存在：' + baseRev + '（未创建分支与卡）')
+  let branch = ''
+  let created = null
+  const rolledBack = []
+  try {
+    created = await tasks.addTask(root, contract, input, {
+      onLine: (record) => {
+        const name = 'line/' + record.id.toLowerCase()
+        const made = runGit(root, ['branch', name, baseSha])
+        if (made.status !== 0) {
+          throw new FlowError(
+            made.status === 128 ? 'conflict' : 'io',
+            '创建分支失败：' + name + '：' + (made.stderr || made.stdout),
+          )
+        }
+        branch = name
+        return { branch: name, base: baseSha }
+      },
+    })
+    adoptLine(root, { branch, card: created.id, base: baseSha, materialize: true })
+  } catch (error) {
+    if (branch !== '') {
+      try {
+        const dropped = dropLineRecord(root, { branch })
+        if (dropped.dropped === true) rolledBack.push('台账记录 ' + branch)
+      } catch {
+        rolledBack.push('台账记录 ' + branch + '（回滚失败，需人工处理）')
+      }
+    }
+    if (created !== null) {
+      try {
+        tasks.removeTask(root, contract, created.id, {
+          purge: true,
+          reason: 'flow_task add branch 补偿回滚：' + (error?.message ?? String(error)),
+        })
+        rolledBack.push('卡 ' + created.id + '（--purge，已留审计）')
+      } catch {
+        rolledBack.push('卡 ' + created.id + '（回滚失败，需人工处理）')
+      }
+    }
+    if (branch !== '') {
+      const deleted = runGit(root, ['branch', '-D', branch])
+      if (deleted.status === 0) rolledBack.push('分支 ' + branch)
+      else rolledBack.push('分支 ' + branch + '（回滚失败：' + (deleted.stderr || deleted.stdout) + '）')
+    }
+    const detail = rolledBack.length === 0 ? '未创建分支与卡（无可回滚项）' : '已回滚：' + rolledBack.join('、')
+    throw new FlowError(error?.code ?? 'io', String(error?.message ?? error) + '\n' + detail)
+  }
+  return created
+}
+
+/** 边说明里的 `{id}` 占位符代入（stage.mjs 不认识记录，渲染在调用方）。 */
+function renderTemplate(template, id) {
+  if (typeof template !== 'string' || template === '') return ''
+  return template.split('{id}').join(id)
+}
+
+/** 一条边的人类可读投影（与 CLI 的 nextEdgeView 同形状）。 */
+function nextEdgeView(row, id) {
+  return {
+    stage: row.stage,
+    stageZh: row.zh,
+    actor: row.actor,
+    back: row.back === true,
+    action: renderTemplate(row.action, id),
+    verify: row.verify === null || row.verify === undefined ? null : renderTemplate(row.verify, id),
+    command: renderTemplate(row.command, id),
+  }
+}
+
+/** 验收状态投影（与 CLI `task next` 的 acceptance 块同形状）。 */
+function acceptanceView(record) {
+  const verification = tasks.verificationStateOf(record)
+  return {
+    executable: verification.executable,
+    cmd: verification.cmd,
+    gate: verification.gate,
+    passed: verification.passed,
+    verified: verification.ok === true,
+    fresh: verification.fresh,
+    at: verification.at,
+    verifyCommand: verification.executable > 0 ? 'flow task verify ' + record.id : null,
+  }
+}
+
+/** acceptance 的 `cmd:` 里再包一层门禁运行 = 反模式（T-20261113110938，与 CLI 同一拦截）。 */
+const NESTED_GATE_RUN_RE = /\bflow(?:\.mjs)?\s+gate\s+run\b/
+
+/** 正整数校验（verify 的 timeout 秒）。 */
+function positiveIntegerArg(value, label) {
+  if (value === undefined) return undefined
+  const number = Number(value)
+  if (Number.isInteger(number) === false || number <= 0) {
+    throw new FlowError('usage', label + ' 需要正整数（收到 ' + String(value) + '）')
+  }
+  return number
+}
+
+/**
+ * `verify`：执行 acceptance 里可执行的 `cmd:`/`gate:` 条目，并把回执写回那一次验证
+ * （与 CLI `task verify` 同一条路径；失败时同样只在**写回回执之后**抛 check-failed）。
+ */
+async function runAcceptanceVerify({ root, contract, id, timeout }) {
+  const record = tasks.getTask(root, contract, id)
+  const plan = tasks.acceptancePlan(record)
+  if (plan.steps.length === 0) {
+    return {
+      root,
+      id: record.id,
+      ok: true,
+      executed: 0,
+      passed: 0,
+      failed: [],
+      steps: [],
+      skipped: 'no-executable-acceptance',
+      verification: null,
+      note: 'acceptance 里没有 cmd:/gate: 条目，什么都没验；把验收写成 cmd:<命令> 或 gate:<gateId> 后可重跑',
+    }
+  }
+  const nested = plan.steps.find((item) => item.kind === 'cmd' && NESTED_GATE_RUN_RE.test(item.target))
+  if (nested !== undefined) {
+    throw new FlowError(
+      'usage',
+      'acceptance 第 ' + (nested.index + 1) + ' 项是反模式：cmd 里包含 "flow gate run"（' + nested.target + '）\n' +
+        '  门禁会重复执行，且门禁失败时该命令仍可能 exit 0（假阳性）。改写成 gate:<gateId>。',
+    )
+  }
+  const defaultSeconds = timeout === undefined ? 600 : timeout
+  const steps = []
+  for (const item of plan.steps) {
+    if (item.kind === 'gate') {
+      const started = Date.now()
+      let result
+      try {
+        const run = await gates.runGate(root, contract, item.target, {})
+        const failedSteps = Array.isArray(run.steps) ? run.steps.filter((one) => one.ok !== true) : []
+        const gateTail = failedSteps
+          .map((one) => {
+            const head = one.id + ' exit ' + (one.exit ?? '?')
+            return typeof one.tail === 'string' && one.tail !== '' ? head + '\n' + one.tail : head
+          })
+          .join('\n')
+        result = {
+          index: item.index,
+          kind: 'gate',
+          target: item.target,
+          ok: run.ok === true,
+          exit: null,
+          durationMs: Number.isFinite(run.durationMs) ? run.durationMs : Date.now() - started,
+          tail: gateTail,
+          repair: 'flow gate run ' + item.target,
+        }
+      } catch (error) {
+        if (!(error instanceof FlowError)) throw error
+        result = {
+          index: item.index,
+          kind: 'gate',
+          target: item.target,
+          ok: false,
+          exit: null,
+          durationMs: Date.now() - started,
+          tail: error.message,
+          repair: 'flow gate run ' + item.target,
+          error: { code: error.code, message: error.message },
+        }
+      }
+      steps.push(result)
+      continue
+    }
+    const seconds =
+      item.timeoutSeconds === null || item.timeoutSeconds === undefined ? defaultSeconds : item.timeoutSeconds
+    const run = await runner.runStep(
+      root,
+      { id: 'acceptance-' + (item.index + 1), run: item.target, expect: item.expect },
+      seconds * 1000,
+      40,
+    )
+    steps.push({
+      index: item.index,
+      kind: 'cmd',
+      target: item.target,
+      ok: run.ok === true,
+      exit: run.exit,
+      durationMs: run.durationMs,
+      tail: run.ok === true ? '' : typeof run.tail === 'string' ? run.tail : '',
+      repair: 'flow task verify ' + record.id,
+    })
+  }
+  const failed = steps.filter((step) => step.ok !== true)
+  const ok = failed.length === 0
+  const written = tasks.recordTaskVerification(root, contract, record.id, {
+    ok,
+    signature: plan.signature,
+    steps: steps.map((step) => ({
+      index: step.index,
+      kind: step.kind,
+      target: step.target,
+      ok: step.ok,
+      exit: step.exit,
+      durationMs: step.durationMs,
+      tail: step.tail,
+    })),
+  })
+  const data = {
+    root,
+    id: record.id,
+    ok,
+    executed: steps.length,
+    passed: steps.length - failed.length,
+    failed: failed.map((step) => step.kind + ':' + step.target),
+    steps,
+    verification: written.verification ?? null,
+    repair: ok ? null : 'flow task verify ' + record.id,
+  }
+  if (!ok) {
+    const error = new FlowError(
+      'check-failed',
+      '验收未通过：' + failed.length + '/' + steps.length + ' 项失败（' + data.failed.join('、') + '） — 修复后重跑 ' + data.repair,
+    )
+    error.payload = { verification: data }
+    throw error
+  }
+  return data
+}
+
+/**
+ * claim 的会话判活：优先用宿主 agents 注册表（同 update 的 owner 守卫），
+ * 没有该服务时退回 CLI 的心跳判活口径。`undefined` 仍表示「没有证据」，
+ * 绝不用假 false 把活会话判死。
+ */
+function claimLiveProbe({ ctx, root, contract }) {
+  const fromHost = sessionLiveProbe(ctx)
+  if (fromHost !== undefined) return fromHost
+  return (session) => {
+    if (typeof session !== 'string' || session.trim() === '') return false
+    try {
+      const status = heartbeats.heartbeatStatus(root, contract, session)
+      if (status === null || typeof status !== 'object') return undefined
+      const record = status.record
+      if (record !== null && record !== undefined && record.status === 'done') return false
+      return status.liveness === 'live'
+    } catch {
+      return undefined
+    }
+  }
+}
+
+/**
+ * 合并 update 的两条派工结果（复审红-4）：`automatic` 是本次写入触发的自动派工，
+ * `after` 是父任务聚合触发的派工。两者当前在阶段机上互斥（聚合要求任务已到终态，
+ * 自动派工只会落在 working 阶段），但结果对象里两个 `dispatch` spread 会**静默互相
+ * 覆盖**——所以这里显式合并，而不是靠「碰不到」：
+ *   - 只有一条：仍叫 `dispatch`（旧调用方与既有断言零变化）；
+ *   - 两条同时存在：第一条留在 `dispatch`，第二条进 `afterDispatch`，模型一次都看得到。
+ *
+ * @param {object|undefined} automatic 本次写入的自动派工结果
+ * @param {object|undefined} after 父任务聚合的派工结果
+ * @returns {object} 可直接展开进结果对象的键集合
+ */
+export function mergeDispatchResults(automatic, after) {
+  if (automatic === undefined) return after === undefined ? {} : { dispatch: after }
+  if (after === undefined) return { dispatch: automatic }
+  return { dispatch: automatic, afterDispatch: after }
+}
+
+/**
+ * 阶段写入之后的插件侧收尾（沿用既有 update 的顺序，done 走同一套，保证
+ * 「done 无 remote 时等价于 update stage=done」）：
+ * ① 子任务终态 → 父任务聚合回 queued-analysis 并派分析者；
+ * ② 终态同步（默认 off）：只认 stage=done 的团队板卡。
+ */
+async function afterStageWrite({ c, ctx, exec, root, contract, task, config }) {
+  if (task.stage === 'done' || task.stage === 'archived' || task.stage === 'cancelled') {
+    const settled = await settleParentAfterChild({ c, ctx, exec, root, contract, task, config })
+    if (settled !== null) return { task: settled.task, dispatch: settled.dispatch }
+  }
+  let team
+  if (teamMountEnabled(config) === true && task.stage === 'done') {
+    team = await completeBoardTask(ctx, exec !== null && exec !== undefined ? exec.agent : undefined, task)
+  }
+  return { task, team }
 }
 
 /**
@@ -544,11 +973,14 @@ export function buildDefinition(deps, config) {
   return {
     name: 'flow_task',
     description:
-      'List, inspect, add, update, remove or dispatch project-flow tasks (title, type, status, owner, notes, parent tree, scope, acceptance, commits). `title` carries both the heading and the goal — `goal` was merged into `title` (legacy `goal` keys on disk are migrated by the format gate, not accepted here). All actions require the .agents/flow store. `type` is required on add and is one of feat/fix/docs/style/refactor/perf/test/chore/build/ci (conventional commit kinds). `title` and `type` cannot be changed by update. `parent` links a subtask to an existing task (the parent must exist; self-reference and cycles are invalid; empty string/none/null makes it a root). `update` supports optimistic concurrency: call `show` first to read the task `revision`, then pass it back as `expectedRevision` (16 lowercase hex); a stale revision fails with `conflict` and nothing is written — re-`show` and retry with the new revision. `dispatch` asks the plugin (not the main session) to start the role subagent of a queued task: analyzer for 待分析, implementer for 待实现, reviewer for 待审查; the plugin starts the child, walks the plugin edge to the working stage and records a dispatch checkpoint.',
+      'List, inspect or drive project-flow tasks. Reads: list, show, next (pure stage-table lookup — terminal tasks report terminal:true and next:null instead of guessing a step), verify (runs the acceptance cmd:/gate: items and writes the verification receipt). Session write path: add, update, done, claim, release, art, analysis, review; remove cancels (default) or purges with --purge. `title` carries both the heading and the goal — `goal` was merged into `title` (legacy `goal` keys on disk are migrated by the format gate, not accepted here). All actions require the .agents/flow store. `type` is required on add and is one of feat/fix/docs/style/refactor/perf/test/chore/build/ci (conventional commit kinds). `title` and `type` cannot be changed by update. `parent` links a subtask to an existing task (the parent must exist; self-reference and cycles are invalid; empty string/none/null makes it a root). `update` supports optimistic concurrency: call `show` first to read the task `revision`, then pass it back as `expectedRevision` (16 lowercase hex); a stale revision fails with `conflict` and nothing is written — re-`show` and retry with the new revision. Edges a session may walk itself: analyzing→queued-implementation (after the description plan), analyzing→done (aggregate round: all children finished — verify first), implementing→queued-review (release the implementer claim), and any non-terminal→cancelled (needs reason). Plugin edges (created→queued-analysis, *→analyzing/implementing/reviewing, done→archived) belong to the dispatcher: use `dispatch`, do not rewrite them by hand. `done` closes the remote issue when the card has one (it validates `pr` is merged first; any remote failure leaves the card untouched). `claim`/`release` are the dispatch receipts (claim opens, release closes with outcome ok|aborted); `art` puts an artifact when role+summary+file are all given, shows the latest one when only role is given, and lists pointers otherwise; analysis/review append their verdicts (review.author must not be the implementer). When one `update` produces both an automatic dispatch and a parent-round dispatch, the result exposes `dispatch` (this write) and `afterDispatch` (aggregate round) instead of letting one overwrite the other.',
     parameters: {
       type: 'object',
       properties: {
-        action: { type: 'string', enum: ['list', 'show', 'add', 'update', 'remove', 'dispatch'] },
+        action: {
+          type: 'string',
+          enum: ['list', 'show', 'add', 'update', 'remove', 'dispatch', 'done', 'next', 'verify', 'claim', 'release', 'art', 'analysis', 'review'],
+        },
         root: ROOT_PROPERTY,
         id: ID_PROPERTY,
         title: {
@@ -587,6 +1019,54 @@ export function buildDefinition(deps, config) {
           additionalProperties: false,
         },
         acceptance: { type: 'array', items: { type: 'string' } },
+        mountKind: {
+          type: 'string',
+          enum: ['module', 'aspect'],
+          description: 'add/update: 与 mount 成对给出（module|aspect）。',
+        },
+        mount: {
+          type: 'string',
+          description: 'add/update: 挂载点 id；none/null/空串 = 清空（清空只给 mount）。',
+        },
+        branch: {
+          type: 'boolean',
+          description: 'add only: 建卡即开线（line/<卡号> 分支 + worktrees.json 登记）；默认关。',
+        },
+        base: { type: 'string', description: 'add + branch: 分支起点（默认 main）；基线不存在时整笔回滚。' },
+        remote: {
+          type: 'boolean',
+          description: 'add/list/show: 远程真源开关。add 直接建 issue（建成才写卡，失败回滚）；list/show 先证明能联网。',
+        },
+        adapter: { type: 'string', description: '远程 adapter（github|local）；缺省跟随卡上的 remote 或 origin 推导。' },
+        repo: { type: 'string', description: '远程仓库覆盖，形如 <owner>/<repo>。' },
+        noDispatch: {
+          type: 'boolean',
+          description: 'update/done: 没有 reviewer 回执时覆盖派工门，必须同时给 reason（写 kind=no-dispatch 回执）。',
+        },
+        noArtifact: {
+          type: 'string',
+          description: 'update/done: 跳过交接产物硬门的理由（写 kind=no-artifact 回执并记进 notes）。',
+        },
+        role: {
+          type: 'string',
+          description: 'update/done/claim/release/art/review: 角色（analyzer|implementer|reviewer）；review 默认 reviewer。',
+        },
+        pr: { type: 'number', description: 'done only: 校验该 PR 已 merged 后才关闭 issue（未合并则卡不动）。' },
+        text: { type: 'string', description: 'analysis/review: 追加的正文。' },
+        author: { type: 'string', description: 'analysis/review: 作者（review 的 author 不得是实现者）。' },
+        verdict: {
+          type: 'string',
+          enum: ['accept', 'reject', 'request-rebase'],
+          description: 'review only: 审查结论。',
+        },
+        agent: {
+          type: 'string',
+          description: 'claim/release/art: 执行该角色的 agent 名（release 必须与 open claim 的 agent 一致）。',
+        },
+        outcome: { type: 'string', enum: ['ok', 'aborted'], description: 'release only: 回执结论。' },
+        summary: { type: 'string', description: 'art put: 产物摘要；release 也可带（与 file 一起登记产物）。' },
+        file: { type: 'string', description: 'art put / release: 报告文件（项目根内路径；正文拷进 .agents/reports）。' },
+        timeout: { type: 'integer', description: 'verify only: 单条 cmd 验收超时（秒，默认 600；条目自带 timeoutSeconds 优先）。' },
         reason: {
           type: 'string',
           description: '撤销原因（stage=cancelled 必填）或 remove 的审计原因；普通 update 不写。',
@@ -610,14 +1090,18 @@ export function buildDefinition(deps, config) {
     },
     output: toolOutput('flow_task'),
     isConcurrencySafe: false,
-    timeoutMs: WRITE_TIMEOUT_MS,
+    timeoutMs: TASK_TOOL_TIMEOUT_MS,
     async execute(args, exec) {
       const root = toolRoot(ctx, args, exec)
       const action = args.action
       assertOnlyFields('flow_task', action, args, TASK_ACTION_ARG_FIELDS[action])
       if (action !== 'list') requireStore(root)
 
-        const { contract } = backendContract.loadContract(root)
+      const { contract } = backendContract.loadContract(root)
+      /* 远程真源（M1）：list/show 先证明能联网，绝不用空列表冒充「没有任务」。 */
+      if ((action === 'list' || action === 'show') && args.remote === true) {
+        requireRemoteOnline(root, contract, remoteOptions(args))
+      }
       if (action === 'list' && hasStore(root) === false) {
         return {
           root,
@@ -657,7 +1141,38 @@ export function buildDefinition(deps, config) {
           }
           input.cancelReason = args.reason.trim()
         }
-        const task = tasks.addTask(root, contract, normalizeTaskParent(tasks, input))
+        const mount = mountOfArgs(args)
+        if (mount !== undefined) input.mount = mount
+        const normalized = normalizeTaskParent(tasks, input)
+        /* 建卡即开线（--branch 等价物）：先切分支再写卡（含 source.line）并登记
+           worktrees.json；失败按相反顺序回滚。与 remote 的组合按 CLI 口径跳过并如实回报。 */
+        if (args.branch === true) {
+          const created = await addTaskWithBranch({ root, contract, input: normalized, args })
+          const line =
+            created !== null && typeof created === 'object' && created.source !== null && typeof created.source === 'object'
+              ? (created.source.line ?? null)
+              : null
+          const dispatched = await autoDispatchAfterUpdate({ c: tasks, ctx, exec, root, contract, task: created, config })
+          return {
+            root,
+            task: taskWithRevision(root, contract, dispatched === null ? created : dispatched.task),
+            line,
+            ...(args.remote === true
+              ? { remoteSkipped: 'branch 与 remote 暂不组合：本次只写本地卡（远程 issue 需人工补建，没有离线缓冲）' }
+              : {}),
+          }
+        }
+        const task = tasks.addTask(root, contract, normalized)
+        /* 远程真源：建成 issue 才算建卡成功；失败由 core 回滚刚建的卡并抛错（没有离线缓冲）。 */
+        if (args.remote === true) {
+          const submitted = submitToRemote(root, contract, args, task)
+          return {
+            root,
+            task: taskWithRevision(root, contract, tasks.getTask(root, contract, task.id)),
+            remote: submitted.remote,
+            url: submitted.url,
+          }
+        }
         // 主会话建好主任务即派分析者（阶段入口不在 queued-* 时不派）。
         const dispatched = await autoDispatchAfterUpdate({ c: tasks, ctx, exec, root, contract, task, config })
         if (dispatched === null) return { root, task }
@@ -666,6 +1181,10 @@ export function buildDefinition(deps, config) {
       if (action === 'update') {
         const id = requireId('flow_task', action, args.id)
         const patch = pickFields(args, TASK_UPDATE_FIELDS)
+        /* mount 是结构化字段（{kind,id}）：CLI 用 --mount/--mount-kind 拼，工具用
+           mountKind/mount 拼，规则同一份（清空 = mount: none/null/空串）。 */
+        const mount = mountOfArgs(args)
+        if (mount !== undefined) patch.mount = mount
         if (Object.keys(patch).length === 0) throw new Error('flow_task update requires at least one field to change')
         /* CAS 令牌只进 options，不进 patch 也不进记录：它描述「我基于哪一版写」，
            不是任务字段。旧调用不带它，行为不变。 */
@@ -678,8 +1197,22 @@ export function buildDefinition(deps, config) {
         if (isSessionLive !== undefined) ownerOptions.isSessionLive = isSessionLive
         /* `conflict` 从这里原样上抛（code=conflict，消息已带「重新 show」指引）：
            工具层不重试、不覆盖——那正是本卡要堵的竞态。 */
-        if (typeof args.reason === 'string' && args.reason.trim() !== '') ownerOptions.cancelReason = args.reason.trim()
+        const updateReason = typeof args.reason === 'string' ? args.reason.trim() : ''
+        if (updateReason !== '') {
+          ownerOptions.cancelReason = updateReason
+          ownerOptions.reason = updateReason
+        }
         if (typeof args.mergedInto === 'string' && args.mergedInto.trim() !== '') ownerOptions.mergedInto = args.mergedInto.trim()
+        /* 回执门覆盖（T-20261113163323）：与 CLI 的 --no-dispatch --reason 同一口径。 */
+        if (typeof args.noArtifact === 'string' && args.noArtifact.trim() !== '') ownerOptions.noArtifact = args.noArtifact.trim()
+        if (typeof args.role === 'string' && args.role.trim() !== '') ownerOptions.actorRole = args.role.trim()
+        if (args.noDispatch === true) {
+          if (updateReason === '') {
+            throw new FlowError('usage', 'update 的 noDispatch 必须同时给 reason（覆盖审查回执要留痕）')
+          }
+          ownerOptions.noDispatch = true
+          ownerOptions.dispatchReason = updateReason
+        }
         const writeOptions = expectedRevision === '' ? ownerOptions : { ...ownerOptions, expectedRevision }
         const before = tasks.getTask(root, contract, id)
         const updated = tasks.updateTask(root, contract, id, normalizeTaskParent(tasks, patch), writeOptions)
@@ -691,27 +1224,20 @@ export function buildDefinition(deps, config) {
           ? await autoDispatchAfterUpdate({ c: tasks, ctx, exec, root, contract, task: updated, config })
           : null
         const finalTask = automatic === null ? updated : automatic.task
-        /* 子任务刚进入终态：若父任务的子任务已全部完成，聚合到 queued-review 并派审查者。 */
-        if (automatic === null && (finalTask.stage === 'done' || finalTask.stage === 'archived' || finalTask.stage === 'cancelled')) {
-          const settled = await settleParentAfterChild({ c: tasks, ctx, exec, root, contract, task: finalTask, config })
-          if (settled !== null) {
-            return {
-              root,
-              task: taskWithRevision(root, contract, settled.task),
-              ...(settled.dispatch === undefined ? {} : { dispatch: settled.dispatch }),
-            }
-          }
-        }
-        /* 终态同步（默认 off）：只认 stage=done，别的阶段不动板卡状态。 */
-        let team
-        if (teamMountEnabled(config) === true && finalTask.stage === 'done') {
-          team = await completeBoardTask(ctx, exec !== null && exec !== undefined ? exec.agent : undefined, finalTask)
-        }
+        /* 子任务终态聚合与团队板终态同步：与 done 共用同一条收尾（afterStageWrite），
+           保证「done 无 remote 时等价于 update stage=done」。 */
+        const after = await afterStageWrite({ c: tasks, ctx, exec, root, contract, task: finalTask, config })
+        /* 两条派工结果显式合并：单条仍叫 dispatch，同时发生时第二条进 afterDispatch，
+           绝不让后一个 spread 覆盖前一个（复审红-4）。 */
+        const dispatches = mergeDispatchResults(
+          automatic === null ? undefined : automatic.dispatch,
+          after.dispatch,
+        )
         return {
           root,
-          task: taskWithRevision(root, contract, finalTask),
-          ...(automatic === null ? {} : { dispatch: automatic.dispatch }),
-          ...(team === undefined ? {} : { team }),
+          task: taskWithRevision(root, contract, after.task),
+          ...dispatches,
+          ...(after.team === undefined ? {} : { team: after.team }),
         }
       }
       if (action === 'remove') {
@@ -730,6 +1256,231 @@ export function buildDefinition(deps, config) {
         const result = await dispatchOnce({ c: tasks, ctx, exec, root, contract, task, config })
         return { root, task: result.task, dispatch: result.dispatch }
       }
+      /* ---- 会话日常写路径（D-20261130-01 hybrid）--------------------------------
+         done/next/verify/claim/release/art/analysis/review 逐个对齐 CLI 的
+         `flow task <sub>`：同样的写入顺序、同样的「校验失败则卡不动」语义。 */
+
+      if (action === 'done') {
+        const id = requireId('flow_task', action, args.id)
+        const prNumber = requirePrNumber(args.pr)
+        const current = tasks.getTask(root, contract, id)
+        const link = taskRemoteLinkOf(current)
+        const remoteCheck = {}
+        let adapter = null
+        let issueState = ''
+        if (link === null) {
+          if (prNumber !== undefined) {
+            throw new FlowError(
+              'io',
+              '这张卡没有 remote（没有对应的远程 issue），无法校验 PR #' + prNumber + '：要么先 add remote=true，要么去掉 pr',
+            )
+          }
+        } else {
+          /* 默认跟随卡上的 remote（provider/owner/repo）；显式 adapter/repo 才覆盖。 */
+          const explicit = remoteOptions(args)
+          const adapterOptions = {
+            contract,
+            adapterName: explicit.adapterName === '' ? link.provider || undefined : explicit.adapterName,
+            owner: explicit.owner === undefined ? link.owner || undefined : explicit.owner,
+            repo: explicit.repo === undefined ? link.repo || undefined : explicit.repo,
+          }
+          let issue
+          try {
+            adapter = remote.createAdapterFor(root, adapterOptions)
+            issue = adapter.getIssue({ number: link.number })
+          } catch (error) {
+            throw remoteCheckFailure(error)
+          }
+          issueState = typeof issue?.state === 'string' ? issue.state : ''
+          /* pr 必须在关闭 issue **之前**验：先关 issue 等于把「没合完」记成「合完了」。 */
+          if (prNumber !== undefined) {
+            let pr
+            try {
+              pr = adapter.getPullRequest({ number: prNumber })
+            } catch (error) {
+              throw remoteCheckFailure(error)
+            }
+            if (pr === null || typeof pr !== 'object' || pr.merged !== true) {
+              const state = typeof pr?.state === 'string' && pr.state !== '' ? pr.state : 'unknown'
+              const extra = pr?.unsupported === true ? '；adapter ' + (link.provider || '?') + ' 没有 PR 概念' : ''
+              throw new FlowError(
+                'io',
+                'PR #' + prNumber + ' 未合并（state=' + state + '）' + extra + '；卡没有动，合并后再跑 done',
+              )
+            }
+            remoteCheck.pr = { number: prNumber, state: String(pr.state ?? ''), merged: true }
+          }
+        }
+        const noDispatch = args.noDispatch === true
+        const reason = typeof args.reason === 'string' ? args.reason.trim() : ''
+        if (noDispatch && reason === '') {
+          throw new FlowError('usage', 'done 的 noDispatch 必须同时给 reason（覆盖审查回执要留痕）')
+        }
+        /* 本地收口与 CLI 同一条写路径、同一组门：CLI 是用户路径，交接产物门按硬门执行。 */
+        const options = { artifactGate: 'hard' }
+        if (reason !== '') options.reason = reason
+        if (typeof args.noArtifact === 'string' && args.noArtifact.trim() !== '') options.noArtifact = args.noArtifact.trim()
+        if (typeof args.role === 'string' && args.role.trim() !== '') options.actorRole = args.role.trim()
+        if (noDispatch) {
+          options.noDispatch = true
+          options.dispatchReason = reason
+        }
+        const updated = tasks.updateTask(root, contract, id, { stage: 'done' }, options)
+        const after = await afterStageWrite({ c: tasks, ctx, exec, root, contract, task: updated, config })
+        /* 最后才关闭 issue：本地写失败时远端一字未动；关闭失败时卡已 done 而 issue 还开着，
+           那正是 `check issue-drift` 要报的漂移，重跑 done 幂等收敛。 */
+        if (adapter !== null) {
+          if (issueState.toLowerCase() === 'closed') {
+            remoteCheck.issue = { number: link.number, state: issueState, closed: true }
+          } else {
+            try {
+              const closed = adapter.closeIssue({ number: link.number })
+              issueState = typeof closed?.state === 'string' && closed.state !== '' ? closed.state : 'closed'
+            } catch (error) {
+              const kind = typeof error?.kind === 'string' && error.kind !== '' ? error.kind : 'io'
+              const message = error instanceof Error ? error.message : String(error)
+              throw new FlowError(
+                'io',
+                '任务已收口，但关闭 issue #' + link.number + ' 失败（' + kind + '）：' + message + '；重跑 done 幂等重试',
+              )
+            }
+            remoteCheck.issue = { number: link.number, state: issueState, closed: true }
+          }
+        }
+        return { root, task: taskWithRevision(root, contract, after.task), remoteCheck }
+      }
+
+      if (action === 'next') {
+        const id = requireId('flow_task', action, args.id)
+        const record = tasks.getTask(root, contract, id)
+        const current = typeof record.stage === 'string' && record.stage !== '' ? record.stage : DEFAULT_STAGE
+        const base = {
+          root,
+          id: record.id,
+          title: typeof record.title === 'string' ? record.title : '',
+          stage: current,
+          stageZh: STAGE_ZH[current] ?? current,
+          owner: typeof record.owner === 'string' ? record.owner : '',
+          terminal: NEXT_TERMINAL_STAGES.includes(current),
+          acceptance: acceptanceView(record),
+        }
+        /* 只读：终态明确说「没有下一步」，不写台账、也不猜一个动作出来。 */
+        if (base.terminal) {
+          return {
+            ...base,
+            actor: null,
+            next: null,
+            alternatives: [],
+            note: '终态：没有可执行的下一步（归档由插件按 tasks.archiveAfterDays 自动完成）',
+          }
+        }
+        const step = stageNextStep(current)
+        const next = step.primary === null ? null : nextEdgeView(step.primary, record.id)
+        return {
+          ...base,
+          actor: next === null ? step.actor : next.actor,
+          next,
+          alternatives: step.alternatives.map((row) => nextEdgeView(row, record.id)),
+        }
+      }
+
+      if (action === 'verify') {
+        const id = requireId('flow_task', action, args.id)
+        const timeout = positiveIntegerArg(args.timeout, 'timeout')
+        return await runAcceptanceVerify({ root, contract, id, timeout })
+      }
+
+      if (action === 'claim') {
+        const id = requireId('flow_task', action, args.id)
+        const agent = typeof args.agent === 'string' ? args.agent.trim() : ''
+        const role = typeof args.role === 'string' ? args.role.trim() : ''
+        if (agent === '' || role === '') {
+          throw new FlowError('usage', 'claim 需要 agent 与 role（analyzer|implementer|reviewer）')
+        }
+        const options = {}
+        const probe = claimLiveProbe({ ctx, root, contract })
+        if (probe !== undefined) options.isSessionLive = probe
+        const session = sessionOfExec(exec)
+        const reason = typeof args.reason === 'string' ? args.reason.trim() : ''
+        const record = claimTask(
+          root,
+          contract,
+          id,
+          { agent, role, ...(session === '' ? {} : { session }), ...(reason === '' ? {} : { reason }) },
+          options,
+        )
+        return { root, task: taskWithRevision(root, contract, record) }
+      }
+
+      if (action === 'release') {
+        const id = requireId('flow_task', action, args.id)
+        const agent = typeof args.agent === 'string' ? args.agent.trim() : ''
+        const outcome = typeof args.outcome === 'string' ? args.outcome.trim() : ''
+        if (agent === '' || outcome === '') {
+          throw new FlowError('usage', 'release 需要 agent 与 outcome（ok|aborted）')
+        }
+        const textArg = (key) => (typeof args[key] === 'string' && args[key].trim() !== '' ? args[key].trim() : undefined)
+        const reason = textArg('reason')
+        const role = textArg('role')
+        const summary = textArg('summary')
+        const file = textArg('file')
+        const record = releaseTask(root, contract, id, {
+          agent,
+          outcome,
+          ...(reason === undefined ? {} : { reason }),
+          ...(role === undefined ? {} : { role }),
+          ...(summary === undefined ? {} : { summary }),
+          ...(file === undefined ? {} : { file }),
+        })
+        return { root, task: taskWithRevision(root, contract, record) }
+      }
+
+      if (action === 'art') {
+        const id = requireId('flow_task', action, args.id)
+        const textArg = (key) => (typeof args[key] === 'string' ? args[key].trim() : '')
+        const role = textArg('role')
+        const summary = textArg('summary')
+        const file = textArg('file')
+        const agent = textArg('agent')
+        /* 一个动作覆盖 CLI 的 art put|list|show：给足 put 三件套就是写；只给 role 是读该角色
+           最近一条产物；什么都不给是列指针。 */
+        if (summary !== '' || file !== '') {
+          if (role === '' || summary === '' || file === '') {
+            throw new FlowError('usage', 'art put 需要 role、summary、file 同时给出（写产物指针）')
+          }
+          const record = putArtifact(root, contract, id, { role, summary, file, ...(agent === '' ? {} : { agent }) })
+          const artifacts = Array.isArray(record.artifacts) ? record.artifacts : []
+          return { root, task: taskWithRevision(root, contract, record), artifact: artifacts.at(-1) ?? null }
+        }
+        if (role !== '') {
+          const shown = readArtifact(root, contract, id, { role })
+          return { root, id: shown.task, role: shown.role, artifact: shown.artifact, content: shown.content }
+        }
+        const items = listArtifacts(root, contract, id)
+        return { root, id, total: items.length, items }
+      }
+
+      if (action === 'analysis' || action === 'review') {
+        const id = requireId('flow_task', action, args.id)
+        const textValue = typeof args.text === 'string' ? args.text.trim() : ''
+        const author = typeof args.author === 'string' ? args.author.trim() : ''
+        if (textValue === '' || author === '') {
+          throw new FlowError(
+            'usage',
+            action + ' 需要 text 与 author（写清是谁的' + (action === 'analysis' ? '分析' : '审查') + '）',
+          )
+        }
+        if (action === 'analysis') {
+          const record = tasks.appendTaskAnalysis(root, contract, id, { text: textValue, author })
+          return { root, task: taskWithRevision(root, contract, record) }
+        }
+        const verdict = typeof args.verdict === 'string' ? args.verdict.trim() : ''
+        if (verdict === '') throw new FlowError('usage', 'review 需要 verdict（accept|reject|request-rebase）')
+        const role = typeof args.role === 'string' && args.role.trim() !== '' ? args.role.trim() : 'reviewer'
+        const record = tasks.appendTaskReview(root, contract, id, { text: textValue, author, verdict, role })
+        return { root, task: taskWithRevision(root, contract, record) }
+      }
+
       throw new Error(`unknown flow_task action: ${String(action)}`)
     },
   }
