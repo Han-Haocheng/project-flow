@@ -269,7 +269,8 @@
         "test/t-20261108-reminder.test.mjs",
         "test/t-20261108-claims-gate.test.mjs",
         "test/t-20261112-module-aspects.test.mjs",
-        "test/t-20261112-module-owners.test.mjs"
+        "test/t-20261112-module-owners.test.mjs",
+        "test/t-T-20261130093826-github-templates.test.mjs"
       ],
       "semantics": "Host 装配：apply、路由、工具/技能/提示注册、权限面、子插件入口与清单。"
     },
