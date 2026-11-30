@@ -2683,7 +2683,7 @@ test('readStoreState 决策投影：与 summarizeDecisions 逐字同形、items 
   assert.deepEqual(frozen(() => summarizeDecisions(root, contract).counts), state.decisions.counts)
 })
 
-test('契约与设计文档文本同步：十项检查 / approval 省略 / 6 个工具 / D19', () => {
+test('契约与设计文档文本同步：十项检查 / approval 省略 / 14 个工具 / D19', () => {
   const repo = path.resolve(HERE, '..')
   const contractText = fs.readFileSync(path.join(repo, 'CONTRACT.md'), 'utf8')
   assert.ok(contractText.includes('十项'), 'CONTRACT §6 写明 check list 十项')
@@ -2706,8 +2706,31 @@ test('契约与设计文档文本同步：十项检查 / approval 省略 / 6 个
   assert.ok(!contractText.includes('内置例外（四个）'), 'CONTRACT 不许残留内置例外（四个）')
   assert.ok(!contractText.includes('内置例外（五个）'), 'CONTRACT 不许残留内置例外（五个）')
   assert.ok(contractText.includes('approval 省略'), 'CONTRACT 写明 approval 省略 recommendation = approve')
-  assert.ok(contractText.includes('6 个工具'), 'CONTRACT §9.3 工具数 5 → 6')
-  assert.ok(contractText.includes('flow_decision'), 'CONTRACT §9.3 列出 flow_decision')
+  // 工具面口径（D-20261130-01 hybrid）：文档必须与实现同步到 **14 个**，且点出 flow_cli。
+  // 只断言数字会放过「数字对了但工具清单没更新」，所以逐个点名工具；同时防回退旧口径。
+  assert.ok(
+    contractText.includes('模型侧工具面 = 14 个'),
+    'CONTRACT §9.3 写明模型侧工具面 = 14 个（13 个结构化 + flow_cli 透传）',
+  )
+  assert.ok(!contractText.includes('6 个工具'), 'CONTRACT 不许残留「6 个工具」旧口径')
+  for (const name of [
+    'flow_status',
+    'flow_task',
+    'flow_subtask',
+    'flow_gate',
+    'flow_exp',
+    'flow_decision',
+    'flow_heartbeat',
+    'flow_veto',
+    'flow_new',
+    'flow_done',
+    'flow_list',
+    'flow_memory_recall',
+    'flow_memory_remember',
+    'flow_cli',
+  ]) {
+    assert.ok(contractText.includes(`\`${name}\``), `CONTRACT §9.3 工具面缺 ${name}`)
+  }
   assert.ok(contractText.includes('turnAge'), 'CONTRACT 面板决策节说明 turnAge 恒 null')
   const designText = fs.readFileSync(path.join(repo, 'docs', 'decision-log.md'), 'utf8')
   assert.ok(designText.includes('D19'), '设计文档 §12.2 增 D19')

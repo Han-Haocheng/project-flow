@@ -408,7 +408,9 @@ check('instruction ack route present (POST)', instructionAckRoute !== undefined 
 
 // ------------------------------------------------------------- tool surface
 
-const EXPECTED_TOOLS = ['flow_status', 'flow_exp', 'flow_task', 'flow_gate', 'flow_heartbeat', 'flow_decision', 'flow_subtask', 'flow_veto', 'flow_new', 'flow_done', 'flow_list', 'flow_memory_recall', 'flow_memory_remember', 'run_tests', 'git_read', 'edit_unit']
+// D-20261130-01 hybrid 口径：13 个结构化 flow_* + 1 个透传 flow_cli = 14 条 flow_* 线。
+// 下面的比较是 missing/unexpected 双向集合相等（多一条、少一条都红），不是「包含即可」。
+const EXPECTED_TOOLS = ['flow_status', 'flow_exp', 'flow_task', 'flow_gate', 'flow_heartbeat', 'flow_decision', 'flow_subtask', 'flow_veto', 'flow_new', 'flow_done', 'flow_list', 'flow_memory_recall', 'flow_memory_remember', 'flow_cli', 'run_tests', 'git_read', 'edit_unit']
 const actualTools = [...registeredTools.keys()].sort()
 const expectedTools = [...EXPECTED_TOOLS].sort()
 const missingTools = expectedTools.filter((name) => actualTools.includes(name) === false)
@@ -452,6 +454,29 @@ for (const name of EXPECTED_TOOLS) {
     } catch {
       return false
     }
+  }
+
+  // flow_cli 的 render 是透传专用形状（`flow_cli <command> → ok（exit 0）` /
+  // `flow_cli <command> 失败：<code>`），不走 renderToolText 的「<tool> — 摘要」
+  // 通用契约；这里单独钉它的两种形状，而不是把它从注册面清单里漏掉——
+  // 漏掉等于对新工具不设防。若将来把 flow_cli 改成 toolOutput 统一形状，
+  // 这段应删除并回落到下面的通用断言。
+  if (name === 'flow_cli') {
+    const cliOkText = textOf(definition.output.render({ command: 'state' }, { ok: true }))
+    check(
+      'flow_cli: 成功文本是透传形状',
+      cliOkText !== null && cliOkText.startsWith('flow_cli state → ok'),
+      cliOkText,
+    )
+    const cliFailText = textOf(
+      definition.output.render({ command: 'state' }, { ok: false, error: { code: 'denied', message: 'selftest' } }),
+    )
+    check(
+      'flow_cli: 失败文本是透传形状',
+      cliFailText !== null && cliFailText.startsWith('flow_cli state 失败：denied'),
+      cliFailText,
+    )
+    continue
   }
 
   const rendered = definition.output.render({}, { ok: true })
@@ -536,10 +561,11 @@ const decisionTool = registeredTools.get('flow_decision')
 if (check('flow_decision: registered', decisionTool !== undefined) === true) {
   eq('flow_decision: write timeout', decisionTool.timeoutMs, 30_000)
   eq('flow_decision: not concurrency safe', decisionTool.isConcurrencySafe, false)
+  // D-20261130-01：update 用于改 blocks/gate 等元数据而不关闭决策，与 CLI 的 7 条命令一一对应。
   check(
     'flow_decision: action enum',
     JSON.stringify(decisionTool.parameters?.properties?.action?.enum) ===
-      JSON.stringify(['ask', 'list', 'show', 'answer', 'withdraw', 'gc']),
+      JSON.stringify(['ask', 'list', 'show', 'answer', 'withdraw', 'update', 'gc']),
     JSON.stringify(decisionTool.parameters?.properties?.action?.enum),
   )
   check(
@@ -1883,10 +1909,13 @@ const injectCtx = {
 applyAll(injectCtx)
 const injectedNames = [...injectedTools.keys()].sort()
 const injectedExpected = [...EXPECTED_TOOLS].sort()
+// 与注册面同一套护栏写法：missing/unexpected 双向集合相等，失败时直接说多了谁、少了谁。
+const injectedMissing = injectedExpected.filter((name) => injectedNames.includes(name) === false)
+const injectedUnexpected = injectedNames.filter((name) => injectedExpected.includes(name) === false)
 check(
   'inject path: tools registered (name set)',
-  JSON.stringify(injectedNames) === JSON.stringify(injectedExpected),
-  `actual=${JSON.stringify(injectedNames)} expected=${JSON.stringify(injectedExpected)}`,
+  injectedMissing.length === 0 && injectedUnexpected.length === 0,
+  `missing=${JSON.stringify(injectedMissing)} unexpected=${JSON.stringify(injectedUnexpected)} actual=${JSON.stringify(injectedNames)} expected=${JSON.stringify(injectedExpected)}`,
 )
 eq('inject path: two skills registered', injectedSkills.size, 2)
 check('inject path: fiber returned by ctx.inject', injectedFiber !== undefined)

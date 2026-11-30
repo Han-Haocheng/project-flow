@@ -3,7 +3,7 @@
 // 这一层**不重复** S1/S2 的单模块断言（它们已各自覆盖渲染分支与 dispatchTaskRecord
 // 的 agentOptions 形状）。本文件只钉「跨模块」的那一层：
 //
-// 1. 十三条 flow_* 工具线在**真实注册面上**（tasks.js / gates.js / experiments.js /
+// 1. 十四条 flow_* 工具线在**真实注册面上**（tasks.js / gates.js / experiments.js /
 //    index.js 的 apply）各自的 `output.render` 必须产出 text 块、首行是中文摘要，
 //    且 `render` **不修改**传入的 value（宿主契约：规范值属于执行侧，render 只产人看的文本）。
 //    依据：`grep "toolOutput('" lib` 的每个命中对应一条 flow_* 工具线
@@ -123,11 +123,11 @@ async function mountAll(ctx, config) {
 }
 
 /**
- * 八条 flow_* 工具线（MCP 包装器不在内：它是 CLI 的壳，不共用 toolOutput）。
+ * 十四条 flow_* 工具线（MCP 包装器不在内：它是 CLI 的壳，不共用 toolOutput）。
  *
- * 数量的真源是注册面本身：`grep "toolOutput('" lib` 命中 8 处，对应 8 条工具线、
- * 8 个调用点（早前写「九个」是笔误）。第 9 条工具若出现，下面的注册面自证用例会红，
- * 而不是静默漏测。
+ * 数量的真源是注册面本身：下面的注册面自证用例拿这份清单与真实注册名集合**双向**
+ * 比较（少一条=注册丢失，多一条=新人加了工具却没接 render / 没进本清单），
+ * 所以新增工具（如 D-20261130-01 的 flow_cli）必须同时出现在这里。
  */
 const FLOW_TOOL_LINES = [
   'flow_status',
@@ -143,6 +143,8 @@ const FLOW_TOOL_LINES = [
   'flow_list',
   'flow_memory_recall',
   'flow_memory_remember',
+  // D-20261130-01 hybrid 口径新增：长尾命令走 CLI 透传（受命令级判权）。
+  'flow_cli',
 ]
 
 /* ------------------------------------------------------------------ 渲染层 */
@@ -192,7 +194,7 @@ function assertReadableReport(name, definition, value, action) {
   return textBlock.text
 }
 
-test('渲染端到端：八条 flow_* 工具都在真实注册面上，且都用带名字的 output.render', async () => {
+test('渲染端到端：十四条 flow_* 工具都在真实注册面上，且都用带名字的 output.render', async () => {
   const { root } = freshProject('render-register')
   const { ctx, registered } = makeHost(root, { subagents: fakeSubagents() })
   await mountAll(ctx, {})
@@ -214,7 +216,7 @@ test('渲染端到端：八条 flow_* 工具都在真实注册面上，且都用
  */
 const MCP_WRAPPER_ONLY = ['flow_desc', 'flow_check', 'flow_doctor', 'flow_backup', 'flow_init', 'flow_orchestrate']
 
-test('渲染端到端：注册面自证 flow_* 恰好十三条（多一条或少一条都红）', async () => {
+test('渲染端到端：注册面自证 flow_* 恰好十四条（多一条或少一条都红）', async () => {
   const { root } = freshProject('render-registry')
   const { ctx, registered } = makeHost(root, { subagents: fakeSubagents() })
   await mountAll(ctx, {})
@@ -225,10 +227,13 @@ test('渲染端到端：注册面自证 flow_* 恰好十三条（多一条或少
     [],
     'MCP 包装器是 CLI 的壳，不该出现在插件工具注册面上',
   )
+  // 显式点名 flow_cli：集合相等已经覆盖，但漏掉它时这条失败信息更直接。
+  assert.ok(pluginFlowLines.includes('flow_cli'), 'D-20261130-01 后必须注册 flow_cli 透传工具')
+  assert.equal(FLOW_TOOL_LINES.length, 14, 'FLOW_TOOL_LINES 必须恰好十四条（13 个结构化 + flow_cli）')
   assert.deepEqual(
     pluginFlowLines,
     [...FLOW_TOOL_LINES].sort(),
-    '插件侧 flow_* 工具线必须恰好十三条：新增工具要同步接 render 并加入 FLOW_TOOL_LINES',
+    '插件侧 flow_* 工具线必须恰好十四条：新增工具要同步接 render 并加入 FLOW_TOOL_LINES',
   )
 })
 

@@ -313,17 +313,20 @@ test('⑧ 收回入口不是删能力：core 仍导出 startHeartbeat / endHeart
   assert.ok(listTasks !== undefined)
 })
 
-// ============================================ task-81 ②：会话面只剩 update/list/status
+// ============================================ task-81 ② / D-20261130-01：会话面 = update/list/status/gc/rm
 
-test('⑨ 工具面枚举 === [update, list, status]（start/end 已收回，list/status 必须还在）', () => {
+// D-20261130-01（hybrid 口径）：gc/rm 于本次放开给模型；start/end 仍属于插件生命周期
+// （agent/created 自动开、agent/disposed 自动关），模型不可调用。
+// 逐字相等的枚举清单就是护栏：多一个 start/end 是越界，少一个 gc/rm 是回退。
+test('⑨ 工具面枚举 === [update, list, status, gc, rm]（gc/rm 已放开，start/end 仍被收回）', () => {
   const { root } = freshProject('surface')
   const harness = makeHarness(root)
   const tool = harness.tools.get('flow_heartbeat')
   assert.ok(tool, 'flow_heartbeat 必须仍然注册')
   assert.deepEqual(
     tool.parameters.properties.action.enum,
-    ['update', 'list', 'status'],
-    '会话面只能是 update/list/status——收多了（连 list/status 一起收）就是另一种越界',
+    ['update', 'list', 'status', 'gc', 'rm'],
+    '会话面恰好是 update/list/status/gc/rm——多出 start/end 是越界，少了 gc/rm 是回退',
   )
   // 拒绝文案必须可执行：给出路，而不是只说"不行"
   const description = String(tool.description)
@@ -383,7 +386,8 @@ test('⑫ 联合断言：入口收回 **且** 能力仍在（两条同时成立�
   const harness = makeHarness(root)
   const enumValues = harness.tools.get('flow_heartbeat').parameters.properties.action.enum
   // 只测枚举 → 能力被删也能绿；只测能力 → 入口没收回也能绿。必须同时断言。
-  assert.deepEqual(enumValues, ['update', 'list', 'status'])
+  // 枚举是 D-20261130-01 的新口径：gc/rm 放开给模型；start/end 仍归插件生命周期，模型不可调用。
+  assert.deepEqual(enumValues, ['update', 'list', 'status', 'gc', 'rm'])
   assert.equal(typeof core.startHeartbeat, 'function', 'startHeartbeat 能力必须还在（插件与 CLI 都用它）')
   assert.equal(typeof core.endHeartbeat, 'function', 'endHeartbeat 能力必须还在（插件在 agent/disposed 用它）')
   assert.equal(typeof core.updateHeartbeat, 'function')
@@ -403,13 +407,15 @@ test('⑬ CLI 的 heartbeat start/end 仍是人的逃生口（真实子进程，
   assert.equal(ended.json.data.status, 'done')
   assert.match(String(readBeat(root, session).ended_at), /^\d{4}-\d{2}-\d{2}T/)
 
-  // 工具面仍然拒绝，CLI 仍然成功：这正是"人的逃生口"与"会话能力"的分界
+  // 工具面仍然拒绝，CLI 仍然成功：这正是"人的逃生口"与"会话能力"的分界。
+  // 枚举里没有 start/end（D-20261130-01 新增的是 gc/rm 清理动作，不是生命周期），
+  // 所以「CLI 能 start/end、模型不能」这条分界仍然成立。
   assert.deepEqual(
     (() => {
       const harness = makeHarness(root)
       return harness.tools.get('flow_heartbeat').parameters.properties.action.enum
     })(),
-    ['update', 'list', 'status'],
+    ['update', 'list', 'status', 'gc', 'rm'],
   )
 })
 
