@@ -1,0 +1,73 @@
+name: 任务
+description: 建一张任务卡（目标 / 类型 / 文件域 / 验收标准），与 flow task add --remote 建出的 issue 同形。
+title: '[任务] '
+labels: []
+body:
+  - type: markdown
+    attributes:
+      value: |
+        先读 README.md。标题即目标；文件域必须写成机器可读 YAML 块；验收可执行项写成
+        cmd:<shell 命令> 或 gate:<gateId>，flow task verify 会按顺序执行。
+  - type: textarea
+    id: goal
+    attributes:
+      label: 目标
+      description: 这张卡要达成什么（一句可验收的完成态）。
+      placeholder: 例如：补 GitHub 侧 Issue Forms 与 PR 模板，让人用网页建出的 issue 与 CLI 建卡同形。
+    validations:
+      required: true
+  - type: dropdown
+    id: type
+    attributes:
+      label: 类型
+      description: 与 flow task add --type / 任务记录 type 的枚举一致（commit 类型）。
+      options:
+        - feat
+        - fix
+        - docs
+        - style
+        - refactor
+        - perf
+        - test
+        - chore
+        - build
+        - ci
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: 文件域（机器可读）
+      description: |
+        必填。写成下面这种 YAML 块，write 与 deny 两种键都接受（缺省按空数组）；
+        路径相对仓库根，支持 glob：
+          write: [packages/cli/**, test/**]
+          deny: [.agents/**, packages/dsh-plugin/**]
+      render: yaml
+      placeholder: |
+        write:
+          - packages/cli/**
+          - test/**
+        deny:
+          - .agents/**
+          - packages/dsh-plugin/**
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 验收标准
+      description: 一行一条；可执行项写成 cmd:<shell 命令> 或 gate:<gateId>，flow task verify 会按顺序执行。
+      placeholder: |
+        cmd: node --test test/
+        gate: precommit
+    validations:
+      required: true
+  - type: textarea
+    id: non-goals
+    attributes:
+      label: 非目标
+      description: 明确不做什么（可选）。
+      placeholder: 例如：不碰 .github/workflows/；不改远程层实现。
+    validations:
+      required: false

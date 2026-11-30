@@ -1,0 +1,6 @@
+# 强制走 Issue Forms：空白 issue 没有结构，文件域与验收标准会直接丢失。
+blank_issues_enabled: false
+contact_links:
+  - name: 项目说明（README.md）
+    url: https://github.com/Han-Haocheng/project-flow#readme
+    about: 先读 README.md：任务真源、门禁与 flow CLI 的用法。
