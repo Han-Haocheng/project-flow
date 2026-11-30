@@ -96,6 +96,8 @@ function cwdOf(agent, ctx) {
 const ALL_NAMES = [
   'flow_status', 'flow_task', 'flow_subtask', 'flow_gate', 'flow_exp', 'flow_decision', 'flow_heartbeat', 'flow_veto',
   'flow_new', 'flow_list', 'flow_done', 'flow_memory_recall', 'flow_memory_remember',
+  // D-20261130-01：长尾透传工具同属 full 面；不登记会被 restrictFor 静默摘掉。
+  'flow_cli',
   'run_tests', 'git_read', 'edit_unit',
 ]
 

@@ -8,6 +8,7 @@ import { contract as backendContract, tasks } from '../../core/entry/backend.mjs
 import { service, warnMount } from '../plugin/mount.mjs'
 import { STAGE_ZH, actorForEdge, aggregateGateReason, edgeOf, nextStages } from '../../core/entry/state.mjs'
 import { agentRoot, rootSessionVerdict } from './session.mjs'
+import { commandClass, commandKey, mappingOf, readOnlyAllowedFlags, readOnlyFlagVerdict } from './parity.mjs'
 
 // ------------------------------------------------------- P2 permission surface
 //
@@ -194,6 +195,74 @@ export function roleSurfaceReason(execution) {
   } catch { return undefined }
 }
 
+// ------------------------------------------------------- flow_cli 判权（长尾透传）
+//
+// 透传（D-20261130-01 hybrid）最大的风险是「变后门」：CLI 有 104 条命令，写命令能改台账、
+// 开/合 worktree、装 hook。所以判权放在守卫里，**在 spawn 之前**完成：
+//   1) 命令必须在 parity 表登记；未登记 = 拒绝（fail-closed，绝不猜一个近似命令去执行）；
+//   2) {absent} 明确不在工具面提供、{tool} 由结构化工具承载 —— 两条都拒并指名出口，
+//      否则 flow_cli 就成了绕过阶段守卫 / 字段白名单 / CAS 的旁路；
+//   3) 只读白名单（host/parity.mjs 的 READ_ONLY_COMMANDS，精确到命令键）任何角色可用；
+//   4) 其余一律按写类：只读角色（pf-lead/pf-analyzer/pf-reviewer）拒；要求实现者角色
+//      pf-implementer/pf-worker（未知或空角色拒）；主会话拒（主会话只调度，长尾写要派工）。
+// 「判不出来就拒绝」是刻意的：读不到角色/会话关系时，绝不能退化成放行。
+export const CLI_PROXY_TOOL = 'flow_cli'
+const WRITER_PRESETS = new Set(['pf-implementer', 'pf-worker'])
+
+/** flow_cli 的守卫谓词：undefined 放行，字符串拒绝。永不抛异常（守卫失败 = 拒绝）。 */
+export function cliProxyDenyReason(ctx, agent, args) {
+  try {
+    const command = isPlainObject(args) && typeof args.command === 'string' ? args.command : ''
+    const key = commandKey(command)
+    if (key === '') {
+      return '项目流 flow_cli：命令 ' + JSON.stringify(command) + ' 没有在 parity 表登记（fail-closed）；长尾只放行已登记命令。'
+    }
+    const entry = mappingOf(key)
+    if (entry === undefined || entry === null || typeof entry !== 'object') {
+      return '项目流 flow_cli：' + key + ' 没有 parity 登记（fail-closed）。'
+    }
+    if (typeof entry.absent === 'string') {
+      return '项目流 flow_cli：' + key + ' 不在工具面提供 —— ' + entry.absent
+    }
+    if (typeof entry.tool === 'string') {
+      const target = entry.action === undefined ? entry.tool : entry.tool + ' action=' + entry.action
+      return '项目流 flow_cli：' + key + ' 由结构化工具承载（' + target + '）；核心动作必须走结构化工具，透传只给长尾。'
+    }
+    /* 只读命令还必须过 flag 白名单（红-1）：同一个命令的只读形态与写形态常常只差一个 flag，
+       e.g. `desc plan --show` 只读、`desc plan --accept-current` 写计划文件。只按命令键放行
+       等于给透传开后门，所以这里逐个 flag 判、默认拒，并把是哪个 flag 点名写进理由。 */
+    if (commandClass(key) === 'read') {
+      const verdict = readOnlyFlagVerdict(key, isPlainObject(args) ? args.flags : undefined)
+      if (verdict.ok === true) return undefined
+      const allowed = readOnlyAllowedFlags(key)
+      const allowText = allowed.length === 0 ? '不允许任何 flag' : '只放行 ' + allowed.map((name) => '--' + name).join(' ')
+      if (verdict.shape === true) {
+        return '项目流 flow_cli：只读命令 ' + key + ' 的 flags 必须是对象（' + allowText + '）。'
+      }
+      return (
+        '项目流 flow_cli：只读命令 ' + key + ' 不放行 flag --' + String(verdict.flag) + '（' + allowText +
+        '）；该 flag 可能写台账/计划文件，写动作请走结构化工具或派工给实现者。'
+      )
+    }
+    const preset = effectivePreset(agent)
+    if (TERMINAL_ROLES.has(preset)) {
+      return '项目流 flow_cli：角色 ' + preset + ' 只读，不能执行写类命令 ' + key + '；读用只读白名单命令，写派给实现者。'
+    }
+    if (WRITER_PRESETS.has(preset) === false) {
+      return (
+        '项目流 flow_cli：写类命令 ' + key + ' 要求实现者角色（pf-implementer/pf-worker），当前角色 ' +
+        (preset === '' ? '未识别' : preset) + '（fail-closed）。'
+      )
+    }
+    if (rootSessionVerdict(ctx, agent) === true) {
+      return '项目流 flow_cli：主会话不执行长尾写命令 ' + key + '；核心写动作走结构化工具，其余派工给实现者。'
+    }
+    return undefined
+  } catch {
+    return '项目流 flow_cli：判权失败（fail-closed）。'
+  }
+}
+
 export function enforceGuardReason(ctx, execution, actorMode, deniedTools) {
   try {
     if (execution === null || execution === undefined) return undefined
@@ -201,6 +270,8 @@ export function enforceGuardReason(ctx, execution, actorMode, deniedTools) {
     if (name === '') return undefined
     const args = isPlainObject(execution.arguments) ? execution.arguments : {}
     const agent = execution.agent
+    /* flow_cli（长尾透传）：命令分类 + 角色/会话判定；与 execute 内的兜底同一条谓词。 */
+    if (name === CLI_PROXY_TOOL) return cliProxyDenyReason(ctx, agent, args)
     const main = rootSessionVerdict(ctx, agent) === true
     if (main && deniedTools instanceof Set && deniedTools.has(name)) return MAIN_SESSION_TEAM_DENY
     if (name === 'flow_task') {

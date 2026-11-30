@@ -85,6 +85,7 @@ import { allowMainDispatchOf } from './host/enforce.mjs'
 import { readTeamBoard, reconcileLinks, teamStatusOf } from '../core/entry/state.mjs'
 import { buildDefinition as buildSubtaskDefinition } from './tools/subtasks.mjs'
 import { buildGitReadTool, buildRunTestsTool } from './tools/testing.mjs'
+import { buildFlowCliTool } from './tools/cli.mjs'
 import { buildEditUnitTool } from './tools/edit_unit.mjs'
 import { buildFlowDoneTool, buildFlowListTool, buildFlowNewTool } from './tools/simple.mjs'
 import { buildMemoryRecallTool, buildMemoryRememberTool } from './tools/memory.mjs'
@@ -831,6 +832,19 @@ export function apply(ctx, config) {
   })
   } catch (error) {
     warnMount(`tools: registration failed: ${brief(error)}`, ctx)
+  }
+  /* flow_cli（长尾透传，D-20261130-01 hybrid 口径）：注册在原工具之后，不改既有顺序。
+     判权不在这里新发明——registerTools 的守卫链已经覆盖所有工具调用，其中
+     enforceGuardReason 的 flow_cli 分支走 host/enforce.mjs 的 cliProxyDenyReason
+     （未登记/结构化/absent/写类越权一律拒，且发生在 spawn 之前）；execute 内再判一次，
+     宿主没有 tools.guard 时同样拦得住。注册仍经 filterToolsBySurface，不绕过滤表。 */
+  try {
+    registerToolDefinitions(ctx, {
+      label: 'project-flow: flow_cli',
+      build: (scoped) => filterToolsBySurface(settings.toolSurface, [buildFlowCliTool({ ctx: scoped })]),
+    })
+  } catch (error) {
+    warnMount(`flow_cli: registration failed: ${brief(error)}`, ctx)
   }
   try {
     registerSkills(ctx)
