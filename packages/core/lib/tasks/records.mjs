@@ -9,21 +9,21 @@
 // 父引用校验的一部分，实验域反过来从这里 import（实验本来就依赖任务）。
 
 import { createHash } from 'node:crypto'
-import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, unlinkSync, writeFileSync } from 'node:fs'
-import { join, resolve, sep } from 'node:path'
+import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, unlinkSync, writeFileSync } from 'node:fs'
+import { dirname, join, resolve, sep } from 'node:path'
 
 import { pathMemoOf } from '../paths.mjs'
 
 import { writeJsonAtomic } from '../atomic.mjs'
 import { FlowError, deepClone, formatIso, invalid, isPlainObject, noteWarning, toPosix } from '../util.mjs'
-import { DAY_MS, TASK_ARCHIVE_MAX_DAYS, assertInitialized, modeSkipMessage, normalizeContract, resolveMode, storePaths, withLock } from '../store/contract.mjs'
+import { DAY_MS, RECORD_ROOT, TASK_ARCHIVE_MAX_DAYS, assertInitialized, modeSkipMessage, normalizeContract, resolveMode, storePaths, withLock } from '../store/contract.mjs'
 import {
   DECISION_ID_RE,
   REF_ID_RE,
   assertPattern, assertSafeId, assertTargetFree, nextTaskId, optionalBoolean, optionalEnum, optionalInt,
   optionalText, readCollection, readRecord, requireText, sortByCreatedAsc, sortByUpdatedDesc, stringArray, unreadableCollector,
 } from '../store/records.mjs'
-import { heartbeatStatus } from '../heartbeats/records.mjs'
+import { heartbeatStatus, readHeartbeatSection } from '../heartbeats/records.mjs'
 import { STAGE_IDS, assertRoleTransition, assertTransition, legacyStageFromStatus, stageToStatus } from '../stage.mjs'
 
 /** 由 core 注入的跨域能力（描述门）。 */
@@ -3648,6 +3648,250 @@ export function archiveTasks(root, contract, options = {}) {
   }
   return { archived, ...report, candidates: preScanIds.length }
 }
+
+// ---------------------------------------------------- 物理清理（T-20261201233926）
+//
+// `task archive` 只把 done 改成 archived（文件仍在），台账因此只增不减：2026-12-01 实测
+// 377 张卡、其中 archived 293 + cancelled 21 早就没有下一步。`task prune` 是**唯一**的
+// 物理删除入口，所以三道守卫都在 core 而不在 CLI：
+//   1. 默认 dry-run：只有 `apply === true` 才写盘；CLI 的 `--apply` 是唯一置位点。
+//   2. apply 前强制 backup：`options.backup` 回调缺失 → 直接 invalid（结构性守卫，
+//      任何调用方都绕不过去）；回调抛错 → 一张不删。
+//   3. 非终态一律拒绝：状态白名单只有 draft/cancelled/archived，`active`/`done` 等值
+//      出现在请求里按用法错误处理，**不做静默过滤**。
+// 另有两条数据守卫：被其它记录引用的卡默认跳过；`docs/cards/*.md` 一概不碰（这里只
+// unlink 台账 `tasks/*.json`，任务书是 git 里的资产，可能被 commit message 引用）。
+
+/** 可物理清理的任务状态白名单：缺省只清 cancelled+archived，draft 必须显式点名。 */
+export const TASK_PRUNE_STATUSES = Object.freeze(['draft', 'cancelled', 'archived'])
+
+/** 物理清理审计文件（相对 store 目录），一行一条 `{id,status,created_at,removedAt}`。 */
+export const TASK_PRUNE_AUDIT_FILE = 'task-prune-audit.jsonl'
+
+/**
+ * `--status` 归一：逗号分隔串 / 数组 → 去重白名单。
+ * 任一值不在白名单 → invalid（CLI 也会先按 usage 拒一次，这里是不受 CLI 约束的兜底）。
+ */
+function pruneStatusesOf(value) {
+  const raw = Array.isArray(value) ? value : typeof value === 'string' ? value.split(',') : []
+  const statuses = []
+  for (const item of raw) {
+    const status = typeof item === 'string' ? item.trim() : ''
+    if (status === '') continue
+    if (TASK_PRUNE_STATUSES.includes(status) === false) {
+      throw invalid(
+        `task prune 只清理 ${TASK_PRUNE_STATUSES.join('/')}；${JSON.stringify(status)} 不是可清理状态` +
+          '（active/done 等非终态一律拒绝，不做静默过滤）',
+      )
+    }
+    if (statuses.includes(status) === false) statuses.push(status)
+  }
+  if (statuses.length === 0) {
+    throw invalid(`task prune 的 --status 至少给一个状态（可用 ${TASK_PRUNE_STATUSES.join(',')}）`)
+  }
+  return statuses
+}
+
+/**
+ * 其它记录对任务 id 的引用：删除前的「被引用就跳过」判定。
+ *
+ * 五路来源 + 一路父子：决策 `blocks`、实验 `task`（schema2 已经没有这个字段，遗留记录
+ * 可能有）、心跳 `task`、在途 intent 的 `target.task`、未删除 worktree 的 `card`，以及
+ * **保留卡**的 `parent`（删父留子会留下悬空引用）。unit 没有 task 字段（`docs/module-domain.json`
+ * 只按文件与锚点组织），这一路没有可检查的引用。
+ *
+ * @returns {Map<string, {kind:string, id:string}[]>} taskId → 引用者清单
+ */
+function taskReferenceIndex(paths, absRoot, contract, keepIds) {
+  const index = new Map()
+  const push = (taskId, kind, id) => {
+    if (typeof taskId !== 'string' || taskId.trim() === '') return
+    const list = index.get(taskId) ?? []
+    list.push({ kind, id })
+    index.set(taskId, list)
+  }
+  for (const item of readCollection(paths.decisions)) {
+    const record = item.record
+    if (isPlainObject(record) === false) continue
+    for (const taskId of Array.isArray(record.blocks) ? record.blocks : []) {
+      push(taskId, 'decision', String(record.id ?? item.name))
+    }
+  }
+  for (const item of readCollection(paths.experiments)) {
+    const record = item.record
+    if (isPlainObject(record) === false) continue
+    push(record.task, 'experiment', String(record.id ?? item.name))
+  }
+  try {
+    const section = readHeartbeatSection(absRoot, contract, {})
+    for (const beat of Array.isArray(section.items) ? section.items : []) {
+      push(beat.task, 'heartbeat', String(beat.session ?? beat.file ?? '?'))
+    }
+  } catch (error) {
+    // 心跳读不到不能挡住清理判定：按「没有心跳引用」处理并留一条 warning。
+    noteWarning(`task-prune-references: 心跳读取失败，本次按无引用处理：${error.message}`)
+  }
+  // intents 目录固定在 `.agents/intents`（与 tasks/decisions 平级，不随 tasks.dir 变）。
+  for (const item of readCollection(join(dirname(paths.store), 'intents'))) {
+    const record = item.record
+    if (isPlainObject(record) === false || record.state !== 'open') continue
+    const target = isPlainObject(record.target) ? record.target : {}
+    push(target.task, 'intent', String(record.id ?? item.name))
+  }
+  // worktrees.json：只认还没删除的线（status=removed 是历史记录，不保护卡）。
+  try {
+    const manifest = JSON.parse(readFileSync(join(paths.store, 'worktrees.json'), 'utf8'))
+    const rows = isPlainObject(manifest) && Array.isArray(manifest.worktrees) ? manifest.worktrees : []
+    for (const row of rows) {
+      if (isPlainObject(row) === false || row.status === 'removed') continue
+      push(row.card, 'worktree', String(row.name ?? row.branch ?? '?'))
+    }
+  } catch (error) {
+    if (error?.code !== 'ENOENT') noteWarning(`task-prune-references: worktrees.json 读取失败：${error.message}`)
+  }
+  for (const item of readCollection(paths.tasks)) {
+    const record = item.record
+    if (isPlainObject(record) === false || keepIds.has(record.id) === false) continue
+    push(record.parent, 'parent', String(record.id))
+  }
+  return index
+}
+
+/** 删/跳过清单里的一行：只带身份与时间，不带整条记录。 */
+function pruneRowOf(record) {
+  return {
+    id: record.id,
+    status: typeof record.status === 'string' ? record.status : '',
+    created_at: typeof record.created_at === 'string' ? record.created_at : null,
+  }
+}
+
+/**
+ * 物理清理过期任务卡（T-20261201233926）。
+ *
+ * 只 unlink `tasks/*.json`；`docs/cards/*.md` 与任何非任务记录一概不碰。
+ *
+ * @param {string} root project root
+ * @param {object} contract flow contract
+ * @param {{status?:string|string[], days?:number, apply?:boolean, force?:boolean, now?:number,
+ *   backup?:() => {name?:string}}} [options]
+ *   `status` 缺省 `['cancelled','archived']`；`days` 缺省 0 = 不按年龄过滤（按 `created_at` 起算）；
+ *   `apply` 缺省 false = dry-run；`backup` 在 apply 时**必填**（缺 → invalid）。
+ * @returns {{dryRun:boolean, status:string[], days:number, cutoff:string|null,
+ *   counts:{matched:number, removed:number, kept:number},
+ *   removed:object[], kept:object[], audit:string|null, backup:string|null}}
+ *   dry-run 时 `removed` 是「将被删除」清单（`counts.removed` 仍为 0）。
+ */
+export function pruneTasks(root, contract, options = {}) {
+  const input = isPlainObject(options) ? options : {}
+  const absRoot = resolve(root)
+  assertInitialized(absRoot)
+  const c = normalizeContract(absRoot, contract)
+  const statuses = pruneStatusesOf(input.status === undefined ? ['cancelled', 'archived'] : input.status)
+  const days = input.days === undefined ? 0 : Number(input.days)
+  if (Number.isInteger(days) === false || days < 0) throw invalid('task prune 的 --older-than 需要非负整数天数')
+  const now = Number.isFinite(input.now) ? input.now : Date.now()
+  const apply = input.apply === true
+  const force = input.force === true
+  const cutoffMs = days === 0 ? null : now - days * DAY_MS
+  const cutoff = cutoffMs === null ? null : formatIso(new Date(cutoffMs))
+  const paths = storePaths(absRoot, c)
+
+  /** 一次完整判定（状态/年龄筛选 → 引用检查）；锁内外各跑一次，锁内以最新磁盘为准。 */
+  const planOf = (taskPaths) => {
+    const items = readCollection(taskPaths.tasks).filter(
+      (item) => isPlainObject(item.record) && typeof item.record.id === 'string' && item.record.id !== '',
+    )
+    const kept = []
+    const candidates = []
+    for (const item of items) {
+      const record = item.record
+      // 守卫 3 的兜底：状态必须落在白名单里（请求里已校验过，这里防手写记录）。
+      if (statuses.includes(record.status) === false) continue
+      if (cutoffMs !== null) {
+        const created = Date.parse(typeof record.created_at === 'string' ? record.created_at : '')
+        if (Number.isFinite(created) === false) {
+          kept.push({ ...pruneRowOf(record), reason: 'created-at-unreadable', refs: [] })
+          continue
+        }
+        if (created > cutoffMs) continue
+      }
+      candidates.push({ item, record })
+    }
+    const candidateIds = new Set(candidates.map((row) => row.record.id))
+    const keepIds = new Set(items.map((item) => item.record.id).filter((id) => candidateIds.has(id) === false))
+    const references = taskReferenceIndex(taskPaths, absRoot, c, keepIds)
+    const removable = []
+    for (const row of candidates) {
+      const hits = references.get(row.record.id) ?? []
+      if (hits.length > 0 && force === false) {
+        kept.push({ ...pruneRowOf(row.record), reason: 'referenced', refs: hits.map((hit) => `${hit.kind}:${hit.id}`) })
+        continue
+      }
+      if (hits.length > 0) {
+        noteWarning(
+          `task-prune-forced: ${row.record.id} 被 ${hits.map((hit) => `${hit.kind}:${hit.id}`).join('、')} 引用，--force 仍删除`,
+        )
+      }
+      removable.push(row)
+    }
+    return { removable, kept }
+  }
+
+  // 先无锁预扫：没有候选就既不备份、也不加锁、也不写盘（与 archiveTasks 同一条纪律）。
+  const pre = planOf(paths)
+  const report = {
+    dryRun: apply === false,
+    status: statuses,
+    days,
+    cutoff,
+    counts: { matched: pre.removable.length + pre.kept.length, removed: 0, kept: pre.kept.length },
+    removed: [],
+    kept: pre.kept,
+    audit: null,
+    backup: null,
+  }
+  if (apply === false) {
+    report.removed = pre.removable.map((row) => pruneRowOf(row.record))
+    return report
+  }
+  if (pre.removable.length === 0) return report
+
+  // 守卫 2：apply 必须先备份。回调由 CLI 注入（core 不 import backup 模块），缺回调直接拒绝。
+  if (typeof input.backup !== 'function') {
+    throw invalid('task prune --apply 必须先备份台账：缺少 backup 回调（守卫不放行，一张不删）')
+  }
+  const backup = input.backup()
+  report.backup = backup !== null && typeof backup === 'object' && typeof backup.name === 'string' ? backup.name : null
+
+  const auditPath = join(paths.store, TASK_PRUNE_AUDIT_FILE)
+  const applied = withLock(absRoot, c, (lockedPaths) => {
+    const plan = planOf(lockedPaths)
+    const removed = []
+    const at = formatIso()
+    for (const row of plan.removable) {
+      const line = { ...pruneRowOf(row.record), removedAt: at }
+      try {
+        // 审计先落一行再删：任何一次物理删除都留痕。已被别人删掉（ENOENT）就跳过（幂等）。
+        appendFileSync(join(lockedPaths.store, TASK_PRUNE_AUDIT_FILE), `${JSON.stringify(line)}\n`, 'utf8')
+        unlinkSync(row.item.file)
+      } catch (error) {
+        if (error?.code === 'ENOENT') continue
+        noteWarning(`task-prune-skipped: ${row.record.id}: ${error.message}`)
+        continue
+      }
+      removed.push({ id: line.id, status: line.status, created_at: line.created_at })
+    }
+    return { removed, kept: plan.kept }
+  })
+
+  report.counts = { matched: applied.removed.length + applied.kept.length, removed: applied.removed.length, kept: applied.kept.length }
+  report.removed = applied.removed
+  report.kept = applied.kept
+  report.audit = toPosix(auditPath)
+  return report
+}
+
 /**
  * 冻结契约（面板 2fef7ba 消费）：从记录自身可判定的证据推导 stage。
  * 只返回能判定的 taskId；无法判定不返回（面板回落 manual）。

@@ -380,6 +380,25 @@ export async function collectHealth(root, contract, options = {}) {
         else add('rule-guard', 'warn', '规则文件检查未通过（' + String(result.code) + '）：' + String(result.hint || ''), 'flow gate rules init / flow gate rules record --reason "..."')
       })
     }
+
+    // 11. 台账体积（T-20261201233926，仅 full）：可物理清理的过期卡数量。
+    //     只读预览，**绝不自动删**——doctor 只把命令摆出来，删不删由人决定。
+    if (profile === 'full') {
+      await guard('tasks-prune', () => {
+        const report = api.tasks.pruneTasks(root, contractValue, { dryRun: true })
+        const removable = report !== null && typeof report === 'object' && Array.isArray(report.removed) ? report.removed.length : 0
+        if (removable === 0) {
+          add('tasks-prune', 'ok', '没有可清理的过期任务卡')
+          return
+        }
+        add(
+          'tasks-prune',
+          'ok',
+          '可清理 ' + removable + ' 张过期任务卡（仅提示，不自动删）',
+          'flow task prune --dry-run 预览；确认后 flow task prune --apply（先强制 backup，被引用的卡默认跳过）',
+        )
+      })
+    }
   }
 
   const counts = { ok: 0, warn: 0, error: 0 }

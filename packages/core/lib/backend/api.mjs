@@ -130,7 +130,7 @@ export function initialized(root) {
 const CONTRACT_MEMBERS = ['loadContract', 'assertInitialized', 'storePaths', 'initProject', 'resolveProjectRoot', 'readStoreState', 'gitBranchOf']
 const TASK_MEMBERS = ['appendTaskAnalysis', 'appendTaskReview', 'openTaskDecisions',
   'listTasks', 'getTask', 'addTask', 'updateTask', 'removeTask',
-  'archiveTasks', 'sweepUtteranceTasks', 'releaseDeadSessionTasks',
+  'archiveTasks', 'pruneTasks', 'sweepUtteranceTasks', 'releaseDeadSessionTasks',
   'normalizeTaskFormat', 'normalizeOwnerInput', 'normalizeParentInput', 'taskRevisionOf',
   'queueDispatch', 'ackDispatch', 'closeDispatch', 'listDispatches', 'releaseTask',
 ]
