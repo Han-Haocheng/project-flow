@@ -30,6 +30,8 @@ import { buildDefinition as buildSubtaskDefinition } from '../tools/subtasks.mjs
 
 import { presetMeta } from './presets.mjs'
 import {
+  applyMountWarnings,
+  drainCoreWarnings,
   mountWarnings,
   provide,
   registerToolDefinitions,
@@ -862,9 +864,14 @@ export async function collectPanelState(ctx, root, workspaces, options = {}) {
     }
   }
 
-  // No warning drain here any more: the store read happens in the CLI child, so a
-  // 2.5s poll never touches this process's core warning buffer. The CLI's own
-  // diagnostics travel inside its payload as `payload.warnings`.
+  /* Warning channel, host side (T-20261202151307 保留原契约): the panel poll drains
+     and **drops** this process's core warning buffer. The literal store read now runs
+     in the CLI child, so the poll itself produces no store diagnostics here, but the
+     host-side enrichment below (team board, manifest probes) still can — and a 2.5s
+     poll must never leave diagnostics behind for the next tool call to copy into its
+     result. The drain is borrowed from plugin/mount.mjs so this read path keeps its
+     no-core-import boundary (D-20261202-01). */
+  drainCoreWarnings()
   /* 面板判活与 claims 门禁同源（T-20261112202457）：把宿主注册表里的活会话与宿主 pid
      随读请求送进去，worker 用同一份 `livenessOf` 判据；拿不到 agents 服务时不传，
      payload 会显式标 `livenessEvidence:'ttl-only'`。数组/整数可过 IPC。 */
@@ -900,6 +907,11 @@ export async function collectPanelState(ctx, root, workspaces, options = {}) {
     payload.roots = [{ path: entry.path, name: entry.name }]
     payload.presetSource = presetMeta.source
     payload.presetFile = presetMeta.file
+    /* T-20261202151307: mount diagnostics no longer ride into the CLI child, but the
+       panel's warnings channel must still show them (a failed skills registration is
+       the classic case). Same prepend the forked worker used to do with
+       `request.hostWarnings`: mount lines first, store lines after. */
+    applyMountWarnings(payload)
     /* T-20261202151307: the CLI child cannot see the host's mount config (D-20261202-01
        = strict — nothing host-side rides along into the child any more), so this one
        settings field is filled in here. Same rule as the production route's

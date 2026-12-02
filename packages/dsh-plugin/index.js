@@ -85,6 +85,7 @@ import {
   textOfContent,
 } from '../core/entry/state.mjs'
 import {
+  applyMountWarnings,
   mountWarnings,
   provide,
   registerToolDefinitions,
@@ -395,6 +396,10 @@ function reconcileAspectLiveness(ctx, section) {
 
 async function enrichHostState(ctx, payload, root, aspectRun) {
   if (payload === null || typeof payload !== 'object') return payload
+  /* T-20261202151307: mount diagnostics no longer ride into the CLI child; the host
+     re-attaches them to every successful payload (same prepend the forked worker did
+     with `request.hostWarnings`), so the panel's warnings channel stays complete. */
+  applyMountWarnings(payload)
   try {
     applyAgentLiveness(ctx, payload)
   } catch {
