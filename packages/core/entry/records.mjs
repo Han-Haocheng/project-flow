@@ -27,11 +27,6 @@ export {
   evaluateDecisionTrailer,
 } from '../lib/gates/policy.mjs'
 export {
-  checkRules,
-  initRules,
-  recordRuleChange,
-} from '../lib/gates/rules.mjs'
-export {
   SYNTHETIC_SESSION_PREFIXES,
   activeHeartbeatSessions,
   applyRegistryLiveness,

@@ -999,8 +999,8 @@ reject 后写 `[needs-human]` 并停止自动重试。reviewer 结束但卡仍�
   项目**可增不可减**：`gate add` 不能用 `scope=global`、不能用模板 id 影子化全局门禁；
   `gate update/rm` 全局 id 直接 `usage` 拒绝。禁用全局门禁只能改契约
   `gates.disabled.<id> = { reason, by?, at? }`（`reason` ≥ 4 字，否则 sanitize 丢弃并记
-  `manifest-invalid`，门禁保持启用）；改 `flow.json` 本身由 rule-guard 要求
-  `flow gate rules --record --reason ...` 留痕。`gate enable/disable` 的开关只适用于项目门禁。
+  `manifest-invalid`，门禁保持启用）；改 `flow.json` 本身按策略文件提交规则处理。
+  `gate enable/disable` 的开关只适用于项目门禁。
 - **分类（`kind`）与挂载（`mount`）**：`structure` 门禁验证「结构/归属没被破坏」，可挂四层
   `layer|module|feature|aspect`；`behavior` 门禁验证「功能被做出来没有」，**只准挂
   `mount.level=feature`**。挂 `module`/`aspect` 时必须给 `mount.target`
@@ -2821,105 +2821,6 @@ flow gate add --id precommit --title 提交前检查 --phase commit \
 `gate run` 只记录步骤退出码与输出尾部；`flow check` 自身不写任何 store，门禁失败不会
 污染台账。
 
-### 6.5 规则文件防篡改（`flow gate rules`，rule-guard）
-
-**背景**：有人提议把规则文件（写域真源、契约锚点区段、流程契约开关）挪到 `~/.project-flow` 藏起来
-防 agent 篡改。**用户已否决**：藏路径 ≠ 权限，还会让台账与项目脱钩。替代方案是**可审计**——
-给规则文件记校验和基线；没有留痕的改动让门禁红；要改规则必须显式留一条带理由的记录才能推进基线。
-**规则文件不离开项目根**，这一条是硬约束，不是实现细节。
-
-#### 监视对象（顺序即输出顺序）
-
-| # | 路径 | scope | 校验范围 | 缺失时 |
-|---|---|---|---|---|
-| 1 | `docs/module-domain.json` | `file` | 全文 sha256（写域单一真源） | issue `rule-file-missing` |
-| 2 | `CONTRACT.md` | `sections` | 只算锚点区段（定义读 `docs/module-domain.json` 的 `sections['CONTRACT.md']`，每个 `from..to` 闭区间一段 sha256，含首尾行） | issue `rule-file-missing`；区段定义缺失 → `section-source-missing` |
-| 3 | `.agents/flow/flow.json` | `file` | 全文 sha256（流程契约开关） | **跳过**（`optional`：干净克隆里 `.agents/` 被 gitignore） |
-
-锚点语义与 `scripts/module-domain.mjs verify` 同一套：行 trim 后全等；`from` 必须全局唯一；
-`to` 必须全局唯一且位于 `from` 之后；`to: null` 表示到文件末尾。**定位失败不是跳过而是 issue**
-（`anchor-missing` / `anchor-invalid` / `anchor-order`）——锚点找不到就静默跳过等于给篡改开后门。
-区段**外**的正常编辑（例如在 §7 后面加一节）不需要留痕。
-
-#### 基线与 trail：`<store>/rule-guard.json`
-
-默认 `.agents/flow/rule-guard.json`（跟着 `store.root` 走），在 `.agents/` 里、**不进 git**：
-和决策台账同一处境，审计口径是「台账内可查」而不是「git 历史可查」。真正进 git 的是受保护的
-规则文件本身——改它们必然出现在 `git diff` 里。
-
-```jsonc
-{
-  "schema": 1,
-  "created_at": "...",
-  "updated_at": "...",
-  "initialized_by": "agent",             // --by，默认 agent
-  "initialized_reason": "初始化规则文件校验和基线",
-  "baseline": { "at": "...", "files": { "docs/module-domain.json": {"scope":"file","sha256":"..."}, "CONTRACT.md": {"scope":"sections","sections":{"c3.3":"..."},"anchors":12} } },
-  "trail": [                             // 最多保留 200 条（RULE_TRAIL_LIMIT），老的滚出
-    { "at": "...", "by": "agent|user", "reason": "至少 4 个字，要能独立看懂",
-      "changes": [ {"path":"CONTRACT.md","scope":"sections","section":"c3.3","from":"<旧 sha256>","to":"<新 sha256>"},
-                   {"path":"docs/module-domain.json","scope":"file","from":"<旧>","to":"<新>"} ] }
-  ]
-}
-```
-
-#### 命令面（`flow gate rules`）
-
-```bash
-flow gate rules --json                          # 默认：校验，未留痕的改动 → check-failed（exit 1）
-flow gate rules --init [--reason R] [--by agent|user]   # 建基线；已有基线 → conflict（exit 2）
-flow gate rules --record --reason R [--by agent|user]   # 留痕并推进基线（改规则的唯一正路）
-```
-
-- **已挂进 precommit 第 10 步**（步骤 id `rules`）：precommit 跑的就是不带参数的 `flow gate rules`（默认校验）。
-  所以改 `docs/module-domain.json`、`CONTRACT.md`、`.agents/flow/flow.json` 任一个而没 `--record`，提交前就会红——
-  这不是额外手续，是「不许悄悄改规则」的唯一闸门（**例外**：配置面写入的 `dispatch.auto` 自动留痕，见下节）。
-
-- `--init` 与 `--record` 互斥（用法错误）；规则文件当前状态不干净（锚点坏/文件缺）时两者都 `invalid`（退出 2）。
-- `--record`：**理由必填且 ≥4 字**（`MIN_REASON_CHARS`），不足 `usage`；
-  没有实际变化时返回 `changed:false` 且**不写盘**（不算一次留痕）；基线不存在时 `usage`（先 `init`）。
-- `--by` 只接受 `user|agent`（缺省 `agent`）；写进 trail 的每条记录。
-- 校验结果码（`error.guardCode` / 人类输出）：
-
-| code | 含义 | 修复 |
-|---|---|---|
-| `unchanged` | 与基线一致（`ok:true`） | — |
-| `guard-missing` | 还没建基线 | `flow gate rules --init` |
-| `unrecorded-change` | 规则文件被改但没留痕 | 确认改动后 `flow gate rules --record --reason ...` |
-| `rule-anchor` | 锚点定位失败（先修 `module-domain.json` 的 sections 或 `CONTRACT.md` 锚点行） | 修锚点，不是留痕 |
-
-- 失败一律走检查词汇：退出码 **1**（`check-failed`），`--json` 的 `error` 额外带 `check:'rules'`、
-  `exitCode`、被监视清单 `watched`、改动清单 `changed`（或锚点问题 `issues`）与 `hint`。
-  它**不跑子进程**，所以失败载荷没有 `stdout/stderr/durationMs`（与脚本检查不同）。
-- 可以把`flow gate rules` 挂进 `precommit`（`expect exit 0`）：这样「改规则没留痕」会直接拦提交。
-  注意它本身会读到 `flow.json`（可选监视对象），所以门禁的 cwd 必须是项目根。
-
-#### 配置面写入的自动留痕（T-20261114121711）
-
-`writeContractConfig`（`flow config set` 与面板 `POST config` 共用）在成功写入
-`<root>/.agents/flow/flow.json` 后，**自动**为 rule-guard 追加一条 trail 并推进该文件的基线：
-
-- 前提：基线已建立，且基线中 `.agents/flow/flow.json` 的 sha256 恰好等于本次写入前的哈希。
-  若此前已有未留痕改动（哈希对不上），本次**不**留痕、保持红——仍须人工 `--record`，防止一次
-  配置切换顺手洗白结构性改动。
-- 记录内容：`by` = 写入 actor（`--actor` → `DSH_SESSION_ID` → `cli`）；`reason` = 用户填写，未给或
-  不足 4 字时用固定说明「配置写入 dispatch.auto（config-audit 已记录）」。
-- 范围：只推进 `.agents/flow/flow.json` 这一条；`docs/module-domain.json` / `CONTRACT.md` 仍需手工留痕。
-- 该写入同时照旧追加 `config-audit.jsonl`，两条审计并存（配置审计 + 规则留痕）。
-- **结构性字段仍要手工留痕**：`tasks/gates/description/heartbeats/…` 经 `saveContract` 或手工编辑改动时
-  没有自动留痕，precommit 的 `rules` 步仍会红，必须 `flow gate rules --record --reason "..."`。
-
-
-#### 与其它约束的关系
-
-- 监视清单是**代码里的常量**（`packages/core/lib/gates/rules.mjs` 的 `RULE_WATCH`），不读项目配置：
-  否则「改配置就可放宽监视」等于没有监视。要改清单先改代码 + 契约（本节的表）。
-- `docs/module-domain.json` 与 `CONTRACT.md` 的锚点区段同时被 `scripts/module-domain.mjs verify` 与
-  rule-guard 使用；两边锚点语义必须一致（`test/t-20261112-rule-guard.test.mjs` 守着）。
-- 契约测试（`test/cli-json-contract.test.mjs`）把 `gate.rules` 的三种载荷登记为开放对象；
-  失败载荷的形状（`check/exitCode`）在上面这条里已写明。
-
-
 #### 6.4.1 门禁的覆盖层次（哪层测什么，别把层次当缺陷）
 
 仓库有**三层**验证，覆盖的对象不同；**任何一层单独绿都不代表整体绿**：
@@ -3585,7 +3486,7 @@ H7/H8/H10/H11 新口径。
 | 工具 | action 集合 |
 |---|---|
 | `flow_task`（14） | `list`/`show`/`add`/`update`/`remove`/`dispatch`/`done`/`next`/`verify`/`claim`/`release`/`art`/`analysis`/`review` |
-| `flow_gate`（10） | `list`/`show`/`add`/`update`/`remove`/`run`/`enable`/`disable`/`logs`/`rules` |
+| `flow_gate`（9） | `list`/`show`/`add`/`update`/`remove`/`run`/`enable`/`disable`/`logs` |
 | `flow_exp`（9） | `list`/`show`/`tree`/`add`/`update`/`review`/`productize`/`cleanup`/`remove` |
 | `flow_decision`（7） | `ask`/`list`/`show`/`answer`/`withdraw`/`update`/`gc` |
 | `flow_heartbeat`（5） | `update`/`list`/`status`/`gc`/`rm` |
@@ -3595,12 +3496,6 @@ H7/H8/H10/H11 新口径。
 | `flow_status` | 单用途只读：台账总览（契约源、各类计数、门禁定义与最近结果） |
 | `flow_memory_recall`/`flow_memory_remember` | 单用途：mnemon 记忆桥（召回结论 / 写结论）；无 mnemon 空间时明确报不可用 |
 | `flow_cli` | 透传：`flow <cmd> … --json` 的长尾命令，受**flag 级判权**（见下） |
-
-**`flow_gate rules`（第 10 个动作）**：它是「记账留痕」——`mode:'record'` 给改过的受控规则文件
-（`CONTRACT.md` 锚点区段、`docs/module-domain.json`、`.agents/flow/flow.json`）留一条理由并推进基线，
-必填 `reason`（≥4 字符，要能独立看懂）、可选 `paths` 只推进指定受控文件；`mode:'verify'` 只核对
-基线。**只允许主会话调用**，子会话被拒并给出路（把需要的改动写进回执，由主会话执行
-`flow_gate rules record`）；`verify` 红时**不抛错**，返回结构化 `ok:false` 与差异项，让调用方自己判。
 
 **原则（强化）：CLI 是人的逃生口，不是会话能力。** 会话不该靠拼命令行参数、解析退出码、
 搬运引号来操作台账：结构化工具提供字段白名单（`assertOnlyFields`）、CAS（`expectedRevision`）、
@@ -3660,8 +3555,7 @@ parity 映射。典型透传面（反例清单——不要为它们再造结构�
 - 指令收件箱：`flow instruction list` 只读（`--unread`）；`instruction ack` 写类；
 - 团队板与派工：`flow task dispatch-list` 只读；`task link|unlink|archive|normalize|sweep` 与
   `task dispatch-queue|dispatch-ack|dispatch-close` 写类（插件/CLI 侧编排）；
-- 门禁维护：`flow gate rm|seed-migrate|card-format|docs-sync|install-hook` 写类（`rules` 有结构化动作
-  `flow_gate rules`，不要走透传）；
+- 门禁维护：`flow gate rm|seed-migrate|card-format|docs-sync|install-hook` 写类；
 - **明确 `absent`（连透传也不给）**：`flow init`（会在任意 cwd 造出 `.agents/flow`，属越界写）、
   `flow heartbeat start|end`（生命周期归插件）。
 

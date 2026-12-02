@@ -215,7 +215,7 @@ test('反证①：并行档真注入 3× 延迟后，并行判据必须变红（
   const honest = freshProject('parallel-honest')
   initGit(honest.root)
   const honestStep = 'node -e "setTimeout(()=>{},' + STEP_MS + ')"'
-  const honestIds = ['description', 'commit-scope', 'decisions', 'rules']
+  const honestIds = ['description', 'commit-scope', 'decisions', 'tasks-format']
   addPrecommit(honest.root, honest.contract, honestIds.map((id) => ({ id, run: honestStep, expect: 'exit 0' })))
   addProbeGate(honest.root, honest.contract)
   const honestOverheads = []
