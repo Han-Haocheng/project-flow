@@ -290,7 +290,8 @@
         "packages/dsh-plugin/tools/cli.mjs",
         "test/t-20261130-cli-proxy.test.mjs",
         "test/t-20261130-tool-cli-parity.test.mjs",
-        "test/t-20261202161503-cli-g1-g6.test.mjs"
+        "test/t-20261202161503-cli-g1-g6.test.mjs",
+        "test/t-20261202171525-cli-g2-g7.test.mjs"
       ],
       "shared": [],
       "sections": {
