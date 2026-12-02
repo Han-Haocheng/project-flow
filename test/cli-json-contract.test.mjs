@@ -302,7 +302,6 @@ test('契约形状：每条命令真实 --json 输出都符合登记形状', () 
     const result = run(root, args.concat(['--json']))
     assert.equal(result.json?.ok, false, key + ' 期望失败：' + result.stdout)
     // checks.runCheck 的失败载荷带 check/exitCode/stdout/stderr；成功 data 才带 durationMs。
-    // 内置检查（gate rules）不跑子进程，所以只有 check/exitCode。
     for (const field of fields) {
       if (Object.hasOwn(result.json.error, field) === false) {
         problems.push(key + ' 的 error 缺少运行结果字段 ' + field)
@@ -448,7 +447,6 @@ test('契约形状：每条命令真实 --json 输出都符合登记形状', () 
   expect('check.decisions', ['check', 'decisions'])
   expectErrorRun('check.description', ['check', 'description'])
   run(root, ['mode', 'set', 'multi', '--json'])
-  expectErrorRun('gate.rules', ['gate', 'rules'], ['check', 'exitCode'])
   fs.writeFileSync(path.join(root, 'b.txt'), 'y\n')
   git(['add', 'b.txt'])
   expect('check.staged', ['check', 'staged', '--allow', 'b.txt'])

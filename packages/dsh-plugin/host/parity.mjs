@@ -1,6 +1,6 @@
 // project-flow — 工具面 ↔ CLI 命令面 parity 表（D-20261130-01 hybrid 口径）。
 //
-// 为什么需要这张表：插件工具面刻意窄于 CLI（命令面 110 条），长尾由 flow_cli 透传，
+// 为什么需要这张表：插件工具面刻意窄于 CLI（命令面 109 条），长尾由 flow_cli 透传，
 // 核心动作留在结构化工具里。没有表就会出现两种无声退化：
 //   1) CLI 新增命令，插件永远看不见（长尾成了黑洞）；
 //   2) 结构化工具改名/删动作，parity 表仍指向它（透传被拒、又没有替代）。
@@ -22,9 +22,9 @@ function entry(value) {
 }
 
 /**
- * 110 条命令 → 工具面归属（M4 新增 task.sync / task.note）。
+ * 109 条命令 → 工具面归属（M4 新增 task.sync / task.note；B5 删 gate.rules）。
  *
- * 覆盖口径：结构化面 = flow_task(14)/flow_gate(10)/flow_exp(9)/flow_decision(7)/
+ * 覆盖口径：结构化面 = flow_task(14)/flow_gate(9)/flow_exp(9)/flow_decision(7)/
  * flow_heartbeat(5)/flow_subtask(3)/flow_veto(2)/flow_new/flow_done/flow_list/
  * flow_status/flow_memory_recall/flow_memory_remember；其余长尾一律 proxy。
  */
@@ -90,7 +90,6 @@ export const MAPPING = Object.freeze({
   'gate.list': entry({ tool: 'flow_gate', action: 'list' }),
   'gate.logs': entry({ tool: 'flow_gate', action: 'logs' }),
   'gate.rm': entry({ tool: 'flow_gate', action: 'remove' }),
-  'gate.rules': entry({ tool: 'flow_gate', action: 'rules' }),
   'gate.run': entry({ tool: 'flow_gate', action: 'run' }),
   'gate.seed-migrate': entry({ proxy: true }),
   'gate.show': entry({ tool: 'flow_gate', action: 'show' }),

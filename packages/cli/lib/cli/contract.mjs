@@ -1537,11 +1537,6 @@ export const DATA_SHAPES = Object.freeze({
   'gate.enable': ref('gate'),
   'gate.disable': ref('gate'),
   'gate.rm': obj({ id: str(), removed: bool() }),
-  'gate.rules': union(
-    obj({ files: strArr(), baselineAt: str() }, { open: true, note: '--init：建立基线' }),
-    obj({ ok: bool(), baselineAt: str() }, { open: true, note: '默认模式：校验通过（watched 为监视对象清单）' }),
-    obj({ changed: bool() }, { open: true, note: '--record：留痕并推进基线（changed=false 时无 entry）' }),
-  ),
   'gate.run': union(
     ref('gateRun'),
     obj({

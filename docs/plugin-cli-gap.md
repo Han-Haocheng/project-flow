@@ -216,7 +216,7 @@
 | 分母 76 处 / 21 文件 | `ops_grep({path:'packages/dsh-plugin', pattern:'core/'})` 后按「注释 / fork / import」分类 | 83 行 = 76 + 1 + 6；21 个文件有 import |
 | 第二类绕开 | 同上，`pattern:'fork\(|execFile|spawn|import\('` 过滤指向 `core/lib`/`core/entry` | 仅 `host/state.mjs:160` |
 | CLI 命令面 | `node --input-type=module -e "import('./packages/cli/lib/cli/contract.mjs').then(m=>console.log(m.commandKeys()))"` | 108 个命令键；SPEC 与之一一对应（契约测试 `test/cli-json-contract.test.mjs:214-233` 守「无漏登记 / 无幽灵形状」） |
-| 形状稳定性 | `contract.mjs:1195 DATA_SHAPES`；`state` 顶层 `open:true`（`:1224-1227`） | 大多数命令是闭合形状，字段增删会被契约测试抓；但 `state`、`gate.rules` 三个分支（`:1456-1458`）、`exp.productize`（`:1336`）、`check.*` 的 `observed`（`:1288,1307`）都标了 `open:true`，**这些面的字段漂移不会被抓**，迁移后要补字段回归 |
+| 形状稳定性 | `contract.mjs:1195 DATA_SHAPES`；`state` 顶层 `open:true`（`:1224-1227`） | 大多数命令是闭合形状，字段增删会被契约测试抓；但 `state`、`exp.productize`（`:1336`）、`check.*` 的 `observed`（`:1288,1307`）都标了 `open:true`，**这些面的字段漂移不会被抓**，迁移后要补字段回归 |
 | state 体量/延迟 | `node .../flow.mjs state --json --root . > /tmp/s.json` 后 `wc -c /tmp/s.json`；`date +%s%N` 包裹计时 | 43,566 B；204–236 ms |
 | 进程内基线 | `node --input-type=module -e "import {buildSnapshot} from './packages/core/lib/state-snapshot.mjs'; ..."` | warm 52–66 ms；首跑 473 ms |
 

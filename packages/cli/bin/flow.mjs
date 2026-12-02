@@ -85,7 +85,6 @@ const BOOL_FLAGS = new Set([
   // T-20261111155622：门禁步骤 expect 手误默认拒绝，只有显式开这个开关才容错
   'allow-unknown-expect',
   // 2026-11-12 裁定 3：门禁分结构/行为；门禁运行默认跑完全部步骤，--fail-fast 才首败即停。
-  // `gate rules --init/--record` 是规则文件防篡改的写命令（裁定 1），都是纯开关。
   'fail-fast', 'init', 'record', 'purge', 'stale', 'force', 'orphan', 'unset', 'fast', 'multi', 'no-cancel', 'cancelable',
   // T-20261113153750：worktree 合流/清理开关
   'skip-gates', 'delete-branch',
@@ -250,8 +249,6 @@ export const SPEC = Object.freeze({
     logs: { flags: ['id', 'limit'] },
     // T-20261113163505：把 commit 阶段门禁绑到 git pre-commit（默认不自动安装）。
     'install-hook': { flags: ['force', 'uninstall', 'phase'] },
-    // 2026-11-12 裁定 1：规则文件校验和的初始化与「改规则必须留痕」。
-    rules: { flags: ['init', 'record', 'reason', 'by', 'paths'], repeat: ['paths'] },
     'card-format': { flags: ['warn-only'] },
     'docs-sync': { flags: ['warn-only'] },
     'seed-migrate': { flags: ['refresh-step', 'force'] },
