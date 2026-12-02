@@ -319,6 +319,8 @@ test('契约形状：每条命令真实 --json 输出都符合登记形状', () 
   assert.ok(Array.isArray(statusRun.json.data.health.findings))
   assert.equal(typeof statusRun.json.data.health.truncated, 'boolean')
   expect('state', ['state'])
+  // G6（T-20261202161503）：只读导出面（契约表 + 阶段表 + 角色表）。
+  expect('contract', ['contract'])
   expect('aspect', ['aspect', 'list'])
   expect('doctor', ['doctor'])
   expect('backup', ['backup'])

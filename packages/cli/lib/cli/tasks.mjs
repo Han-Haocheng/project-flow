@@ -492,7 +492,11 @@ export async function cmdTask(ctx, sub) {
     const openDecisions = typeof showRecords.openTaskDecisions === 'function' ? showRecords.openTaskDecisions(ctx.root, contract, id) : []
     if (openDecisions.length > 0 && !ctx.json) out('open 决策：' + openDecisions.join(', '))
     if (!ctx.json) printRecord(record)
-    return { ...record, openDecisions, derived: view }
+    /* G1（T-20261202161503）：CAS 的读入口。revision 是整条磁盘记录的 sha256 前 16 位
+       （taskRevisionOf），只在读时投影、不落盘：插件先 show 取 revision，再带
+       `task update --expected-revision` 写回，记录被并发改过就 conflict。
+       M4：薄卡额外带派生阶段视图 derived（厚卡 derived=false，不打印）。 */
+    return { ...record, openDecisions, derived: view, revision: tasks.taskRevisionOf(ctx.root, contract, id) }
   }
 
   if (sub === 'add') {
@@ -763,10 +767,14 @@ export async function cmdTask(ctx, sub) {
       if (mergedInto !== undefined && mergedInto.trim() !== '') cancelOptions.mergedInto = mergedInto.trim()
     }
     const actorRole = readString(flags, 'role')
+    /* G1（T-20261202161503）：与 `flow config set --expected-revision` 同语义。
+       传了就必须是非空字符串（core 侧校验），冲突由 core 抛 conflict（exit 2）。 */
+    const expectedRevision = readString(flags, 'expected-revision')
     const writeOptions = {
       ...ownerOptions,
       ...cancelOptions,
       ...(actorRole === undefined ? {} : { actorRole }),
+      ...(expectedRevision === undefined ? {} : { expectedRevision }),
       ...(updateReason === undefined ? {} : { reason: updateReason }),
       ...(noArtifact === undefined ? {} : { noArtifact }),
       // CLI 是用户/前端路径：交接产物门在这里按硬门执行。
@@ -775,7 +783,7 @@ export async function cmdTask(ctx, sub) {
     }
     const record = await tasks.updateTask(ctx.root, contract, id, patch, writeOptions)
     if (!ctx.json) out(`已更新任务 ${record.id}  ${record.status || '-'}  ${record.title}`)
-    return record
+    return { ...record, revision: tasks.taskRevisionOf(ctx.root, contract, id) }
   }
 
   /* M2-lite（T-20261129212045）：「把这张卡收口」的单一入口。

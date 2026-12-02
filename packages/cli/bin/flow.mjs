@@ -34,6 +34,7 @@ import { cmdCheck } from '../lib/cli/check.mjs'
 import { cmdAspect } from '../lib/cli/aspect.mjs'
 import { cmdBackup, cmdDoctor, cmdInit, cmdStatus, USAGE } from '../lib/cli/misc.mjs'
 import { cmdConfig } from '../lib/cli/config.mjs'
+import { cmdContract } from '../lib/cli/contract-cmd.mjs'
 import { cmdRemote } from '../lib/cli/remote.mjs'
 import { cmdMode } from '../lib/cli/mode.mjs'
 import { cmdTrace } from '../lib/cli/trace.mjs'
@@ -161,6 +162,8 @@ export const SPEC = Object.freeze({
   status: Object.freeze({ flags: ['no-health'] }),
   // 面板状态快照（T-20261112154725）：前端（web/TUI）唯一允许读的台账面。
   state: Object.freeze({ flags: [] }),
+  // G6（T-20261202161503）：契约表 + 阶段表 + 角色表的只读导出（插件只经 CLI 读）。
+  contract: Object.freeze({ flags: [] }),
   backup: Object.freeze({ flags: ['keep'] }),
   doctor: Object.freeze({ flags: ['stale-hours'] }),
   exp: Object.freeze({
@@ -193,7 +196,8 @@ export const SPEC = Object.freeze({
     // T-20261128085512：`--branch` 建卡即开线（默认关）；`--base` 分支起点（默认 main）。
     add: { flags: ['id', 'title', 'type', 'status', 'owner', 'notes', 'experiment', 'parent', 'stage', 'reason', 'merged-into', 'mount', 'mount-kind', 'branch', 'base', 'remote', 'adapter', 'repo', 'local', 'review'] },
     // `--commits` 与 `flow exp update` 对齐（T-20261113110938 ①）：逗号分隔的短 sha 列表。
-    update: { flags: ['id', 'title', 'type', 'status', 'owner', 'notes', 'experiment', 'parent', 'stage', 'commits', 'no-dispatch', 'no-artifact', 'reason', 'merged-into', 'mount', 'mount-kind', 'role'] },
+    // G1（T-20261202161503）：--expected-revision 透传 core 的 CAS（先 show 取 revision）。
+    update: { flags: ['id', 'title', 'type', 'status', 'owner', 'notes', 'experiment', 'parent', 'stage', 'commits', 'no-dispatch', 'no-artifact', 'reason', 'merged-into', 'mount', 'mount-kind', 'role', 'expected-revision'] },
     // M2-lite（T-20261129212045）：收口 + 远端校验（issue 关闭 / --pr 已合并）。
     done: { flags: ['id', 'pr', 'adapter', 'repo', 'reason', 'no-dispatch', 'no-artifact', 'role'] },
     // T-20261116-card-schema：分析/审查结果 append-only。
@@ -557,6 +561,8 @@ async function dispatch(ctx, parsed) {
       return cmdStatus(ctx)
     case 'state':
       return runState(ctx)
+    case 'contract':
+      return cmdContract(ctx, sub)
     case 'backup':
       return cmdBackup(ctx)
     case 'doctor':
@@ -598,7 +604,7 @@ async function dispatch(ctx, parsed) {
     case 'worktree':
       return cmdWorktree(ctx, sub)
     default:
-      throw new CliError('usage', `未知命令 "${command}"（可用 init|status|exp|task|gate|heartbeat|decision|instruction|desc|check|config|remote|unit|worktree；-h 查看帮助）`)
+      throw new CliError('usage', `未知命令 "${command}"（可用 init|status|state|contract|backup|doctor|exp|task|gate|heartbeat|decision|instruction|desc|check|config|remote|unit|worktree；-h 查看帮助）`)
   }
 }
 
