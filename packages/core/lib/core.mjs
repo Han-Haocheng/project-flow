@@ -76,6 +76,7 @@ export {
   queueDispatch,
   releaseDeadSessionTasks,
   releaseTask,
+  pruneTasks,
   removeTask,
   sweepUtteranceTasks,
   taskRevision,

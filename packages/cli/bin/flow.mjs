@@ -95,6 +95,8 @@ const BOOL_FLAGS = new Set([
   'branch',
   // M1（T-20261129202339）：远程真源开关（`task add/list/show --remote`）。
   'remote',
+  // T-20261201233926：`task prune --apply` 是「真删」开关（默认 dry-run，不是取值参数）。
+  'apply',
 ])
 const VALUE_FLAGS = new Set([
   // M1：远程 adapter 选择与仓库覆盖（task add/list/show 用）。
@@ -187,6 +189,8 @@ export const SPEC = Object.freeze({
     // T-20261113170144：任务内交接产物（put/list/show；正文拷贝进 .agents/reports）。
     art: { flags: ['id', 'role', 'summary', 'file', 'agent'] },
     archive: { flags: ['older-than', 'dry-run'] },
+    // T-20261201233926：物理清理（破坏性）——默认 dry-run，--apply 才删，--force 才动被引用的卡。
+    prune: { flags: ['status', 'older-than', 'dry-run', 'apply', 'force'] },
     sweep: { flags: ['older-than-hours', 'dry-run'] },
     normalize: { flags: ['type-map', 'dry-run'] },
     link: { flags: ['id', 'team'] },

@@ -6,7 +6,8 @@ import path from 'node:path'
 import { existsSync, readFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 
-import { CliError, clip, collectWarnings, confirmDelete, drainCoreWarnings, fmtDuration, fmtTime, loadContractFor, out, printListFooter, printRecord, readList, readPositiveInteger, readString, requireString, shortSha, sliceForHuman, table, textWidth } from './shared.mjs'
+import { CliError, clip, collectWarnings, confirmDelete, drainCoreWarnings, fmtDuration, fmtTime, loadContractFor, out, printListFooter, printRecord, readInteger, readList, readPositiveInteger, readString, requireString, shortSha, sliceForHuman, table, textWidth } from './shared.mjs'
+import { createBackup } from '../../../core/entry/fs.mjs'
 import { FlowError, contract as backendContract, gates, heartbeats, intents, remote, runner, tasks, warnings } from '../../../core/entry/backend.mjs'
 import { adoptLine, dropLineRecord, resolveRevision } from '../../../core/entry/dispatch.mjs'
 
@@ -32,6 +33,77 @@ export function printArchiveResult(result, days, dryRun) {
   }
   if (ids.length === 0) out(`没有需要归档的任务（阈值 ${days} 天${suffix}）`)
   else out(`已归档 ${ids.length} 个任务（阈值 ${days} 天${suffix}）：${ids.join(', ')}`)
+}
+
+/** `task prune` 的人类输出行数上限（与 §9.9 的 --limit 默认值一致）。 */
+const TASK_PRUNE_ROWS = 40
+
+/** `task prune --status` 的 CLI 侧白名单：值非法按 usage（exit 1）拒绝，不静默过滤。 */
+const TASK_PRUNE_STATUSES = ['draft', 'cancelled', 'archived']
+
+/** `--status` 解析：缺省 cancelled,archived（**绝不**默认含 draft）。 */
+function pruneStatusList(raw) {
+  const values =
+    raw === undefined
+      ? ['cancelled', 'archived']
+      : raw.split(',').map((value) => value.trim()).filter((value) => value !== '')
+  for (const value of values) {
+    if (TASK_PRUNE_STATUSES.includes(value) === false) {
+      throw new CliError(
+        'usage',
+        `--status 只接受 ${TASK_PRUNE_STATUSES.join(',')}；${JSON.stringify(value)} 不是可清理状态（active/done 等非终态一律拒绝）`,
+      )
+    }
+  }
+  if (values.length === 0) throw new CliError('usage', `--status 至少给一个状态（${TASK_PRUNE_STATUSES.join(',')}）`)
+  return values
+}
+
+/** 被跳过（引用 / created_at 读不出）的卡：原因或引用者清单一列。 */
+function printPruneKept(kept) {
+  out(`跳过 ${kept.length} 张：`)
+  for (const row of kept.slice(0, TASK_PRUNE_ROWS)) {
+    const detail = Array.isArray(row.refs) && row.refs.length > 0 ? row.refs.join('、') : row.reason
+    out(`  ${row.id}  ${row.status}  ${detail}`)
+  }
+  if (kept.length > TASK_PRUNE_ROWS) out(`  … 其余 ${kept.length - TASK_PRUNE_ROWS} 张（--json 看全量）`)
+}
+
+/**
+ * `task prune` 的人类输出（T-20261201233926）：清单 + 计数 + 下一步。
+ * `--json` 形状由 core 返回值决定，这里不动它（§9.9）。
+ */
+export function printTaskPrune(result) {
+  const removed = Array.isArray(result?.removed) ? result.removed : []
+  const kept = Array.isArray(result?.kept) ? result.kept : []
+  const statusText = Array.isArray(result?.status) ? result.status.join(',') : ''
+  const ageText = result?.days === 0 ? '不按年龄过滤' : `早于 ${String(result?.cutoff ?? '?')}`
+  if (result?.dryRun === true) {
+    if (removed.length === 0) {
+      out(`没有可清理的任务卡（状态 ${statusText}；${ageText}）`)
+    } else {
+      out(`将清理 ${removed.length} 张任务卡（状态 ${statusText}；${ageText}）：`)
+      out(
+        table(
+          ['任务', '状态', '创建'],
+          removed.slice(0, TASK_PRUNE_ROWS).map((row) => [
+            row.id,
+            row.status,
+            row.created_at === null || row.created_at === undefined ? '-' : fmtTime(row.created_at),
+          ]),
+        ),
+      )
+      if (removed.length > TASK_PRUNE_ROWS) out(`… 其余 ${removed.length - TASK_PRUNE_ROWS} 张（--json 看全量）`)
+    }
+    if (kept.length > 0) printPruneKept(kept)
+    out('（dry-run：没有写盘；真删加 --apply —— 会先强制 backup，被引用的卡默认跳过）')
+    return
+  }
+  if (typeof result?.backup === 'string' && result.backup !== '') out(`已备份台账快照 ${result.backup}`)
+  if (removed.length === 0) out(`没有可清理的任务卡（状态 ${statusText}；${ageText}）`)
+  else out(`已清理 ${removed.length} 张任务卡（状态 ${statusText}；${ageText}）`)
+  if (typeof result?.audit === 'string' && result.audit !== '') out(`审计 ${result.audit}`)
+  if (kept.length > 0) printPruneKept(kept)
 }
 
 /** 任务列表标题列宽（显示宽度，宽字符按 2 算；与改动前一致）。 */
@@ -230,7 +302,7 @@ export async function cmdTask(ctx, sub) {
   if (!sub) {
     throw new CliError(
       'usage',
-      '用法: flow task <list|show|next|verify|add|update|done|claim|release|art|dispatch-queue|dispatch-ack|dispatch-close|dispatch-list|archive|sweep|normalize|link|unlink|rm>',
+      '用法: flow task <list|show|next|verify|add|update|done|claim|release|art|dispatch-queue|dispatch-ack|dispatch-close|dispatch-list|archive|sweep|prune|normalize|link|unlink|rm>',
     )
   }
   const contract = loadContractFor(ctx, ctx.root)
@@ -887,6 +959,35 @@ export async function cmdTask(ctx, sub) {
     return result
   }
 
+  if (sub === 'prune') {
+    /* T-20261201233926：物理清理，守卫按最严——
+       ① 默认 dry-run（一个字都不写）；② --apply 前 core 强制 backup（这里注入回调，失败即中止）；
+       ③ --status 白名单只有 draft/cancelled/archived，其余按 usage 拒绝。 */
+    const dryRun = flags['dry-run'] === true
+    const apply = flags['apply'] === true
+    if (dryRun === true && apply === true) {
+      throw new CliError('usage', '--dry-run 与 --apply 只能给一个（默认就是 dry-run，--apply 才真删）')
+    }
+    const statuses = pruneStatusList(readString(flags, 'status'))
+    const olderThan = readInteger(flags, 'older-than')
+    /* 判据走**台账根**而不是当前树：worktree 会话共享主工作区的 .agents，
+       按 ctx.root 判会把已初始化的项目误报成未初始化。 */
+    if (backendContract.initialized(ctx.root) === false) {
+      throw new CliError('usage', '未初始化（未找到 .agents/flow/flow.json）；先运行 flow init')
+    }
+    /* 备份/删除的对象都是**台账根**，不是当前树的 .agents。 */
+    const ledgerRoot = backendContract.resolveProjectRoot(ctx.root)
+    const result = await tasks.pruneTasks(ctx.root, contract, {
+      status: statuses,
+      ...(olderThan === undefined ? {} : { days: olderThan }),
+      apply,
+      force: flags['force'] === true,
+      backup: () => createBackup(ledgerRoot),
+    })
+    if (!ctx.json) printTaskPrune(result)
+    return result
+  }
+
   if (sub === 'normalize') {
     // 写盘通道与只读门禁（check tasks）分开：--dry-run 只报告，真跑在 core 写锁内迁移。
     return runTaskNormalize(ctx)
@@ -1144,7 +1245,7 @@ export async function cmdTask(ctx, sub) {
 
   throw new CliError(
     'usage',
-    `未知子命令 task ${sub}（可用 list|show|next|verify|add|update|archive|sweep|normalize|link|unlink|rm）`,
+    `未知子命令 task ${sub}（可用 list|show|next|verify|add|update|archive|sweep|prune|normalize|link|unlink|rm）`,
   )
 }
 

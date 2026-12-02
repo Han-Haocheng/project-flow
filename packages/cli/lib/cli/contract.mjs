@@ -1347,6 +1347,35 @@ export const DATA_SHAPES = Object.freeze({
       note: 'closed:true 表示 archiveAfterDays=0 且未显式给天数；此时 cutoff 为 null（不归档）',
     },
   ),
+  // T-20261201233926：物理清理（破坏性）——dryRun 时 removed 是「将被删除」清单，counts.removed 仍为 0。
+  'task.prune': obj(
+    {
+      dryRun: bool(),
+      status: strArr(),
+      days: int(),
+      cutoff: maybe(str()),
+      counts: obj({ matched: int(), removed: int(), kept: int() }),
+      removed: arr(obj({ id: str(), status: str(), created_at: maybe(str()) })),
+      kept: arr(
+        obj({
+          id: str(),
+          status: str(),
+          created_at: maybe(str()),
+          reason: str(),
+          refs: strArr(),
+        }),
+      ),
+      audit: maybe(str()),
+      backup: maybe(str()),
+    },
+    {
+      optional: ['cutoff', 'audit', 'backup'],
+      note:
+        'dryRun 缺省 true：removed 是「将被删除」清单，counts.removed 为 0；' +
+        'apply 时 audit 是审计文件（.agents/flow/task-prune-audit.jsonl）、backup 是快照名；' +
+        'kept 是状态/年龄命中但被跳过的卡（reason: referenced | created-at-unreadable）',
+    },
+  ),
   'task.sweep': obj({
     olderThanHours: int(),
     scanned: int(),

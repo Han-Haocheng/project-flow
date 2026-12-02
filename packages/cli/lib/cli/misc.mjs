@@ -77,6 +77,12 @@ export const USAGE = `project-flow CLI（schema 2）
   task unlink <TASK-ID>                   # 解除挂载（team=null；同样零外部写入）
   task archive [--older-than N] [--dry-run]
           归档已完成的旧任务（阈值取 tasks.archiveAfterDays，默认 7，0=关闭；--dry-run 只预览不写盘）
+  task prune [--status draft,cancelled,archived] [--older-than DAYS] [--dry-run|--apply] [--force]
+          物理清理过期任务卡（**破坏性**）：默认只预览不写盘；--apply 先强制 backup（失败即中止）
+          再删 .agents/tasks/*.json——docs/cards/*.md 一概不动；active/done 等非终态一律拒绝；
+          --status 缺省 cancelled,archived（绝不默认含 draft）；--older-than 按 created_at 计天，缺省 0 = 不过滤；
+          被决策/实验/心跳/在途 intent/worktree/保留卡的 parent 引用的卡默认跳过（--force 覆盖并告警）；
+          审计写 .agents/flow/task-prune-audit.jsonl（一行一条 {id,status,created_at,removedAt}）
   task sweep [--older-than-hours N] [--dry-run]
           消息卡归档：把「从没被领取」的捕获卡（stage=待分析、无 notes/commits/回执、未指定会话）
           直接归入 archived（不经过 done，不进完成统计）；默认 24 小时，--dry-run 只报告不写盘
