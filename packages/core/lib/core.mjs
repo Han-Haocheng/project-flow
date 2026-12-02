@@ -85,6 +85,9 @@ export {
   TASK_SYNC_STATES,
   recordTaskRemote,
   markTaskSyncState,
+  /* M3（T-20261201233719）：薄卡白名单与「先建 issue 再写薄卡」需要的卡号预览。 */
+  REMOTE_THIN_CARD_KEYS,
+  previewTaskId,
 } from './tasks/records.mjs'
 export {
   HEARTBEAT_SCHEMA,
@@ -148,8 +151,21 @@ export {
   NEEDS_ONLINE_MESSAGE,
   issueBodyOf,
   submitTask,
+  submitThinTask,
   assertRemoteReachable,
   checkIssueDrift,
+  /* M3（T-20261201233719）：项目 ↔ 远程仓绑定（写入 .agents/flow/remote.json）。 */
+  REMOTE_BINDING_FILE,
+  REMOTE_BINDING_SCHEMA,
+  REMOTE_BINDING_PROVIDERS,
+  normalizeRemoteBinding,
+  readRemoteBinding,
+  writeRemoteBinding,
+  remoteBindingPath,
+  bindRemote,
+  unbindRemote,
+  remoteBindingStatus,
+  resolveRemoteOptions,
   ISSUE_DRIFT_SKIP_STATUSES,
 } from './remote/index.mjs'
 

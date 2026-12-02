@@ -24,9 +24,32 @@ function cardLines(card) {
   return JSON.stringify(card, null, 2).split('\n').length
 }
 
-/** 返回问题数组；空数组 = 通过。 */
-export function validateCard(card) {
+/**
+ * 这张卡的内容是否由远程 issue 承载（薄卡 / 手动 task link 的卡）。
+ *
+ * 判据只看 `remote` 是否存在且编号合法：远程卡的任务正文、分析、审查都在 issue 上，
+ * 本地没有 `analysis`/`review` 结构不是缺陷（M3 用户裁决，2026-12-01）。
+ */
+export function isRemoteBackedCard(card) {
+  const remote = card?.remote
+  if (remote === null || typeof remote !== 'object' || Array.isArray(remote)) return false
+  return Number.isInteger(remote.number) && remote.number > 0
+}
+
+/**
+ * 返回问题数组；空数组 = 通过。
+ *
+ * `options.skips`（可选数组）：远程卡跳过 analysis/review 内容检查时，把跳过项追加进去
+ * （`{card, code, node:'remote'}`），调用方据此在输出里标注 `skipped(node=remote)`——
+ * 跳过必须是**可见的**，不能和「检查通过」混为一谈。
+ */
+export function validateCard(card, options = {}) {
   const issues = []
+  const remoteBacked = isRemoteBackedCard(card)
+  const skips = options !== null && typeof options === 'object' && Array.isArray(options.skips) ? options.skips : null
+  const skip = (code) => {
+    if (skips !== null) skips.push({ card: textOf(card?.id) || '<id>', code, node: 'remote' })
+  }
   const id = textOf(card?.id) || '<id>'
   if (card === null || typeof card !== 'object') {
     return [{ code: 'card-missing', id, message: '卡记录不是对象', fix: 'flow task show ' + id + ' --json' }]
@@ -51,11 +74,15 @@ export function validateCard(card) {
   }
   const analysis = card.analysis
   const review = card.review
+  /* 远程卡的内容在 issue（正文 + 评论区）：本地没有 analysis/review 不是缺陷，只记录跳过。
+     纯本地厚卡保持原判定——这条守卫不许被这次改动拆掉（用例双向我们钉住）。 */
   if (analysis === null || typeof analysis !== 'object') {
-    issues.push({ code: 'analysis-missing', id, message: '缺少 analysis 节（分析与拒绝理由要留痕）', fix: 'flow task show ' + id + ' --json' })
+    if (remoteBacked) skip('analysis-missing')
+    else issues.push({ code: 'analysis-missing', id, message: '缺少 analysis 节（分析与拒绝理由要留痕）', fix: 'flow task show ' + id + ' --json' })
   }
   if (review === null || typeof review !== 'object') {
-    issues.push({ code: 'review-missing', id, message: '缺少 review 节（实现完成后必须有审查记录）', fix: 'flow task show ' + id + ' --json' })
+    if (remoteBacked) skip('review-missing')
+    else issues.push({ code: 'review-missing', id, message: '缺少 review 节（实现完成后必须有审查记录）', fix: 'flow task show ' + id + ' --json' })
   } else {
     const author = textOf(review.author)
     const role = textOf(review.role)

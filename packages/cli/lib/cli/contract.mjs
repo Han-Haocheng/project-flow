@@ -351,7 +351,10 @@ const TASK = obj(
     /* 远程 issue 链接（M1 / T-20261129191458）：任务真源在远程时的编号与同步态。
        两者都只在拿到编号后由 core 写入，老记录缺省。 */
     remote: maybe(obj({ provider: str(), owner: str(), repo: str(), number: int() })),
-    syncState: maybe(enumOf(['pending', 'linked', 'failed'])),
+    // M3（T-20261201233719）：local-only = 有绑定但本次显式 --local 降级为纯本地卡。
+    syncState: maybe(enumOf(['pending', 'linked', 'failed', 'local-only'])),
+    // M3：薄卡的「title/type 是 issue 投影」标记（create-only；内容真源在 issue）。
+    projectedFrom: maybe(enumOf(['remote'])),
     source: maybe(TASK_SOURCE),
     veto: maybe(obj({ by: str(), reason: str(), at: str() })),
     decision: maybe(str()),
@@ -441,6 +444,7 @@ const TASK = obj(
       'openDecisions',
       'remote',
       'syncState',
+      'projectedFrom',
     ],
   },
 )
@@ -811,6 +815,26 @@ const STATUS_DATA = obj(
       tasks: arr(ref('task')),
       gateRuns: arr(ref('gateRun')),
     }),
+    /* 远程绑定投影（M3 / T-20261201233719）：绑定信息 + 已链接/本地计数（排除 archived/cancelled）。
+       读失败或未初始化时整段省略（进 warnings）。 */
+    remote: obj(
+      {
+        bound: bool(),
+        provider: maybe(str()),
+        owner: maybe(str()),
+        repo: maybe(str()),
+        labels: strArr(),
+        boundAt: maybe(str()),
+        origin: maybe(obj({ provider: str(), owner: str(), repo: str(), url: str() })),
+        matchesOrigin: maybe(bool()),
+        tasks: obj({ linked: int(), local: int(), excluded: int() }),
+        error: maybe(str()),
+      },
+      {
+        optional: ['provider', 'owner', 'repo', 'labels', 'boundAt', 'origin', 'matchesOrigin', 'error'],
+        note: 'bound=false 时只有 bound 与 tasks；matchesOrigin=null 表示判不出（未绑定或 origin 读不到）',
+      },
+    ),
     status: ref('statusBlock'),
     health: obj(
       {
@@ -823,7 +847,7 @@ const STATUS_DATA = obj(
       { note: '只读健康聚合（T-20261113153750-02）；findings 上限 20，truncated 表示被截断；--no-health 或缺省时整段省略' },
     ),
   },
-  { optional: ['status', 'health'], note: 'status/health 块只在项目已初始化时出现' },
+  { optional: ['status', 'health', 'remote'], note: 'status/health/remote 块只在项目已初始化时出现' },
 )
 
 const TASK_NEXT = obj({
@@ -1163,6 +1187,30 @@ const WORKTREE_GC = obj({
 export const DATA_SHAPES = Object.freeze({
   init: obj({ root: str(), created: strArr(), warnings: strArr(), seededGates: strArr(), mode: maybe(enumOf(['simple', 'multi'])) }, { optional: ['seededGates', 'mode'] }),
   status: STATUS_DATA,
+  /* M3（T-20261201233719）：项目 ↔ 远程仓绑定命令面（写 .agents/flow/remote.json）。 */
+  'remote.bind': obj(
+    {
+      bound: bool(),
+      binding: obj({ schema: int(), provider: enumOf(['github', 'local']), owner: str(), repo: str(), labels: strArr(), boundAt: str() }),
+      path: str(),
+      verified: bool(),
+      warning: maybe(str()),
+    },
+    { optional: ['warning'], note: 'verified=false 表示 --no-verify 强制绑定；warning 与它同时出现' },
+  ),
+  'remote.unbind': obj({ bound: bool(), removed: bool(), path: str() }),
+  'remote.status': obj(
+    {
+      bound: bool(),
+      path: str(),
+      binding: maybe(obj({ schema: int(), provider: enumOf(['github', 'local']), owner: str(), repo: str(), labels: strArr(), boundAt: str() })),
+      origin: maybe(obj({ provider: str(), owner: str(), repo: str(), url: str() })),
+      matchesOrigin: maybe(bool()),
+      tasks: obj({ linked: int(), local: int(), excluded: int() }),
+      error: maybe(str()),
+    },
+    { optional: ['error'], note: '未绑定时 binding=null、matchesOrigin=null（判不出）；origin 读不到也为 null' },
+  ),
   // 面板状态快照（T-20261112154725）：前端唯一允许读的台账面，载荷由
   // lib/state-snapshot.mjs 的只读投影产出，属于 core 自有载荷（开放对象）。
   state: obj(
@@ -1441,11 +1489,13 @@ export const DATA_SHAPES = Object.freeze({
       ok: bool(),
       cards: int(),
       issues: arr(obj({ id: str(), code: str(), message: str(), fix: str() }, { open: true })),
+      /* M3：远程卡跳过 analysis/review 内容检查的**可见**记录（不是静默通过）。 */
+      skipped: arr(obj({ card: str(), code: str(), node: enumOf(['remote']) })),
       warnOnly: bool(),
     },
     {
-      optional: ['warnOnly'],
-      note: '--warn-only：发现问题也 exit 0；warnOnly 只在确实有 issue 时出现，issues 每项含 id/code/message/fix',
+      optional: ['warnOnly', 'skipped'],
+      note: '--warn-only：发现问题也 exit 0；warnOnly 只在确实有 issue 时出现，issues 每项含 id/code/message/fix；skipped 只在有远程卡跳过内容检查时出现',
     },
   ),
   'gate.seed-migrate': obj(

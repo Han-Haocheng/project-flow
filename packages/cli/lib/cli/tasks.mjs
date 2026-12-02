@@ -145,9 +145,31 @@ export function readParentFlag(flags) {
 // 任务推进**必须在线**（用户 2026-11-29 决定）：没有 pending 缓冲、没有离线同步命令。
 // add --remote 直接建 issue，建成才写卡；任何失败都回滚本次新建的卡并报错 exit 4。
 
-/** 是否走远程真源（每命令显式开关，加项目级 `tasks.source='remote'` 兜底）。 */
+/** 项目绑定（M3 / T-20261201233719）：读不到返回 null；文件坏了按 invalid 抛（不静默当「未绑定」）。 */
+function remoteBindingOf(ctx, contract) {
+  try {
+    return remote.readRemoteBinding(ctx.root, contract)
+  } catch (error) {
+    const kind = typeof error?.kind === 'string' ? error.kind : 'io'
+    throw new CliError(kind === 'invalid' ? 'invalid' : 'io', String(error?.message ?? error))
+  }
+}
+
+/** 只读命令（list/show）的远程模式：只有显式 `--remote` 或契约 `tasks.source=remote`。
+    项目绑定不把只读命令变成「必须联网」——薄卡本地有 title/status，离线也能显示。 */
 function wantsRemote(flags, contract) {
   return flags.remote === true || remote.remoteModeOf(contract)
+}
+
+/**
+ * `task add` 的远程模式（M3 默认走绑定）。优先级：
+ *   `--local`（显式降级）> `--remote`（显式）> 契约 `tasks.source=remote` > 项目绑定。
+ */
+function addWantsRemote(ctx, contract) {
+  if (ctx.flags.local === true) return false
+  if (ctx.flags.remote === true) return true
+  if (remote.remoteModeOf(contract)) return true
+  return remoteBindingOf(ctx, contract) !== null
 }
 
 /** `--adapter github|local` / `--repo owner/repo` 归一成 core 的 options。 */
@@ -160,10 +182,18 @@ function remoteOptionsOf(flags) {
   return { adapterName: readString(flags, 'adapter'), owner: parts[0], repo: parts[1] }
 }
 
+/**
+ * adapter 选项 = 显式 `--adapter`/`--repo` 优先，其余取项目绑定（labels 一并带上）。
+ * 没有绑定时与 ({@link remoteOptionsOf}) 等价，既有 `--remote` 行为不变。
+ */
+function remoteOptionsFor(ctx, contract) {
+  return remote.resolveRemoteOptions(ctx.root, contract, remoteOptionsOf(ctx.flags))
+}
+
 /** 远程真源下 list/show 先证明能联网：断网明确报「需要联网」，绝不返回空列表冒充没任务。 */
 function requireRemoteOnline(ctx, contract) {
   try {
-    return remote.assertRemoteReachable(ctx.root, contract, remoteOptionsOf(ctx.flags))
+    return remote.assertRemoteReachable(ctx.root, contract, remoteOptionsFor(ctx, contract))
   } catch (error) {
     throw new CliError(typeof error?.code === 'string' ? error.code : 'io', String(error?.message ?? error))
   }
@@ -219,7 +249,7 @@ function taskRemoteLinkOf(record) {
 function submitToRemote(ctx, contract, record) {
   let result
   try {
-    result = remote.submitTask(ctx.root, contract, record, remoteOptionsOf(ctx.flags))
+    result = remote.submitTask(ctx.root, contract, record, remoteOptionsFor(ctx, contract))
   } catch (error) {
     const kind = typeof error?.kind === 'string' ? error.kind : 'io'
     const detail = String(error?.message ?? error)
@@ -234,6 +264,67 @@ function submitToRemote(ctx, contract, record) {
     if (result.url !== '') out('  ' + result.url)
   }
   return tasks.getTask(ctx.root, contract, record.id)
+}
+
+/**
+ * 有绑定的建卡路径（M3 / T-20261201233719 薄卡模型）：**先建 issue、再写薄卡**。
+ *
+ * 薄卡不复制内容：`--notes` 只进 issue 正文，本地不存；`--parent` / `--experiment` /
+ * `--mount` 是厚卡的本地结构，薄卡无处安放——显式拒绝而不是静默丢掉（要厚卡就 `--local`）。
+ *
+ * 失败语义沿用远程路径（用户 2026-11-29 决定）：任何失败 exit 4，本地零残留；issue 已建成
+ * 但写卡失败时 core 会关闭该 issue 并留评论（不留孤儿）。
+ */
+async function submitThinCard(ctx, contract, input) {
+  const unsupported = [
+    ['parent', '--parent'],
+    ['experiment', '--experiment'],
+    ['mount', '--mount / --mount-kind'],
+  ].filter(([field]) => Object.hasOwn(input, field))
+  if (unsupported.length > 0) {
+    throw new CliError(
+      'usage',
+      unsupported.map(([, flag]) => flag).join(' / ') + ' 与项目绑定（远程薄卡）不能同时使用：' +
+        '薄卡以 issue 为准，这些本地结构不会被写进卡；需要本地厚卡请加 --local',
+    )
+  }
+  /* 终态建卡是厚卡的形状（done_at/archived_at/cancelReason 白名单外）：薄卡不支持，显式拒绝，
+     不做「悄悄丢掉时间戳/撤销原因」的半成品。 */
+  if (input.stage === 'done' || input.stage === 'archived' || input.stage === 'cancelled') {
+    throw new CliError(
+      'usage',
+      '薄卡不支持建卡即 ' + input.stage + '：请先普通建卡，再用 task done/rm 推进；要本地厚卡请加 --local',
+    )
+  }
+  const thin = { title: input.title, type: input.type }
+  if (typeof input.id === 'string' && input.id.trim() !== '') thin.id = input.id.trim()
+  if (typeof input.stage === 'string') thin.stage = input.stage
+  if (typeof input.status === 'string') thin.status = input.status
+  if (typeof input.owner === 'string' && input.owner.trim() !== '') thin.owner = input.owner
+  if (typeof input.notes === 'string' && input.notes.trim() !== '') thin.notes = input.notes
+  let result
+  try {
+    result = remote.submitThinTask(ctx.root, contract, thin, remoteOptionsFor(ctx, contract))
+  } catch (error) {
+    const kind = typeof error?.kind === 'string' ? error.kind : 'io'
+    const detail = String(error?.message ?? error)
+    throw new CliError(
+      kind === 'invalid' ? 'invalid' : 'io',
+      detail + '（错误类型：' + kind + '）\n本次没有留下任何本地记录：薄卡还没写，也没有 pending 缓冲（设计如此）。',
+    )
+  }
+  if (!ctx.json) {
+    const where = [result.remote.owner, result.remote.repo].filter((part) => part !== '').join('/')
+    out('已创建任务 ' + result.task + '  ' + input.title)
+    out('  远程 issue #' + String(result.remote.number) + '（' + result.remote.provider + (where === '' ? '' : ' ' + where) + '）')
+    if (result.url !== '') out('  ' + result.url)
+    out('  薄卡：内容以 issue 为准（本地只存 id/remote/scope/acceptance/stage/syncState）')
+  }
+  /* 返回契约登记的 TASK 形状（与 list/show 同一条读投影）：薄卡磁盘上只有白名单字段，
+     直接回 addTask 的原始记录会缺 parent/analysis/review 等必填键，还会多一个未登记的
+     url——JSON 面必须过 validateInvocation('task.add')（用例钉住）。issue 链接不塞进
+     记录里，要地址就 flow remote status / issue 本身。 */
+  return tasks.getTask(ctx.root, contract, result.task)
 }
 
 /** 会写台账的子命令：跑一次 intent 恢复扫描（多步写崩溃后的补偿入口）。 */
@@ -350,7 +441,7 @@ export async function cmdTask(ctx, sub) {
               record.status || '-',
               clip(record.owner || '-', 16),
               fmtTime(record.updated_at),
-              listTitle(record, terminal) + (record.claim?.orphan === true ? ' [orphan]' : ''),
+              (listTitle(record, terminal) || '（需联网从 issue 读取）') + (record.claim?.orphan === true ? ' [orphan]' : ''),
             ]),
           ),
         )
@@ -396,11 +487,28 @@ export async function cmdTask(ctx, sub) {
     /* T-20261128085512：建卡即开线（默认关：不加 --branch 时行为完全不变）。
        顺序固定「切分支 → 写卡（含 source.line）→ 登记 worktrees.json」；任一步失败
        按相反顺序补偿（撤记录 → 删卡 → 删分支），打印已回滚项，exit 非 0。 */
+    if (flags.local === true && flags.remote === true) {
+      throw new CliError('usage', '--local 与 --remote 互斥：--local 是显式降级为纯本地卡')
+    }
     const wantsBranch = flags['branch'] === true
+    /* `--branch` 建卡即开线是本地厚卡的形态（source.line + 分支/工作树登记），薄卡内容在
+       issue、本地无处安放这些结构：绑定/远程真源下要开线必须显式 --local，不静默退回厚卡
+       （否则「有绑定默认走远程」会在这条路径上悄悄失效）。 */
+    if (wantsBranch === true && flags.local !== true && addWantsRemote(ctx, contract)) {
+      throw new CliError(
+        'usage',
+        '--branch 建卡即开线走本地厚卡（source.line + 分支/工作树登记），与远程薄卡冲突：' +
+          '薄卡以 issue 为准、本地不存这些结构；要开线请加 --local 显式降级为厚卡',
+      )
+    }
+    /* 项目绑定 + 无 --branch：先建 issue、再写薄卡（M3 薄卡模型）；--local 显式降级为厚卡
+       （旧行为不变，只多一个 syncState:'local-only' 标记）。 */
     if (wantsBranch === false) {
+      if (addWantsRemote(ctx, contract)) return submitThinCard(ctx, contract, input)
+      if (flags.local === true) input.syncState = 'local-only'
       const record = await tasks.addTask(ctx.root, contract, input)
       if (!ctx.json) out(`已创建任务 ${record.id}  ${record.title}`)
-      if (wantsRemote(flags, contract)) return submitToRemote(ctx, contract, record)
+      if (flags.local !== true && wantsRemote(flags, contract)) return submitToRemote(ctx, contract, record)
       return record
     }
     const baseFlag = readString(flags, 'base')
@@ -994,9 +1102,61 @@ export async function cmdTask(ctx, sub) {
   }
 
   if (sub === 'link') {
+    const id = requireString(flags, 'id', '用法: flow task link <TASK-ID> --issue <N> | --team <BOARD-ID>')
+    const issueRaw = readString(flags, 'issue')
+    const teamRaw = readString(flags, 'team')
+    if (issueRaw !== undefined && teamRaw !== undefined) {
+      throw new CliError('usage', '--issue 与 --team 互斥：前者挂远程 issue，后者挂团队板')
+    }
+    /* M3（T-20261201233719）：按需把一张**本地卡**显式挂到已有 issue。存量 375 张卡不回填，
+       要挂哪张就挂哪张——这是唯一允许写单张卡 remote 字段的入口。 */
+    if (issueRaw !== undefined) {
+      const number = Number(issueRaw)
+      if (Number.isInteger(number) === false || number <= 0) {
+        throw new CliError('usage', '--issue 需要正整数 issue 编号：' + issueRaw)
+      }
+      const options = remoteOptionsFor(ctx, contract)
+      let adapter
+      let info = {}
+      /* 先证明这个 issue 真的存在（读不到就不改卡）：手动挂载也要 fail-closed，
+         否则一个手误编号会把卡永久指向不存在的 issue，且没有本地索引可以复核。 */
+      try {
+        adapter = remote.createAdapterFor(ctx.root, { ...options, contract })
+        const described = typeof adapter.describe === 'function' ? adapter.describe() : {}
+        if (described !== null && typeof described === 'object') info = described
+        adapter.getIssue({ number })
+      } catch (error) {
+        const kind = typeof error?.kind === 'string' ? error.kind : 'io'
+        const message = error instanceof Error ? error.message : String(error)
+        const code = kind === 'not-found' ? 'not-found' : kind === 'invalid' ? 'invalid' : 'io'
+        throw new CliError(code, 'issue #' + number + ' 读取失败（' + kind + '）：' + message + '；卡没有动')
+      }
+      let record
+      try {
+        record = remote.recordTaskRemote(
+          ctx.root,
+          contract,
+          id,
+          {
+            provider: typeof info.provider === 'string' && info.provider !== '' ? info.provider : (options.adapterName ?? 'local'),
+            owner: typeof info.owner === 'string' ? info.owner : '',
+            repo: typeof info.repo === 'string' ? info.repo : '',
+            number,
+          },
+          { syncState: 'linked' },
+        )
+      } catch (error) {
+        const kind = typeof error?.kind === 'string' ? error.kind : 'io'
+        throw new CliError(kind === 'not-found' ? 'not-found' : kind === 'invalid' ? 'invalid' : 'io', String(error?.message ?? error))
+      }
+      if (!ctx.json) out(`已把 ${record.id} 挂到 issue #${number}（内容以 issue 为准；本地不复制）`)
+      return record
+    }
+    if (teamRaw === undefined || teamRaw.trim() === '') {
+      throw new CliError('usage', '用法: flow task link <TASK-ID> --issue <N> | --team <BOARD-ID>')
+    }
     const teamSync = await loadTeamSync()
-    const id = requireString(flags, 'id', '用法: flow task link <TASK-ID> --team <BOARD-ID>')
-    const boardId = requireString(flags, 'team', '用法: flow task link <TASK-ID> --team <BOARD-ID>')
+    const boardId = teamRaw.trim()
     const record = teamSync.linkTask(ctx.root, contract, id, boardId)
     if (!ctx.json) out(`已挂载 ${record.id} → ${record.team?.taskId ?? boardId}`)
     return record

@@ -12,6 +12,7 @@ export {
   summarizeGitSync,
 } from '../lib/checks/git-sync.mjs'
 export {
+  isRemoteBackedCard,
   readScopeSuggestions,
   validateCard,
 } from '../lib/gates/card-format.mjs'

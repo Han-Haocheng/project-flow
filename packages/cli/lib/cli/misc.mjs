@@ -11,6 +11,8 @@ import { decisionSuspended } from './decisions.mjs'
 import { fmtAge, printStatusBlock, statusBlockOf } from './heartbeat.mjs'
 import { CliError, clip, collectWarnings, fmtDuration, fmtTime, jsonMode, out, pad, readString, textWidth } from './shared.mjs'
 import { api } from '../../../core/entry/backend.mjs'
+// M3（T-20261201233719）：远程绑定投影 + 已链接/本地计数（与 `flow remote status` 同一口径）。
+import { remoteCountsOf, remoteLabelOf } from './remote.mjs'
 
 export const USAGE = `project-flow CLI（schema 2）
 
@@ -22,8 +24,15 @@ export const USAGE = `project-flow CLI（schema 2）
   init      初始化 .agents/flow（--name X --force --no-gates；默认 simple，--multi 落 multi）
   mode      显示当前模式/来源/capabilities；mode set simple|multi
   config get|set|explain <key>   读写配置（runtime.mode 为旧别名，已废弃）
+  remote bind [--repo <owner>/<repo>] [--adapter github|local] [--no-verify] [--labels a,b]
+           把项目绑定到远程仓：写 .agents/flow/remote.json（gitignore 内，不进 git）。
+           默认从 git remote get-url origin 推导 owner/repo；绑定前跑可达性探针，
+           失败不落文件；--no-verify 强制绑定但打印警告；--adapter local 支持无远程仓。
+           绑定后 task add 默认走远程（先建 issue 再写薄卡），--local 可显式降级。
+  remote unbind                 删除绑定（没有绑定也不算错误）
+  remote status                 打印绑定信息 + 已链接/本地任务计数（排除 archived/cancelled）
   new <title> | done <id> | list   simple 模式最简流程（卡 + worktree + 合流）
-  status    项目名、契约源、实验/任务/门禁/决策计数与最近记录（--no-health 跳过健康聚合）
+  status    项目名、契约源、远程绑定、实验/任务/门禁/决策计数与最近记录（--no-health 跳过健康聚合）
   backup [--keep N]          给 .agents 台账拍本地快照（默认保留 5 份，存到 .agents-backups/）
   doctor [--stale-hours N]   台账体检：契约/记录目录/git 忽略/快照新鲜度（error 时退出 1）
 
@@ -44,7 +53,12 @@ export const USAGE = `project-flow CLI（schema 2）
 
   task list | show <id> | next <id> | verify <id>
   task add --title T --type <t> [--id T-YYYYMMDDHHMMSS] [--status draft|active|done|archived|cancelled]
-           [--stage <s>] [--owner O] [--notes N] [--experiment E-id] [--parent T-id]
+           [--stage <s>] [--owner O] [--notes N] [--experiment E-id] [--parent T-id] [--local]
+           有项目绑定时默认走远程：**先建 issue、再写薄卡**（本地只存 id/remote/scope/
+           acceptance/stage/syncState，标题与类型是 issue 的投影）；--notes 只进 issue 正文，
+           --parent/--experiment/--mount 在薄卡里无处安放，会显式拒绝（要厚卡请 --local）；
+           --local 显式降级为纯本地厚卡（syncState=local-only），不建 issue。
+           无绑定 = 纯本地厚卡（375 张存量卡的行为一字不变）。
   task update <id> [--title T] [--type <t>] [--status draft|active|done|archived|cancelled]
            [--stage <s>] [--owner O] [--notes N] [--experiment E-id] [--parent T-id]
   task done <id> [--pr <n>] [--reason R] [--no-dispatch] [--no-artifact R]
@@ -74,6 +88,8 @@ export const USAGE = `project-flow CLI（schema 2）
           remote{provider,owner,repo,number}+syncState=linked 写进卡；离线/凭据失败 exit 4
           并回滚本卡（本地不缓存、没有 pending 缓冲，设计如此）；list/show 断网明确报「需要联网」
   task link <TASK-ID> --team <BOARD-ID>   # 挂载团队板 id（只写本地台账，零外部写入）
+  task link <TASK-ID> --issue <N>         # 手动把这张本地卡挂到已有 issue（先读 issue，
+                                          # 读不到就不改卡；存量卡不回填，按需挂载）
   task unlink <TASK-ID>                   # 解除挂载（team=null；同样零外部写入）
   task archive [--older-than N] [--dry-run]
           归档已完成的旧任务（阈值取 tasks.archiveAfterDays，默认 7，0=关闭；--dry-run 只预览不写盘）
@@ -373,6 +389,29 @@ export async function cmdStatus(ctx) {
     }
   }
 
+  /* 远程绑定（M3 / T-20261201233719）：绑定信息 + 已链接/本地计数。读失败进 warnings，
+     不让 status 整体失败；未初始化时整段省略（与 description/intents 同一条纪律）。 */
+  let remoteInfo = null
+  if (initialized) {
+    try {
+      const info = api.remote.remoteBindingStatus(ctx.root, contract)
+      remoteInfo = {
+        bound: info.bound,
+        provider: info.binding?.provider ?? null,
+        owner: info.binding?.owner ?? null,
+        repo: info.binding?.repo ?? null,
+        labels: info.binding?.labels ?? [],
+        boundAt: info.binding?.boundAt ?? null,
+        origin: info.origin,
+        matchesOrigin: info.matchesOrigin,
+        tasks: remoteCountsOf(tasks),
+        ...(info.error === undefined ? {} : { error: info.error }),
+      }
+    } catch (error) {
+      collectWarnings([`remote-status-unavailable: ${error?.message ?? String(error)}`])
+    }
+  }
+
   const expCounts = countsOf(experiments, ['open', 'confirmed', 'refuted', 'abandoned', 'inconclusive', 'pivoted'])
   const taskCounts = countsOf(tasks, ['draft', 'active', 'done', 'archived', 'cancelled'])
   const gateEnabled = gates.filter((gate) => gate.enabled !== false).length
@@ -426,6 +465,7 @@ export async function cmdStatus(ctx) {
     heartbeats,
     decisions,
     ...(intents === null ? {} : { intents }),
+    ...(remoteInfo === null ? {} : { remote: remoteInfo }),
     ...(health === null ? {} : { health }),
     recent: {
       experiments: experiments.slice(0, 3),
@@ -475,6 +515,15 @@ export async function cmdStatus(ctx) {
             ? `${description.files} 文件 · ${description.modules} 模块 · 缺语义 ${description.missingSemantics} · 计划 ${description.plans}`
             : '未建立（flow desc build）',
       ])
+      if (remoteInfo !== null) {
+        lines.push([
+          '远程',
+          remoteInfo.bound
+            ? remoteLabelOf({ provider: remoteInfo.provider, owner: remoteInfo.owner, repo: remoteInfo.repo }) + '（已绑定）'
+            : '未绑定（任务只存本地）',
+        ])
+        lines.push(['远程任务', '已链接 ' + remoteInfo.tasks.linked + ' / 本地 ' + remoteInfo.tasks.local])
+      }
       lines.push(['待决策', `${decisions.counts.open}（阻塞 ${decisions.counts.blocking}）`])
       if (intents !== null && intents.open > 0) {
         // 未完成 intent 的可见面（T-20261112183138-02）：多步写崩在中间时，这条是
@@ -667,6 +716,49 @@ export async function cmdDoctor(ctx) {
           '顺序敏感（非互斥）：done 的 tests 证据时间窗；重跑 gate run tests 可解开（floor 固定时），' +
           '风险是 floor 单调前移（再次 desc build/apply 后需再重跑一次）',
         hint: item.action,
+      })
+    }
+  }
+  /* 远程绑定体检（M3 / T-20261201233719）：绑定了但 origin 与绑定不一致 → warn。
+     只读；判不出（未绑定/origin 读不到）不算不一致，不误报。 */
+  if (initialized) {
+    try {
+      const loaded = api.contract.loadContract(ctx.root)
+      collectWarnings(loaded.warnings)
+      const binding = api.remote.remoteBindingStatus(ctx.root, loaded.contract)
+      if (binding.error !== undefined) {
+        report.findings.push({
+          id: 'remote-binding',
+          level: 'warn',
+          message: 'remote.json 读不出来：' + binding.error,
+          hint: 'flow remote bind 重建绑定，或删除 .agents/flow/remote.json 回到未绑定',
+        })
+      } else if (binding.bound === false) {
+        report.findings.push({ id: 'remote-binding', level: 'ok', message: '未绑定（任务只存本地）' })
+      } else if (binding.matchesOrigin === false) {
+        report.findings.push({
+          id: 'remote-binding',
+          level: 'warn',
+          message:
+            '绑定的远程与 origin 不一致：绑定 ' + remoteLabelOf(binding.binding) +
+            '，origin ' + (binding.origin === null ? '读不到（没有 origin 或不在 git 仓）' : remoteLabelOf(binding.origin)),
+          hint: 'flow remote bind 按当前 origin 重新绑定，或确认 origin 是否换了仓',
+        })
+      } else if (binding.matchesOrigin === true) {
+        report.findings.push({ id: 'remote-binding', level: 'ok', message: '已绑定 ' + remoteLabelOf(binding.binding) + '（与 origin 一致）' })
+      } else {
+        report.findings.push({
+          id: 'remote-binding',
+          level: 'ok',
+          message: '已绑定 ' + remoteLabelOf(binding.binding) + '（origin 读不到，未比对）',
+        })
+      }
+    } catch (error) {
+      report.findings.push({
+        id: 'remote-binding',
+        level: 'warn',
+        message: 'unavailable：' + (error?.message ?? String(error)) + '（不代表健康）',
+        hint: '检查 .agents/flow/remote.json 与 flow remote status',
       })
     }
   }

@@ -34,6 +34,7 @@ import { cmdCheck } from '../lib/cli/check.mjs'
 import { cmdAspect } from '../lib/cli/aspect.mjs'
 import { cmdBackup, cmdDoctor, cmdInit, cmdStatus, USAGE } from '../lib/cli/misc.mjs'
 import { cmdConfig } from '../lib/cli/config.mjs'
+import { cmdRemote } from '../lib/cli/remote.mjs'
 import { cmdMode } from '../lib/cli/mode.mjs'
 import { cmdTrace } from '../lib/cli/trace.mjs'
 import { cmdDone, cmdList, cmdNew } from '../lib/cli/simple.mjs'
@@ -97,12 +98,18 @@ const BOOL_FLAGS = new Set([
   'remote',
   // T-20261201233926：`task prune --apply` 是「真删」开关（默认 dry-run，不是取值参数）。
   'apply',
+  // M3（T-20261201233719）：`task add --local` 显式降级为纯本地厚卡；
+  // `remote bind --no-verify` 强制绑定（打警告）。
+  'local', 'no-verify',
 ])
 const VALUE_FLAGS = new Set([
   // M1：远程 adapter 选择与仓库覆盖（task add/list/show 用）。
   'adapter', 'repo',
   // M2-lite（T-20261129212045）：`task done --pr <n>` 校验该 PR 已 merged。
   'pr',
+  // M3（T-20261201233719）：`task link <id> --issue <n>` 手动把本地卡挂到已有 issue；
+  // `remote bind --labels` 是 repeat 取值（重复 flag 需同时登记在 VALUE_FLAGS）。
+  'issue', 'labels',
   'root', 'name', 'keep', 'stale-hours', 'limit',
   'title', 'hypothesis', 'factor', 'parent', 'expected', 'scale', 'notes',
   'status', 'measured', 'metrics', 'commits',
@@ -131,6 +138,8 @@ const VALUE_FLAGS = new Set([
 ])
 const REPEAT_FLAGS = new Set([
   'step', 'allow', 'claim', 'option', 'blocks', 'affects',
+  // M3：`remote bind --labels a --labels b`（也接受逗号分隔）。
+  'labels',
   // T-12 B2：可重复的七字段/清理清单
   'guardrail', 'flag', 'code', 'data',
 ])
@@ -175,7 +184,7 @@ export const SPEC = Object.freeze({
     list: { flags: ['verbose', 'limit', 'remote', 'adapter', 'repo'] },
     show: { flags: ['id', 'remote', 'adapter', 'repo'] },
     // T-20261128085512：`--branch` 建卡即开线（默认关）；`--base` 分支起点（默认 main）。
-    add: { flags: ['id', 'title', 'type', 'status', 'owner', 'notes', 'experiment', 'parent', 'stage', 'reason', 'merged-into', 'mount', 'mount-kind', 'branch', 'base', 'remote', 'adapter', 'repo'] },
+    add: { flags: ['id', 'title', 'type', 'status', 'owner', 'notes', 'experiment', 'parent', 'stage', 'reason', 'merged-into', 'mount', 'mount-kind', 'branch', 'base', 'remote', 'adapter', 'repo', 'local'] },
     // `--commits` 与 `flow exp update` 对齐（T-20261113110938 ①）：逗号分隔的短 sha 列表。
     update: { flags: ['id', 'title', 'type', 'status', 'owner', 'notes', 'experiment', 'parent', 'stage', 'commits', 'no-dispatch', 'no-artifact', 'reason', 'merged-into', 'mount', 'mount-kind', 'role'] },
     // M2-lite（T-20261129212045）：收口 + 远端校验（issue 关闭 / --pr 已合并）。
@@ -193,7 +202,7 @@ export const SPEC = Object.freeze({
     prune: { flags: ['status', 'older-than', 'dry-run', 'apply', 'force'] },
     sweep: { flags: ['older-than-hours', 'dry-run'] },
     normalize: { flags: ['type-map', 'dry-run'] },
-    link: { flags: ['id', 'team'] },
+    link: { flags: ['id', 'team', 'issue', 'adapter', 'repo'] },
     unlink: { flags: ['id'] },
     // 下一步查表（只读）与可执行验收（写 verification 回执）。
     next: { flags: ['id'] },
@@ -245,6 +254,12 @@ export const SPEC = Object.freeze({
     // T-20261115195135-02：回收已合流/卡全 done 的树（--dry-run 只列清单）。
     gc: { flags: ['dry-run'] },
     config: { flags: ['naming'] },
+  }),
+  /* M3（T-20261201233719）：项目 ↔ 远程仓绑定（写 .agents/flow/remote.json，gitignore 内）。 */
+  remote: Object.freeze({
+    bind: { flags: ['repo', 'adapter', 'no-verify'], repeat: ['labels'] },
+    unbind: { flags: [] },
+    status: { flags: [] },
   }),
   config: Object.freeze({
     get: { flags: ['key'] },
@@ -560,6 +575,8 @@ async function dispatch(ctx, parsed) {
       return cmdAspect(ctx, sub)
     case 'config':
       return cmdConfig(ctx, sub)
+    case 'remote':
+      return cmdRemote(ctx, sub)
     case 'trace':
       return cmdTrace(ctx, sub)
     case 'mode':
@@ -575,7 +592,7 @@ async function dispatch(ctx, parsed) {
     case 'worktree':
       return cmdWorktree(ctx, sub)
     default:
-      throw new CliError('usage', `未知命令 "${command}"（可用 init|status|exp|task|gate|heartbeat|decision|instruction|desc|check|config|unit|worktree；-h 查看帮助）`)
+      throw new CliError('usage', `未知命令 "${command}"（可用 init|status|exp|task|gate|heartbeat|decision|instruction|desc|check|config|remote|unit|worktree；-h 查看帮助）`)
   }
 }
 
@@ -698,6 +715,8 @@ async function main() {
     cleanupFlags: parsed.cleanupFlags,
     cleanupCodes: parsed.cleanupCodes,
     cleanupData: parsed.cleanupData,
+    // M3（T-20261201233719）：`remote bind --labels` 是 repeat 取值（逗号再拆）。
+    labels: parsed.repeated?.labels ?? [],
     json: jsonMode,
     contract: null,
     contractRoot: null,
