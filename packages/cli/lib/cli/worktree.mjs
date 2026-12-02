@@ -150,10 +150,18 @@ export async function cmdWorktree(ctx, sub) {
   const { flags } = ctx
   const root = ctx.root
   if (sub === 'new') {
-    const name = requireString(flags, 'name', '用法: flow worktree new <name> [--card T-xxx] [--base <rev>]')
+    /* M4（T-20261202131547）：线名**从卡派生**，不再要求卡里存 source.line。
+       薄卡（远程投影）本地没有 source.line，命名就按卡号现场推导（line/<T-id 小写>）；
+       厚卡照旧用 <name>（或显式 --name），行为一字不变。 */
+    const card = readString(flags, 'card') ?? ''
+    const raw = readString(flags, 'name')
+    const name = raw !== undefined && raw.trim() !== '' ? raw.trim() : card.trim() !== '' ? card.trim().toLowerCase() : ''
+    if (name === '') {
+      throw new CliError('usage', '用法: flow worktree new <name> [--card T-xxx] [--base <rev>]（给了 --card 时 <name> 可省略，按卡号派生线名）')
+    }
     const record = newWorktree(root, {
       name,
-      card: readString(flags, 'card') ?? '',
+      card,
       base: readString(flags, 'base') ?? '',
     })
     if (!ctx.json) humanNew(record)
@@ -173,6 +181,13 @@ export async function cmdWorktree(ctx, sub) {
     }
     if (task === null || task === undefined) throw new CliError('not-found', '卡不存在：' + card)
     const record = adoptLine(ctx.root, { branch, card, base: readString(flags, 'base') ?? '' })
+    /* M4：薄卡不存 source.line（本地结构归厚卡）——线名从卡号派生，线↔卡关联只留 worktrees.json。
+       写 source.line 会让薄卡多一份「本地流程事实」，与「内容归 issue、薄卡只存派生输入」冲突。 */
+    if (task !== null && task !== undefined && task.projectedFrom === 'remote') {
+      if (!ctx.json) out('薄卡（远程投影）不写 source.line：线名按卡号派生，关联只记 worktrees.json')
+      humanAdopt(record, card)
+      return record
+    }
     const records = await import('../../../core/entry/records.mjs')
     try {
       records.bindTaskLine(ctx.root, contract, card, { branch: record.branch, base: record.base })

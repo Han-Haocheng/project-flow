@@ -13,6 +13,7 @@ export {
   checks,
   contract,
   decisions,
+  derive,
   description,
   experiments,
   gates,

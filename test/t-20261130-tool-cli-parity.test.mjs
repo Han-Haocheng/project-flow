@@ -1,7 +1,7 @@
 // 工具面 ↔ CLI 命令面 parity 守卫（D-20261130-01 hybrid 口径）。
 //
 // 判据三条：
-//   a) packages/cli/lib/cli/contract.mjs 的 commandKeys()（109 条）与
+//   a) packages/cli/lib/cli/contract.mjs 的 commandKeys()（111 条）与
 //      packages/dsh-plugin/host/parity.mjs 的 MAPPING **双向相等**：CLI 新命令没登记 →
 //      红（长尾黑洞）；parity 表里留着契约已删的命令 → 红（死条目）。
 //   b) MAPPING 引用的 {tool, action} 必须在**注册的工具面**真实存在：工具名从
@@ -53,9 +53,9 @@ function toolActions() {
   return map
 }
 
-test('a) commandKeys() 与 MAPPING 双向相等（CLI 109 条命令都有归属）', () => {
+test('a) commandKeys() 与 MAPPING 双向相等（CLI 111 条命令都有归属）', () => {
   const contract = commandKeys()
-  assert.equal(contract.length, 109, 'CLI 命令数变了：先补 MAPPING，再同步本数字')
+  assert.equal(contract.length, 111, 'CLI 命令数变了：先补 MAPPING，再同步本数字')
   const missing = contract.filter((key) => Object.hasOwn(MAPPING, key) === false)
   assert.deepEqual(missing, [], '这些 CLI 命令没有 parity 归属（长尾黑洞）：' + missing.join(', '))
   const stale = mappedCommandKeys().filter((key) => contract.includes(key) === false)

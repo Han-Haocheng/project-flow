@@ -352,9 +352,42 @@ const TASK = obj(
     ),
     /* 远程 issue 链接（M1 / T-20261129191458）：任务真源在远程时的编号与同步态。
        两者都只在拿到编号后由 core 写入，老记录缺省。 */
-    remote: maybe(obj({ provider: str(), owner: str(), repo: str(), number: int() })),
+    /* M1 远程链接 + M4 投影（T-20261202131547）：`issue` 是显式化的 issue 编号；`pr` 是
+       关联 PR 的投影——**merged 只认 mergedAt**，绝不按 state 推断（state=closed 的 PR 可能没合并）。 */
+    remote: maybe(
+      obj(
+        {
+          provider: str(), owner: str(), repo: str(), number: int(),
+          issue: maybe(int()),
+          pr: maybe(
+            obj(
+              { number: int(), state: str(), checksConclusion: str(), mergedAt: maybe(str()) },
+              { optional: ['state', 'checksConclusion', 'mergedAt'], note: 'M4：关联 PR 投影；合并由 mergedAt 判定' },
+            ),
+          ),
+        },
+        { optional: ['issue', 'pr'] },
+      ),
+    ),
     // M3（T-20261201233719）：local-only = 有绑定但本次显式 --local 降级为纯本地卡。
-    syncState: maybe(enumOf(['pending', 'linked', 'failed', 'local-only'])),
+    // M4（T-20261202131547）：closed = 薄卡已收口（薄卡没有 stage，收口事实记在同步态）。
+    syncState: maybe(enumOf(['pending', 'linked', 'failed', 'local-only', 'closed'])),
+    /* M4：审查方式（人显式声明，缺省 remote）与最近一次同步事实快照——派生阶段的唯一输入。
+       manualReview 是 PR 评论标记最后一条的投影（verdict=pass|fail）。 */
+    reviewMode: maybe(enumOf(['remote', 'manual', 'both'])),
+    lastKnown: maybe(
+      obj(
+        {
+          issueState: str(), prState: str(), mergedAt: maybe(str()), syncedAt: str(),
+          hasAnalysisComment: bool(), checksConclusion: str(),
+          manualReview: maybe(obj({ verdict: enumOf(['pass', 'fail']), at: str() })),
+        },
+        {
+          optional: ['issueState', 'prState', 'mergedAt', 'syncedAt', 'hasAnalysisComment', 'checksConclusion', 'manualReview'],
+          note: 'M4：远端事实快照（未同步时缺省）',
+        },
+      ),
+    ),
     // M3：薄卡的「title/type 是 issue 投影」标记（create-only；内容真源在 issue）。
     projectedFrom: maybe(enumOf(['remote'])),
     source: maybe(TASK_SOURCE),
@@ -448,6 +481,8 @@ const TASK = obj(
       'syncState',
       'projectedFrom',
       'revision',
+      'reviewMode',
+      'lastKnown',
     ],
   },
 )
@@ -1381,7 +1416,8 @@ export const DATA_SHAPES = Object.freeze({
   'exp.rm': obj({ id: str(), removed: bool() }),
 
   'task.list': arr(ref('task')),
-  'task.show': ref('task'),
+  // M4（T-20261202131547）：薄卡 show 额外带 derived（阶段/待审项由 GitHub 事实派生）。
+  'task.show': obj(Object.assign({}, TASK.fields, { derived: maybe(ANY) }), { required: TASK.required }),
   'task.add': ref('task'),
   'task.update': ref('task'),
   'task.claim': ref('task'),
@@ -1394,7 +1430,19 @@ export const DATA_SHAPES = Object.freeze({
   'task.dispatch': obj(Object.assign({}, TASK.fields, {
     dispatch: maybe(obj({ role: enumOf(['analyzer', 'implementer', 'reviewer']), owner: str(), from: str(), to: str(), artifact: maybe(ANY) }, { open: true })),
   }), { required: TASK.required, optional: ['dispatch'] }),
-  'task.review': ref('task'),
+  // M4：--manual-pass/--manual-fail 的结果是「PR 评论回执」，不是任务记录，单列一支。
+  'task.review': union(
+    ref('task'),
+    obj({ id: str(), url: str(), verdict: enumOf(['pass', 'fail']), stage: str(), reviewPending: strArr() }),
+  ),
+  /* M4：sync 逐卡 old → new（离线卡片保持上一次快照，计入 offline 不写盘）。 */
+  'task.sync': obj({
+    cards: arr(obj({ id: str(), before: str(), after: str(), reviewPending: strArr(), url: str() })),
+    offline: int(),
+    changed: int(),
+  }),
+  // M4：note 的评论回执（评论在 issue 上，本地只回链接与派生阶段）。
+  'task.note': obj({ id: str(), url: str(), stage: str() }),
   // M2-lite：收口 + 远端校验回执（issue 关闭状态 / PR merged），记录形状不变。
   'task.done': obj(Object.assign({}, TASK.fields, { remoteCheck: REMOTE_CHECK }), { required: TASK.required }),
   'decision.update': ref('decision'),

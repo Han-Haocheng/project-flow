@@ -1,6 +1,6 @@
 // project-flow — 工具面 ↔ CLI 命令面 parity 表（D-20261130-01 hybrid 口径）。
 //
-// 为什么需要这张表：插件工具面刻意窄于 CLI（命令面 105 条），长尾由 flow_cli 透传，
+// 为什么需要这张表：插件工具面刻意窄于 CLI（命令面 110 条），长尾由 flow_cli 透传，
 // 核心动作留在结构化工具里。没有表就会出现两种无声退化：
 //   1) CLI 新增命令，插件永远看不见（长尾成了黑洞）；
 //   2) 结构化工具改名/删动作，parity 表仍指向它（透传被拒、又没有替代）。
@@ -22,7 +22,7 @@ function entry(value) {
 }
 
 /**
- * 108 条命令 → 工具面归属。
+ * 110 条命令 → 工具面归属（M4 新增 task.sync / task.note）。
  *
  * 覆盖口径：结构化面 = flow_task(14)/flow_gate(10)/flow_exp(9)/flow_decision(7)/
  * flow_heartbeat(5)/flow_subtask(3)/flow_veto(2)/flow_new/flow_done/flow_list/
@@ -155,6 +155,10 @@ export const MAPPING = Object.freeze({
   'task.done': entry({ tool: 'flow_task', action: 'done' }),
   'task.link': entry({ proxy: true }),
   'task.list': entry({ tool: 'flow_task', action: 'list' }),
+  /* M4（T-20261202131547）：薄卡派生阶段的两条命令——写的是远端（issue 评论 / PR 状态）
+     与本地 lastKnown，不是台账状态迁移；工具面经 flow_cli 透传给实现者/运维用，不另开结构化动作。 */
+  'task.note': entry({ proxy: true }),
+  'task.sync': entry({ proxy: true }),
   'task.next': entry({ tool: 'flow_task', action: 'next' }),
   'task.normalize': entry({ proxy: true }),
   'task.prune': entry({

@@ -499,6 +499,16 @@ test('契约形状：每条命令真实 --json 输出都符合登记形状', () 
   assert.equal(bound.json?.data?.bound, true, bound.stdout)
   const remoteStatus = expect('remote.status', ['remote', 'status'])
   assert.equal(remoteStatus.json?.data?.bound, true, remoteStatus.stdout)
+  /* M4（T-20261202131547）：薄卡的 sync / note 走 local adapter（零网络）真跑一次——
+     只登记形状不真跑就是假绿。 */
+  const thinAdded = run(root, ['task', 'add', '--title', '薄卡同步', '--type', 'feat', '--review', 'manual', '--json'])
+  assert.equal(thinAdded.code, 0, thinAdded.stdout + thinAdded.stderr)
+  const thinId = thinAdded.json.data.id
+  const thinSynced = expect('task.sync', ['task', 'sync', thinId])
+  assert.equal(thinSynced.json?.data?.cards?.length, 1, thinSynced.stdout)
+  assert.equal(thinSynced.json?.data?.cards?.[0]?.after, 'created', thinSynced.stdout)
+  const thinNoted = expect('task.note', ['task', 'note', thinId, '--text', '契约覆盖：分析评论'])
+  assert.equal(thinNoted.json?.data?.stage, 'analyzing', thinNoted.stdout)
   expect('remote.unbind', ['remote', 'unbind'])
 
   /* T-20261115211221：simple 四命令在独立 git 仓库真跑（不污染 full 夹具）。 */

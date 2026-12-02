@@ -1,8 +1,11 @@
-// T-20261104-05 卡A 回归：宿主 state 读的 fork 隔离、请求期限、错误码与生命周期。
+// T-20261104-05 卡A 回归：宿主 state 读的子进程隔离、请求期限、错误码与生命周期。
 //
-// 架构：`GET /api/project-flow/state`（与 TUI panelStateReader）的 store 读在
-// `child_process.fork` 出来的 `lib/state-snapshot.mjs` 子进程里完成，宿主只做
-// async 根解析 + IPC + 1800ms 期限；超时 SIGKILL、崩溃自愈、启动失败降级。
+// 架构（T-20261202151307 / D-20261202-01 = strict）：`GET /api/project-flow/state`
+// （与 TUI panelStateReader）的 store 读在**一次请求一个 CLI 子进程**里完成 ——
+// `node packages/cli/bin/flow.mjs state --json --root <dir>`（`host/state.mjs` 的
+// `StateWorkerPool`），宿主只做 async 根解析 + 子进程/stdout + 1800ms 期限；
+// 超时 SIGKILL、崩溃自愈、启动失败降级、并发上限都逐条保留。插件不再 import core
+// 的任何路径，所以这里也不再断言 fork 出来的是 state-snapshot.mjs。
 //
 // 假死 root 用真正的 FIFO（`mkfifo`）制造：core 的 readCollection 会对
 // `<store>/tasks/*.json` 调同步 readFileSync，FIFO 没有写端会永久阻塞——这是
@@ -385,7 +388,13 @@ async function waitUntil(predicate, timeoutMs = 5000, stepMs = 10) {
   return predicate()
 }
 
-/** Pids of this process's snapshot workers (Linux /proc; empty elsewhere). */
+/**
+ * Pids of this process's snapshot CLI children (Linux /proc; empty elsewhere).
+ *
+ * T-20261202151307：读子进程现在是 `node .../flow.mjs state --json --root <dir>`，
+ * 不再是 fork 的 `state-snapshot.mjs`，所以按「CLI 入口 + state 子命令」匹配。
+ * ppid 仍限定本测试进程 —— 别的用例/本轮自己起的 `flow` 命令不会混进来。
+ */
 function workerPids() {
   if (LINUX === false) return []
   const pids = []
@@ -393,7 +402,7 @@ function workerPids() {
     if (/^\d+$/.test(name) === false) continue
     try {
       const cmdline = fs.readFileSync(`/proc/${name}/cmdline`, 'utf8').replace(/\0/g, ' ')
-      if (cmdline.includes('state-snapshot') === false) continue
+      if (cmdline.includes('flow.mjs') === false || cmdline.includes(' state ') === false) continue
       const stat = fs.readFileSync(`/proc/${name}/stat`, 'utf8')
       const ppid = Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[1])
       if (ppid === process.pid) pids.push(Number(name))
@@ -413,23 +422,16 @@ const alive = (pid) => {
   }
 }
 
-async function warmWorker() {
-  const ok = await waitUntil(() => workerPids().length > 0, 6000)
-  assert.equal(ok, true, 'worker 池未在期限内预热')
-  return workerPids()[0]
-}
-
 /**
- * Warm the pool with a real request on a healthy root: only a child that has
- * reported ready is idle, so this is what makes the next request allocate the
- * already-warm child (and gives the pid the lifecycle cases watch).
+ * Warm the default read with one real request on a healthy root.
+ *
+ * T-20261202151307：读子是「一次请求一个 CLI 子进程」，没有常驻空闲子进程可以预热，
+ * 所以「预热」= 走通一次默认读（把 CLI 冷启动/页面缓存放进稳态），不返回 pid；
+ * 需要 pid 的用例改成在**在途请求**里用 `workerPids()` 取那个请求自己的子进程。
  */
-async function warmWith(routes, warmRoot) {
-  const res = await startState(routes, warmRoot).done
+async function warmWorker(routes, root) {
+  const res = await startState(routes, root).done
   assert.equal(json(res).ok, true, `预热请求应成功：${res.body}`)
-  const pid = workerPids()[0]
-  assert.ok(pid, '预热后应存在一个空闲子进程')
-  return pid
 }
 
 function json(res) {
@@ -479,7 +481,7 @@ test('假死 root（FIFO）：200 + state-timeout ≤2s，主线程同步 fs = 0
   const root = makeProject('hung', { fifoTask: true })
   const warmRoot = makeProject('hung-warm')
   const { routes } = await mount([root, warmRoot])
-  const warm = await warmWith(routes, warmRoot)
+  await warmWorker(routes, warmRoot)
 
   // Host-side sync fs probe: the request must not touch the store in-process.
   const names = ['realpathSync', 'statSync', 'lstatSync', 'readFileSync', 'readdirSync', 'existsSync']
@@ -487,6 +489,7 @@ test('假死 root（FIFO）：200 + state-timeout ≤2s，主线程同步 fs = 0
   const seen = []
   const start = Date.now()
   let res
+  let busyPid
   try {
     for (const name of names) {
       fs[name] = function probed(target, ...rest) {
@@ -495,7 +498,12 @@ test('假死 root（FIFO）：200 + state-timeout ≤2s，主线程同步 fs = 0
       }
     }
     syncBuiltinESMExports()
-    res = await startState(routes, root).done
+    const pending = startState(routes, root).done
+    // The hung read's own child — the one process the deadline must reclaim.
+    const spawned = await waitUntil(() => workerPids().length > 0, 6000)
+    busyPid = workerPids()[0]
+    assert.equal(spawned, true, '假死请求必须起一个 CLI 读子进程')
+    res = await pending
   } finally {
     for (const name of names) fs[name] = originals[name]
     syncBuiltinESMExports()
@@ -510,9 +518,9 @@ test('假死 root（FIFO）：200 + state-timeout ≤2s，主线程同步 fs = 0
   assert.deepEqual(seen.filter((line) => line.includes(root)), [], `宿主不得同步访问假死 root：${JSON.stringify(seen)}`)
   assert.equal(seen.filter((line) => line.startsWith('realpathSync')).length, 0)
 
-  // The busy child is killed by the deadline; the warm spare has a different pid.
-  const gone = await waitUntil(() => alive(warm) === false, 300)
-  assert.equal(gone, true, `超时后子进程 ${warm} 应在 300ms 内消失`)
+  // The busy child is killed by the deadline.
+  const gone = await waitUntil(() => alive(busyPid) === false, 300)
+  assert.equal(gone, true, `超时后子进程 ${busyPid} 应在 300ms 内消失`)
 })
 
 /**
@@ -556,12 +564,10 @@ test('假死期间事件循环不被阻塞：state-timeout + 主线程同步 fs 
   const root = makeProject('hung-loop', { fifoTask: true })
   const warmRoot = makeProject('hung-loop-warm')
   const { routes } = await mount([root, warmRoot])
-  await warmWorker()
-  // 先烤热子进程：空载基线必须是「稳态」，不能把首次 fork 算进去。
-  const warmRes = await startState(routes, warmRoot).done
-  assert.equal(json(warmRes).ok, true, `预热请求应成功：${warmRes.body}`)
-  const busyPid = workerPids()[0]
-  assert.ok(busyPid, '预热后应存在一个子进程')
+  // 先走通一次默认读：空载基线必须是「稳态」，不能把首次 CLI 冷启动算进去。
+  await warmWorker(routes, warmRoot)
+  // 子进程 pid 只能在**在途请求**里取：读子是一次性的，答完就退出。
+  let busyPid
 
   // 同轮空载基线：同一进程、当下、没有任何在途请求。
   const quiet = await sampleLoopDelay(600)
@@ -583,6 +589,9 @@ test('假死期间事件循环不被阻塞：state-timeout + 主线程同步 fs 
     syncBuiltinESMExports()
     histogram.enable()
     const pending = startState(routes, root).done
+    const spawned = await waitUntil(() => workerPids().length > 0, 6000)
+    busyPid = workerPids()[0]
+    assert.equal(spawned, true, '假死请求必须起一个 CLI 读子进程')
     await sleep(600)
     during = {
       max: histogram.max / 1e6,
@@ -663,8 +672,7 @@ test('index 接线：mountSettings.autoDispatch 进 payload（契约无键→set
 test('正常 root：预热后延迟 <100ms，payload 正常', async () => {
   const root = makeProject('warm')
   const { routes } = await mount([root])
-  await warmWorker()
-  // 首次请求可能仍在等 fork 完成；预热一次后再测稳态延迟。
+  // 首次请求要付 CLI 冷启动；先走通一次，再测稳态延迟。
   const first = startState(routes, root)
   await first.done
   // 同轮基线：稳态同一请求在本机的正常耗时。判定用比值而不是死的 100ms。
@@ -690,8 +698,8 @@ test('并发：假死 root 与正常 root 同飞，正常请求 ≤500ms 且 roo
   const hung = makeProject('hung-concurrent', { fifoTask: true })
   const normal = makeProject('normal-concurrent')
   const { routes } = await mount([hung, normal])
-  await warmWorker()
-  // 同轮基线：健康 root 在**无假死邻居**时的稳态耗时，作为并发场景的对照分母。
+  // 同轮基线：健康 root 在**无假死邻居**时的稳态耗时，作为并发场景的对照分母
+  // （baselineLatency 自己的三次采样就是预热）。
   const baseline = await baselineLatency(routes, normal)
 
   const hungRequest = startState(routes, hung)
@@ -728,6 +736,9 @@ test('冷池首轮两并发（hung+normal）：normal 必须成功且 ≤20×同
   const firedAt = Date.now()
   const hungRequest = startDefaultState(ctx, hung)
   const normalRequest = startDefaultState(ctx, normal)
+  // 两个子进程必须在**重叠窗口**内各占一个：读子是一次性的，答完就退出，所以在
+  // `normalRequest.done` 之后采样只会看到假死那一个。采样器与请求并发。
+  const overlapped = await waitUntil(() => workerPids().length >= 2, 1500)
   const normalRes = await normalRequest.done
   const normalElapsed = Date.now() - firedAt
   const normalPayload = json(normalRes)
@@ -735,9 +746,8 @@ test('冷池首轮两并发（hung+normal）：normal 必须成功且 ≤20×同
   assert.equal(normalPayload.ok, true, JSON.stringify(normalPayload.error ?? normalPayload.warnings ?? null))
   assert.equal(normalPayload.root, fs.realpathSync(normal), '并发时 payload.root 必须各归各')
 
-  // The hung request is still in flight: the pool must hold two children (its own
-  // busy one + the finished normal request's idle spare), not one shared child.
-  const overlapped = await waitUntil(() => workerPids().length >= 2, 1500)
+  // The hung request is still in flight: the two requests each owned a child
+  // (never one shared child, which would have serialized them).
   const hungPayload = json(await hungRequest.done)
   assert.equal(hungPayload.error.code, 'state-timeout')
   assert.equal(overlapped, true, '两个并发请求在重叠窗口内应各占一个子进程')
@@ -831,17 +841,16 @@ test('崩溃自愈：忙子进程被 SIGKILL → state-worker-crashed；下一�
   const root = makeProject('crash', { fifoTask: true })
   const { ctx, routes } = await mount([root])
   assert.ok(ctx)
-  const busyPid = await warmWorker()
+  const pool = statePoolOf(ctx)
 
   const pending = startDefaultState(ctx, root).done
-  await waitUntil(() => alive(busyPid), 1000)
-  /* 事件驱动：必须等唯一 worker 真正进入 busy（fifoTask 让它卡在读取上）再杀；
-     固定 sleep(200) 在并行负载下会让 SIGKILL 落在请求开始之前，
-     请求会被重试并成功，crashed 断言偶发失败。 */
-  const pool = statePoolOf(ctx)
-  // 等的是**被杀的这唯一槽位**进入 busy，而不是「池里任意一个槽位 busy」：warmWorker 只保证
-  // children.size ≥ 1，请求拿到的未必是 workerPids()[0]，任意-slot 判据在槽位替换后会假绿，
-  // 让 SIGKILL 落在请求开始之前（这一轮的偶发红就出在这里）。取到的是同一个 child 才杀。
+  /* 事件驱动：必须等那个读子真正进入 busy（fifoTask 让它卡在读取上）再杀；固定
+     sleep(200) 在并行负载下会让 SIGKILL 落在请求开始之前，断言偶发失败。
+     读子是一次性的，所以「忙」= 这个请求自己的 CLI 子进程已在 /proc 里，且池里唯一
+     的槽位就是它（不是「池里任意一个槽位 busy」——那个判据在槽位替换后会假绿）。 */
+  const spawned = await waitUntil(() => workerPids().length > 0, 6000)
+  assert.equal(spawned, true, '假死请求必须起一个 CLI 读子进程')
+  const busyPid = workerPids()[0]
   const busySlot = () => [...pool.children].find((slot) => slot.state === 'busy')
   const busy = await waitUntil(() => {
     const slot = busySlot()
@@ -854,82 +863,89 @@ test('崩溃自愈：忙子进程被 SIGKILL → state-worker-crashed；下一�
   assert.equal(crashed.ok, false)
   assert.equal(crashed.error.code, 'state-worker-crashed', JSON.stringify(crashed))
 
-  // The pool rebuilds on demand: remove the FIFO, then the next request succeeds.
+  // The pool is not poisoned: remove the FIFO, then the next request succeeds.
+  // 读子是一次性的（一次请求一个 CLI 进程），所以「自动重建」就等于「下一个请求能
+  // 起自己的子进程并拿到数据」，不再断言常驻空闲子进程。
   fs.rmSync(path.join(root, '.agents/tasks', 'T-20260101-01.json'), { force: true })
-  const rebuilt = await waitUntil(() => workerPids().length > 0, 5000)
-  assert.equal(rebuilt, true, '崩溃后应自动重建 worker')
+  assert.equal(pool.disposed, false, '一次崩溃不得把池打掉')
   const recovered = json(await startDefaultState(ctx, root).done)
   assert.equal(recovered.ok, true, JSON.stringify(recovered.error ?? recovered.warnings ?? null))
 })
 
-test('崩溃 vs 饱和的判别边界：已死/未就绪槽位不计入上限，真饱和的语义不变', { skip: LINUX === false }, async (t) => {
+test('崩溃 vs 饱和的判别边界：已死/正在死的槽位不计入上限，真饱和的语义不变', { skip: LINUX === false }, async (t) => {
   /* 2026-11-11 间歇红：`崩溃自愈` 在单 root、单请求、唯一存活池下偶尔返回
-     `state-worker-unavailable` + "saturated (max 8)"，耗时只有 ~269ms —— `crashed`
-     码根本轮不到。根因不是负载，是判别本身：`acquire()` 只看 `children.size`，
-     而 SIGKILL 到 `exit` 事件之间被杀的子进程仍留在集合里；`busy=false` 的死槽位既
-     不能被取用，又被算成「上限已满」。前面每条冷池用例（突发 5 路、上限 2 饱和、假死）
-     都会 dispose/SIGKILL 旧池，死槽位若被算成忙，单请求也会被判饱和。
+     `state-worker-unavailable` + "saturated (max 8)" —— `crashed` 码根本轮不到。
+     根因不是负载，是判别本身：SIGKILL 到 exit/close 事件之间被杀的子进程仍留在集合
+     里，既不能被取用，又被算成「上限已满」。
 
-     判据一（本用例）：把那个窗口确定性地造出来 —— 唯一槽位「已崩、exit 未处理」且
-     池上限 1、集合里恰有 1 个元素。旧判别在这里**只能**回 `state-worker-unavailable`：
-     死槽位取不出来（`busy=false` 的死子进程不能被派活），集合里有 1 个 → 判满。修复后
-     它不占容量，池补位一个新子进程并正常回答。
+     判据一（本用例后半）：把那个窗口确定性地造出来 —— 池上限 1、唯一槽位是一个在途
+     （fifo 阻塞）请求，然后外部 SIGKILL 掉它。旧判别在这里**只能**回
+     `state-worker-unavailable`；判别改成只数 live 槽位之后，dying 槽位不花容量，
+     补位的新子进程正常回答。
 
-     判据二（同文件 `冷池饱和（上限 2）` 用例）：上限真满、子进程都活着且都忙时，仍必须
-     回 `state-worker-unavailable` + "saturated … retry" —— 那是正确行为，本用例不放开它。
+     判据二（本用例前半）：上限真满、子进程还活着且在途时，仍必须回
+     `state-worker-unavailable` + "saturated … retry" —— 那是正确行为，本用例不放开它。
 
-     两条判据都是结构性的（错码、活槽位计数、子进程数），与机器负载无关；耗时不断言。 */
-  const root = makeProject('cap-crash')
-  const other = makeProject('cap-other')
-  const { ctx } = await mount([root])
+     两条判据都是结构性的（错码、活槽位计数），与机器负载无关；耗时不断言。 */
+  const hung = makeProject('cap-hung', { fifoTask: true })
+  const healthy = makeProject('cap-healthy')
+  const { ctx } = await mount([hung, healthy])
   const pool = statePoolOf(ctx)
   assert.ok(pool, 'mount 后 ctx 必须挂着一个池')
-  // 本用例把上限压到 1 来构造窗口；收尾用生产默认值（env 未设）还原。
+  if (typeof t.diagnostic === 'function') t.diagnostic(`pool max=${pool.maxChildren}`)
+  // 本用例把上限压到 1 来构造窗口；收尾用生产默认值还原。
   const productionCap = pool.maxChildren
-  const warm = await waitUntil(() => pool.idleCount() === 1, 6000)
-  assert.equal(warm, true, `预热失败：池内 idle=${pool.idleCount()}`)
-  if (typeof t.diagnostic === 'function') t.diagnostic(`pool max=${pool.maxChildren} idle=${pool.idleCount()}`)
-
-  // 唯一槽位：已崩（SIGKILL 已经发生），exit 事件还在队列里；上限压到 1。
-  const forged = [...pool.children].find((slot) => slot.state === 'idle')
-  forged.ready = false
-  forged.state = 'dead'
   pool.maxChildren = 1
-  process.kill(forged.child.pid, 'SIGKILL')
-  assert.equal(pool.children.size, 1, `集合里必须恰有 1 个（已死的）槽位，实际 ${pool.children.size}`)
-  assert.ok(pool.liveCount() <= 1, `活槽位计数 ${pool.liveCount()} 不得超过上限 1`)
+  try {
+    // ---- 判据二：真饱和（唯一容量被一个在途假死请求占着）
+    const pending = pool.snapshot({ root: hung })
+    const spawned = await waitUntil(() => workerPids().length > 0, 6000)
+    assert.equal(spawned, true, '假死请求必须起一个 CLI 读子进程')
+    assert.equal(pool.liveCount(), 1, `在途槽位必须计入上限，实际 ${pool.liveCount()}`)
+    const saturated = await pool.snapshot({ root: healthy })
+    assert.equal(saturated.code, 'state-worker-unavailable', JSON.stringify(saturated))
+    assert.match(saturated.message, /saturated/)
+    assert.equal(saturated.message.includes('at most 8'), false)
 
-  const answer = await pool.snapshot({ root })
-  assert.notEqual(
-    answer.code,
-    'state-worker-unavailable',
-    `死槽位不得被算成饱和（${answer.code}: ${answer.message}）——这会让崩溃/超时之后的正常请求拿到 retry 提示而不是数据`,
-  )
-  if (answer.ok === true) {
-    assert.equal(answer.payload.root, fs.realpathSync(root), '补位后的子进程必须真正读本 root')
+    // ---- 判据一：dying 槽位不花容量
+    process.kill(workerPids()[0], 'SIGKILL')
+    const crashed = await pending
+    assert.equal(crashed.code, 'state-worker-crashed', JSON.stringify(crashed))
+    const dying = pool.dyingSlots()
+    if (dying !== undefined) {
+      assert.equal(
+        pool.liveCount(),
+        0,
+        `dying 槽位不得计入活槽位：live=${pool.liveCount()} children=${pool.children.size}`,
+      )
+    }
+    const answer = await pool.snapshot({ root: healthy })
+    assert.notEqual(
+      answer.code,
+      'state-worker-unavailable',
+      `死槽位不得被算成饱和（${answer.code}: ${answer.message}）——这会让崩溃/超时之后的正常请求拿到 retry 提示而不是数据`,
+    )
+    assert.equal(answer.ok, true, JSON.stringify(answer))
+    assert.equal(answer.payload.root, fs.realpathSync(healthy), '补位后的子进程必须真正读本 root')
     assert.equal(answer.payload.tasks.total, 1)
-  } else {
-    // 极端调度下补位可能超时，但只能报崩溃/超时，仍然不能是「池满」。
-    assert.equal(answer.code, 'state-worker-crashed', JSON.stringify(answer))
+  } finally {
+    pool.maxChildren = productionCap
   }
 
-  // 池没有卡死：上限恢复后，新请求照样能从补位的子进程拿到数据。
-  pool.maxChildren = productionCap
-  const rewarm = await waitUntil(() => pool.idleCount() === 1, 6000)
-  assert.equal(rewarm, true, '死槽位被回收后池应补位')
-  const again = await pool.snapshot({ root: other })
+  // 池没有卡死：上限恢复后，新请求照样能拿到数据。
+  const again = await pool.snapshot({ root: healthy })
   assert.equal(again.ok, true, JSON.stringify(again.code ?? null))
-  assert.equal(again.payload.root, fs.realpathSync(other), 'payload.root 必须归各自 root')
+  assert.equal(again.payload.root, fs.realpathSync(healthy), 'payload.root 必须归各自 root')
 })
 
-test('启动失败：worker 脚本不可用 → state-worker-unavailable；写路径（init）不受影响', async () => {
-  const missing = path.join(tempRoot('worker-missing'), 'no-such-worker.mjs')
-  const root = makeProject('init-under-broken-worker')
-  const previous = process.env.PF_STATE_WORKER_SCRIPT
-  const previousAllow = process.env.PF_STATE_WORKER_SCRIPT_ALLOW
-  process.env.PF_STATE_WORKER_SCRIPT = missing
-  // The override is test-only: production needs the explicit opt-in pair.
-  process.env.PF_STATE_WORKER_SCRIPT_ALLOW = '1'
+test('启动失败：CLI 入口不可用 → state-worker-unavailable；写路径（init）不受影响', async () => {
+  /* 读子现在是 CLI（T-20261202151307）：把入口指到不存在的文件，就是「读 worker 起
+     不来」——与旧的 PF_STATE_WORKER_SCRIPT 同一语义，只是换了通道（PROJECT_FLOW_CLI_BIN，
+     本来就是对外的部署覆盖口）。 */
+  const missing = path.join(tempRoot('cli-missing'), 'no-such-cli.mjs')
+  const root = makeProject('init-under-broken-cli')
+  const previous = process.env.PROJECT_FLOW_CLI_BIN
+  process.env.PROJECT_FLOW_CLI_BIN = missing
   try {
     const { ctx, routes } = await mount([root])
     const res = await startDefaultState(ctx, root).done
@@ -938,16 +954,14 @@ test('启动失败：worker 脚本不可用 → state-worker-unavailable；写�
     assert.equal(payload.ok, false)
     assert.equal(payload.error.code, 'state-worker-unavailable', JSON.stringify(payload))
 
-    // The write path is in-process: init still works with a broken read worker.
+    // The write path is in-process: init still works with a broken read child.
     const initRes = await startPost(routes, INIT_ROUTE, { root }).done
     const initPayload = json(initRes)
     assert.equal(initRes.statusCode, 200, initRes.body)
     assert.equal(initPayload.ok, true, JSON.stringify(initPayload))
   } finally {
-    if (previous === undefined) delete process.env.PF_STATE_WORKER_SCRIPT
-    else process.env.PF_STATE_WORKER_SCRIPT = previous
-    if (previousAllow === undefined) delete process.env.PF_STATE_WORKER_SCRIPT_ALLOW
-    else process.env.PF_STATE_WORKER_SCRIPT_ALLOW = previousAllow
+    if (previous === undefined) delete process.env.PROJECT_FLOW_CLI_BIN
+    else process.env.PROJECT_FLOW_CLI_BIN = previous
   }
 })
 
@@ -989,7 +1003,7 @@ test('写路径不回归：init/gate 仍在宿主进程内 withLock（同步写�
 test('TUI 读路径：panelStateReader 对假死 root 返回 state-timeout，不抛进面板宿主', { skip: POSIX === false }, async () => {
   const root = makeProject('hung-tui', { fifoTask: true })
   const { ctx } = await mount([root])
-  await warmWorker()
+  // 假死 root 不能拿来做预热；读子是一次性的，也没有空闲子进程需要预热。
   const readPanelState = plugin.panelStateReader(ctx)
 
   const start = Date.now()
@@ -1115,6 +1129,51 @@ test('心跳行透传 branch/worktree：面板分支徽标的数据前提（旧�
   assert.ok(legacy, '旧心跳行必须在 payload 里')
   assert.equal(Object.prototype.hasOwnProperty.call(legacy, 'branch'), false, '旧记录的行使形状不受影响')
   assert.equal(Object.prototype.hasOwnProperty.call(legacy, 'worktree'), false)
+})
+
+// -------------------------------------------- 读路径 = 真 CLI 子进程（T-20261202151307）
+test('端到端：默认读起的是真 CLI 子进程（flow.mjs state --json），payload 与直接跑 CLI 同源', { skip: LINUX === false }, async () => {
+  /* D-20261202-01 = strict：面板/TUI 的读必须经 CLI，不得再有 fork core 的通道。
+     这条用例不做静态扫描，而是**看真实进程**：默认读在途时从 /proc 取该子进程的
+     cmdline，逐项断言它是 `node <cli> state --json --root <root>`；再把同一个 root
+     直接跑一遍 CLI，比对面板 payload 的关键字段，证明面板拿到的就是 CLI 契约的那份
+     数据（而不是宿主自己又重新投影了一份）。 */
+  const root = makeProject('e2e-cli')
+  const { ctx } = await mount([root])
+  const pending = startDefaultState(ctx, root).done
+  const spawned = await waitUntil(() => workerPids().length > 0, 6000)
+  assert.equal(spawned, true, '默认读必须起一个 CLI 子进程')
+  const pid = workerPids()[0]
+  const cmdline = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0').filter((item) => item !== '')
+  const payload = json(await pending)
+
+  assert.equal(payload.ok, true, JSON.stringify(payload.error ?? payload.warnings ?? null))
+  assert.equal(cmdline[0], process.execPath, `子进程必须是本进程的 node：${cmdline.join(' ')}`)
+  assert.equal(cmdline[1], plugin.cliStateEntry(), `子进程入口必须是 CLI：${cmdline.join(' ')}`)
+  assert.deepEqual(cmdline.slice(2, 5), ['state', '--json', '--root'], `子命令必须钉死 state --json：${cmdline.join(' ')}`)
+  assert.equal(path.resolve(cmdline[5] ?? ''), path.resolve(root), `--root 必须是本工作区：${cmdline.join(' ')}`)
+
+  const direct = await runCliStateDirect(root, 30_000)
+  assert.equal(payload.root, fs.realpathSync(root))
+  assert.equal(payload.tasks.total, direct.tasks.total, '面板 payload 与 CLI 直跑的任务数必须同源')
+  assert.deepEqual(
+    payload.gates.map((gate) => gate.id),
+    direct.gates.map((gate) => gate.id),
+    '门禁列表必须同源（面板没有第二套投影）',
+  )
+})
+
+test('结构：host/state.mjs 不 import core、也不指向 core/lib 脚本（strict 边界的读路径）', () => {
+  const source = fs.readFileSync(new URL('../packages/dsh-plugin/host/state.mjs', import.meta.url), 'utf8')
+  const imports = [...source.matchAll(/from\s+'([^']+)'/g)].map((match) => match[1])
+  assert.equal(
+    imports.some((spec) => /(^|\/)core\//.test(spec)),
+    false,
+    `host/state.mjs 不得 import core 的任何路径（含 entry/）：${imports.join(', ')}`,
+  )
+  assert.equal(source.includes("'../../core/"), false, '不得再出现指向 core 的相对路径常量')
+  assert.equal(/new URL\(\s*'[^']*state-snapshot/.test(source), false, '不得再把 core/lib/state-snapshot.mjs 当脚本')
+  assert.equal(/fork\(/.test(source), false, '读子必须是 CLI 进程，不得再 fork 内部脚本')
 })
 
 // --------------------------- 可注入读 seam（T-20261112202457，concurrency）
