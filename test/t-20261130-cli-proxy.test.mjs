@@ -10,7 +10,8 @@
 // 用例不 spawn 真 CLI：`buildFlowCliTool({ run })` 注入执行器，断言 argv 与返回形状。
 
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
@@ -36,6 +37,16 @@ import { cliProxyDenyReason } from '../packages/dsh-plugin/host/enforce.mjs'
 import { FULL_SURFACE_TOOLS, SURFACE_TOOLS, inFullSurface, surfaceAllows } from '../packages/dsh-plugin/host/surface.mjs'
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+
+/**
+ * spawn 的 cwd 必须是**本仓真实根**：按绝对路径比较，不看目录名。
+ *
+ * 旧断言 `cwd.endsWith('project-flow')` 把「根目录叫什么」当了判据——本仓的分支都在
+ * `.worktrees/<卡号>` 上工作，目录名是 `t-xxxx`，于是每个分支跑全量都会看到一条假红。
+ */
+function assertSpawnCwd(call) {
+  assert.equal(path.resolve(call.options.cwd), path.resolve(REPO))
+}
 
 /** 一个假会话：preset 决定角色，header.origin='subagent' 让它不是主会话。 */
 function agentOf(preset, header = {}) {
@@ -127,7 +138,32 @@ test('成功路径：解析 --json 信封，data 原样交回，exitCode=0', asy
   assert.deepEqual(result.warnings, [])
   assert.equal(result.stderrTail, '')
   assert.deepEqual(calls[0].argv, [cliEntry(), 'state', '--json', '--root', REPO])
-  assert.equal(calls[0].options.cwd.endsWith('project-flow'), true)
+  // --root 由会话 cwd（本用例即本仓根）推得；spawn cwd 与它必须是同一个真实根
+  const cliRoot = calls[0].argv[calls[0].argv.indexOf('--root') + 1]
+  assert.equal(path.resolve(cliRoot), path.resolve(REPO))
+  assertSpawnCwd(calls[0])
+})
+
+test('工作树形态：会话 cwd 在 .worktrees/<卡号> 下，spawn cwd 仍按真实根断言成立', async () => {
+  // 目录形状照抄分支工作树：<tmp>/.worktrees/t-x。旧断言（endsWith('project-flow')）在这里必假，
+  // 说明它测的是「目录叫什么」而不是「cwd 对不对」。
+  const base = mkdtempSync(path.join(tmpdir(), 'flow-worktree-'))
+  const worktree = path.join(base, '.worktrees', 't-x')
+  mkdirSync(worktree, { recursive: true })
+  try {
+    const { run, calls } = recorder({ code: 0, stdout: envelopeOf({ rows: [] }), stderr: '' })
+    const tool = buildFlowCliTool({ run })
+    const agent = { id: 'sess-wt', session: { cwd: worktree, header: { agentPreset: 'pf-analyzer', origin: 'subagent' } } }
+    const result = await tool.execute({ command: 'state' }, execOf(agent, ctxOf([])))
+    assert.equal(result.ok, true, JSON.stringify(result.error ?? result.stderrTail))
+    // --root 跟着会话 cwd 走（工作树路径）；spawn cwd 不跟，恒为本仓真实根
+    const cliRoot = calls[0].argv[calls[0].argv.indexOf('--root') + 1]
+    assert.equal(path.resolve(cliRoot), path.resolve(worktree))
+    assertSpawnCwd(calls[0])
+    assert.notEqual(path.resolve(calls[0].options.cwd), path.resolve(cliRoot))
+  } finally {
+    rmSync(base, { recursive: true, force: true })
+  }
 })
 
 test('失败路径：非零退出 + ok:false 信封 → ok:false、error 原样、warnings 保留', async () => {
