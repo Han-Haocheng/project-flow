@@ -84,7 +84,7 @@ export function defaultContract(root) {
     // 不动命令行面、也不改断言语义（CONTRACT §3.2 substitute）。
     claims: { enforce: 'hard' },
     // 全局门禁的禁用覆盖（T-20261114161527-02）：{ [gateId]: { reason, by, at } }。
-    // 项目只能增不能减；禁用必须写明理由，改动 flow.json 本身由 rule-guard 要求 --record。
+    // 项目只能增不能减；禁用必须写明理由，改动 flow.json 本身按策略文件提交规则处理。
     gates: { dir: '.agents/gates', logs: '.agents/flow/logs', disabled: {} },
     heartbeats: { source: 'json', dir: '.agents/heartbeat', max: 20 },
     decisions: { dir: '.agents/decisions' },
@@ -243,7 +243,7 @@ function sanitizeContract(root, raw) {
     }
   }
 
-  // 全局门禁禁用条目必须写明理由（≥ 4 字，与 rule-guard 留痕同口径）；
+  // 全局门禁禁用条目必须写明理由（≥ 4 字）；
   // 无理由/坏形状的条目被丢弃并记 issue —— 「静默禁用」比红更危险。
   if (isPlainObject(contract.gates) && isPlainObject(contract.gates.disabled)) {
     for (const [id, entry] of Object.entries(contract.gates.disabled)) {
@@ -319,60 +319,6 @@ export function contractRevision(root) {
 /** 配置审计文件（append-only JSONL）。 */
 export function configAuditPath(root) {
   return join(resolveProjectRoot(root), STORE_REL, 'config-audit.jsonl')
-}
-
-/**
- * 配置面写入的自动留痕（T-20261114121711）。
- *
- * `writeContractConfig` 只写 `dispatch.auto` 这类运行期开关：它本身已有 config-audit，
- * 若再让 rule-guard 红掉，等于把一次合法用户操作变成开发事故。这里在**写成功后**推进
- * flow.json 这一条监视基线并追加 trail。
- *
- * 安全边界：只有「基线存在，且基线里 flow.json 的哈希恰好等于本次写入前哈希」才自动留痕
- * ——若此前已有未留痕改动（例如手工改了 tasks.dir），保持红，仍须人工 `flow gate rules record`。
- * 监视路径/文件名与 lib/gates/rules.mjs 的 RULE_WATCH / RULE_GUARD_FILE 一字不差；store 不能
- * import gates（rules 反向 import 本模块，会成环），故在此复制声明，测试用 checkRules 守一致。
- */
-const RULE_GUARD_FILE_NAME = 'rule-guard.json'
-const RULE_GUARD_TRAIL_LIMIT = 200
-const CONFIG_RULE_REASON_FALLBACK = '配置写入 dispatch.auto（config-audit 已记录）'
-
-function autoRecordConfigRuleChange(paths, options = {}) {
-  const beforeHash = typeof options.beforeHash === 'string' ? options.beforeHash : ''
-  const afterHash = typeof options.afterHash === 'string' ? options.afterHash : ''
-  if (beforeHash === '' || afterHash === '' || beforeHash === afterHash) return null
-  const guardPath = join(paths.store, RULE_GUARD_FILE_NAME)
-  let guard = null
-  try {
-    guard = JSON.parse(readFileSync(guardPath, 'utf8'))
-  } catch (error) {
-    if (error && error.code === 'ENOENT') return null
-    return null
-  }
-  if (!isPlainObject(guard) || !isPlainObject(guard.baseline) || !isPlainObject(guard.baseline.files)) return null
-  const watched = guard.baseline.files[CONTRACT_REL]
-  if (!isPlainObject(watched) || watched.scope !== 'file' || watched.sha256 !== beforeHash) return null
-  const at = formatIso()
-  const reason = typeof options.reason === 'string' && options.reason.trim().length >= 4 ? options.reason.trim() : CONFIG_RULE_REASON_FALLBACK
-  const entry = {
-    at,
-    by: typeof options.actor === 'string' && options.actor.trim() !== '' ? options.actor.trim() : 'cli',
-    reason,
-    changes: [{ path: CONTRACT_REL, scope: 'file', from: beforeHash, to: afterHash }],
-  }
-  const next = {
-    ...guard,
-    schema: 1,
-    baseline: { at, files: { ...guard.baseline.files, [CONTRACT_REL]: { ...watched, sha256: afterHash } } },
-    trail: [...(Array.isArray(guard.trail) ? guard.trail : []), entry].slice(-RULE_GUARD_TRAIL_LIMIT),
-    updated_at: at,
-  }
-  try {
-    writeJsonAtomic(guardPath, next)
-    return entry
-  } catch {
-    return null
-  }
 }
 
 /**
@@ -500,12 +446,6 @@ export function writeContractConfig(root, options = {}) {
       ...(reason === '' ? {} : { reason }),
     }
     appendFileSync(configAuditPath(absRoot), JSON.stringify(audit) + '\n', 'utf8')
-    autoRecordConfigRuleChange(paths, {
-      beforeHash: createHash('sha256').update(rawText).digest('hex'),
-      afterHash: createHash('sha256').update(afterText).digest('hex'),
-      actor,
-      reason,
-    })
     return { key, before, after, revision: newRevision, audit }
   })
 }

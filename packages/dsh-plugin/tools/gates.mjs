@@ -8,9 +8,6 @@
 
 import { pickInteger } from '../../core/entry/state.mjs'
 import { contract as backendContract, gates as gateApi } from '../../core/entry/backend.mjs'
-// 规则文件防篡改（裁定 1）走 core 的公开面 entry/records.mjs；主会话判定复用 host 的会话口径。
-import { checkRules as checkRuleFiles, recordRuleChange as recordRuleFiles } from '../../core/entry/records.mjs'
-import { rootSessionVerdict } from '../host/session.mjs'
 import {
   assertOnlyFields,
   GATE_ACTION_FIELDS,
@@ -38,17 +35,10 @@ const ALLOW_UNKNOWN_EXPECT = 'allowUnknownExpect'
  */
 const RUN_EXTRA_FIELDS = ['scope', 'step', 'phase']
 const GATE_PHASES = Object.freeze(['commit', 'release', 'manual'])
-/** `rules` 的参数面：mode 决定读写哪条路径，record 额外要 reason（+可选 paths）。 */
-const RULES_FIELDS = ['mode', 'reason', 'paths']
-/** 规则留痕是写类动作：只服务主会话，不放宽到子会话（与 decision.update 同一守卫）。 */
-const RULES_MAIN_SESSION_ONLY =
-  'flow_gate rules only serves main sessions: a delegated child cannot leave a rule-change trail. Report the needed change in your final message and let the parent (main) session run flow_gate rules record; if you believe this is a main session, the host header is wrong (origin=subagent or delegationDepth>0).'
-
 function acceptedFields(action) {
   const fields = GATE_ACTION_FIELDS[action] ?? []
   if (action === 'add' || action === 'update') return [...fields, ALLOW_UNKNOWN_EXPECT]
   if (action === 'run') return [...fields, ...RUN_EXTRA_FIELDS]
-  if (action === 'rules') return [...fields, ...RULES_FIELDS]
   return fields
 }
 
@@ -64,13 +54,13 @@ export function buildDefinition(deps) {
   return {
     name: 'flow_gate',
     description:
-      'List, inspect, add, update, enable/disable, remove, run or read logs of project-flow gates (ordered shell steps with expect rules). All actions except list require a .agents/flow store. `run` executes the steps in the project root; by default it keeps running the remaining steps after a failure (segmented), and `failFast` restores first-failure stop. `run` also takes `step` (one step id), `scope` (changed|full test selection) and `phase` (run every enabled gate of that phase instead of one id). `enable`/`disable` only flip the gate\'s enabled flag. `rules` verifies (mode:verify) or trails and advances (mode:record, with reason and optional paths) the tamper-protected rule files; it is a main-session action.',
+      'List, inspect, add, update, enable/disable, remove, run or read logs of project-flow gates (ordered shell steps with expect rules). All actions except list require a .agents/flow store. `run` executes the steps in the project root; by default it keeps running the remaining steps after a failure (segmented), and `failFast` restores first-failure stop. `run` also takes `step` (one step id), `scope` (changed|full test selection) and `phase` (run every enabled gate of that phase instead of one id). `enable`/`disable` only flip the gate\'s enabled flag.',
     parameters: {
       type: 'object',
       properties: {
         action: {
           type: 'string',
-          enum: ['list', 'show', 'add', 'update', 'enable', 'disable', 'remove', 'run', 'logs', 'rules'],
+          enum: ['list', 'show', 'add', 'update', 'enable', 'disable', 'remove', 'run', 'logs'],
         },
         root: ROOT_PROPERTY,
         id: { type: 'string', description: 'Gate id, e.g. precommit.' },
@@ -91,23 +81,6 @@ export function buildDefinition(deps) {
           type: 'string',
           description:
             'run only: run just this step id and record the others as skipped (not-selected). An unknown id is rejected by core.',
-        },
-        mode: {
-          type: 'string',
-          enum: ['record', 'verify'],
-          description:
-            'rules only: record = leave a trail for the changed rule files and advance the baseline (needs reason, optional paths); verify = check the controlled rule files against the baseline (no other argument).',
-        },
-        reason: {
-          type: 'string',
-          description:
-            'rules record: why the rule files changed (at least 4 characters; must stand on its own, not "changed rules").',
-        },
-        paths: {
-          type: 'array',
-          items: { type: 'string' },
-          description:
-            'rules record: advance the baseline only for these controlled files; omitted = every controlled file.',
         },
         enabled: { type: 'boolean' },
         kind: {
@@ -244,25 +217,7 @@ export function buildDefinition(deps) {
         const limit = pickInteger(args.limit, 5, 1, 50)
         return { root, gate: id, runs: gateApi.listGateRuns(root, contract, id, limit) }
       }
-      if (action === 'rules') {
-        // 规则文件防篡改（裁定 1）：verify 只读、record 留痕并推进基线。两者都是
-        // 写类口径的动作，只服务主会话（与 flow_decision update 同一守卫位置）。
-        if (rootSessionVerdict(ctx, exec.agent) === false) throw new Error(RULES_MAIN_SESSION_ONLY)
-        const mode = args.mode
-        if (mode !== 'record' && mode !== 'verify') {
-          throw new Error('invalid: flow_gate rules requires mode: record | verify')
-        }
-        if (mode === 'record') {
-          const reason = typeof args.reason === 'string' ? args.reason.trim() : ''
-          if (reason === '') {
-            throw new Error('invalid: flow_gate rules record requires reason (at least 4 characters)')
-          }
-          const options = { reason }
-          if (Array.isArray(args.paths) && args.paths.length > 0) options.paths = args.paths
-          return { root, mode, ...recordRuleFiles(root, contract, options) }
-        }
-        return { root, mode, ...checkRuleFiles(root, contract) }
-      }
+
       throw new Error(`unknown flow_gate action: ${String(action)}`)
     },
   }

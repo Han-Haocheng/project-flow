@@ -7,7 +7,6 @@ import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 
 import { CliError, clip, confirmDelete, fmtDuration, fmtTime, loadContractFor, out, pad, parseStep, readInteger, readString, requireString, table, textWidth } from './shared.mjs'
-import { checkRules, initRules, recordRuleChange } from '../../../core/entry/records.mjs'
 import { readScopeSuggestions, validateCard } from '../../../core/entry/records.mjs'
 import { checkDocsSync, collectToolNames } from '../../../core/entry/records.mjs'
 import { DATA_SHAPES } from './contract.mjs'
@@ -29,16 +28,6 @@ function gateClassFromFlags(flags) {
   }
   if (flags['fail-fast'] === true) fields.failFast = true
   return fields
-}
-
-/** 读取 --paths（重复旗标）；兼容逗号分隔。 */
-function rulePathArgs(flags) {
-  const raw = flags.paths === undefined ? [] : Array.isArray(flags.paths) ? flags.paths : [flags.paths]
-  const items = []
-  for (const value of raw) {
-    for (const part of String(value).split(',')) if (part.trim() !== '') items.push(part.trim())
-  }
-  return [...new Set(items)]
 }
 
 // ------------------------------------------- precommit 性能档（T-20261115211300）
@@ -490,7 +479,7 @@ export function describeStepDiff(diff) {
 
 export async function cmdGate(ctx, sub) {
   const { flags } = ctx
-  if (!sub) throw new CliError('usage', '用法: flow gate <list|show|add|update|rm|run|logs|rules>')
+  if (!sub) throw new CliError('usage', '用法: flow gate <list|show|add|update|rm|run|logs>')
   const contract = loadContractFor(ctx, ctx.root)
 
   // T-20261113163505：gate 事件绑定（git pre-commit）。默认不自动安装。
@@ -658,70 +647,6 @@ export async function cmdGate(ctx, sub) {
     return { ok: true, cards: cards.length, issues, skipped }
   }
 
-  // 规则文件防篡改（裁定 1）：默认 check；--init 建基线，--record 留痕并推进基线。
-  if (sub === 'rules') {
-    if (flags.init === true && flags.record === true) {
-      throw new CliError('usage', '--init 与 --record 不能同时使用')
-    }
-    if (flags.init === true) {
-      const result = initRules(ctx.root, contract, {
-        reason: readString(flags, 'reason'),
-        by: readString(flags, 'by'),
-      })
-      if (!ctx.json) {
-        out(`已建立规则文件校验和基线：${result.files.length} 个监视对象（${result.files.join('、')}）`)
-        out(`基线时间 ${result.baselineAt}`)
-      }
-      return result
-    }
-    if (flags.record === true) {
-      const paths = rulePathArgs(flags)
-      const reason = readString(flags, 'reason') ?? (paths.length > 0 ? `按文件留痕：${paths.join('、')}` : undefined)
-      const result = recordRuleChange(ctx.root, contract, {
-        reason,
-        by: readString(flags, 'by'),
-        paths,
-      })
-      if (!ctx.json) {
-        if (result.changed !== true) out('规则文件没有变化，未写入留痕记录')
-        else {
-          out(`已留痕并推进规则基线：${result.entry.changes.length} 处改动`)
-          for (const change of result.entry.changes) {
-            out(`  ${change.section === undefined ? change.path : `${change.path}#${change.section}`}  ${String(change.from ?? '无').slice(0, 12)} → ${String(change.to ?? '无').slice(0, 12)}`)
-          }
-          out(`理由 ${result.entry.reason}  记录 ${result.guardPath}`)
-        }
-      }
-      return result
-    }
-    const result = checkRules(ctx.root, contract)
-    if (!ctx.json) {
-      if (result.ok === true) {
-        out(`✓ rules：规则文件校验和与基线一致（基线 ${result.baselineAt}）`)
-        for (const entry of result.watched ?? []) out(`  · ${entry.label}  ${entry.path}`)
-      } else if (result.code === 'unrecorded-change') {
-        for (const diff of result.changed ?? []) {
-          const label = diff.section ?? diff.key
-          out(`✗ ${label === undefined ? diff.path : `${diff.path}#${label}`}  ${String(diff.from ?? '无').slice(0, 12)} → ${String(diff.to ?? '无').slice(0, 12)}`)
-        }
-        const changedPaths = [...new Set((result.changed ?? []).map((diff) => diff.path))]
-        out(`✗ ${changedPaths.length} 处受控文件改动未留痕：${changedPaths.join('、')}`)
-        out(`  留痕：node packages/cli/bin/flow.mjs gate rules --record --paths ${changedPaths.join(',')}`)
-        out('  （说明：留痕=记录本次受控文件的哈希基线，便于评审追溯，不是跳过检查）')
-      } else {
-        out(`✗ rules（${result.code}）：${result.hint}`)
-        for (const issue of result.issues ?? []) out(`  · ${issue.kind} ${issue.path} — ${issue.detail}`)
-      }
-    }
-    if (result.ok !== true) {
-      const error = new CliError('check-failed', `规则文件防篡改检查未通过：${result.code}`)
-      error.silent = ctx.json !== true
-      // 入口会把 error.code 统一成 check-failed；规则检查的具体原因放在 guardCode。
-      error.payload = { check: 'rules', exitCode: 1, guardCode: result.code, ...result }
-      throw error
-    }
-    return result
-  }
 
   if (sub === 'list') {
     const gates = await gateApi.listGates(ctx.root, contract, { includeGlobal: true })
@@ -906,7 +831,7 @@ export async function cmdGate(ctx, sub) {
     return runs
   }
 
-  throw new CliError('usage', `未知子命令 gate ${sub}（可用 list|show|add|update|enable|disable|rm|run|logs|install-hook|rules）`)
+  throw new CliError('usage', `未知子命令 gate ${sub}（可用 list|show|add|update|enable|disable|rm|run|logs|install-hook）`)
 }
 
 /** 门禁分类的一行人读标签：结构（挂哪层）/ 行为（功能层）。 */

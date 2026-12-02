@@ -24,7 +24,7 @@ export { GATE_SCOPES }
 const GATE_ID_RE = /^[a-z0-9][a-z0-9-]{1,40}$/
 const GATE_PHASES = ['commit', 'release', 'manual']
 // precommit 性能档（T-20261115211300）：秒级检查可并行；tests/selftest 是重步骤。
-const FAST_STEP_IDS = new Set(['whitespace', 'decisions', 'tasks-format', 'commit-scope', 'description', 'module-domain', 'rules'])
+const FAST_STEP_IDS = new Set(['whitespace', 'decisions', 'tasks-format', 'commit-scope', 'description', 'module-domain'])
 const HEAVY_STEP_IDS = new Set(['tests', 'selftest'])
 const TEST_STEP_TIMEOUT_SECONDS = 180
 const TEST_PER_CASE_TIMEOUT_MS = 60000
@@ -223,7 +223,7 @@ export function updateGate(root, contract, id, patch, options = {}) {
   if (isGlobalGateId(id)) {
     throw new FlowError(
       'usage',
-      '全局门禁 ' + id + ' 由插件模板提供，不能在项目里修改；如需禁用，在 .agents/flow/flow.json 的 gates.disabled.' + id + ' 写明理由，再 flow gate rules --record',
+      '全局门禁 ' + id + ' 由插件模板提供，不能在项目里修改；如需禁用，在 .agents/flow/flow.json 的 gates.disabled.' + id + ' 写明理由',
     )
   }
   assertInitialized(root)
