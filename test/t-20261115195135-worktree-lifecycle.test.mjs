@@ -232,6 +232,149 @@ test('回收：dry-run 只列清单；跳过 dirty/ahead>0；真清理幂等', (
   assert.equal(fs.existsSync(path.join(root, '.worktrees/line-open')), true)
 })
 
+test('幽灵登记：目录缺失 + 无未合流提交 → gc 收成 removed+reason=directory-missing，目录在的不动', () => {
+  const root = freshRepo('drift')
+  const worktrees = path.join(root, '.worktrees')
+  const cardStates = {
+    'T-20261115000001-51': true,
+    'T-20261115000001-52': true,
+    'T-20261115000001-53': true,
+    'T-20261115000001-54': true,
+  }
+  // 态①：目录在 + 已合流 → 既有契约照常回收（不得被新逻辑改口径）
+  assert.ok(ensureLineWorktree(root, { name: 'line-merged-live', card: 'T-20261115000001-51' }))
+  commitInTree(root, 'line-merged-live', 'merged.txt', 'm\n', 'feat: merged')
+  const merged = runNode(root, ['worktree', 'merge', 'line-merged-live', '--skip-gates'])
+  assert.equal(merged.code, 0, merged.stdout + merged.stderr)
+  // 态②：目录缺 + 无未合流提交（干净线收走树后，分支与目录都不在）
+  assert.ok(ensureLineWorktree(root, { name: 'line-ghost', card: 'T-20261115000001-52' }))
+  git(root, ['worktree', 'remove', path.join(worktrees, 'line-ghost')])
+  // 态③：目录在 + 有未合流提交 → 只提示、不动
+  assert.ok(ensureLineWorktree(root, { name: 'line-ahead-live', card: 'T-20261115000001-53' }))
+  commitInTree(root, 'line-ahead-live', 'ahead.txt', 'a\n', 'feat: ahead')
+  // 态④：目录在但分支已丢（present=false）→ 也不得被当成目录缺失清掉
+  assert.ok(ensureLineWorktree(root, { name: 'line-orphan-dir', card: 'T-20261115000001-54' }))
+  git(root, ['worktree', 'remove', path.join(worktrees, 'line-orphan-dir')])
+  fs.mkdirSync(path.join(worktrees, 'line-orphan-dir'), { recursive: true })
+  fs.writeFileSync(path.join(worktrees, 'line-orphan-dir', 'keep.txt'), 'keep\n')
+
+  const dry = gcWorktrees(root, { dryRun: true, cardStates })
+  assert.deepEqual(
+    Object.fromEntries(dry.candidates.map((item) => [item.name, item.reason])),
+    { 'line-merged-live': 'merged', 'line-ghost': 'directory-missing' },
+    '目录缺失的候选必须单列 reason=directory-missing',
+  )
+  assert.deepEqual(
+    Object.fromEntries(dry.skipped.map((item) => [item.name, item.reason])),
+    { 'line-ahead-live': 'unmerged', 'line-orphan-dir': 'absent' },
+    '有未合流提交只提示；目录仍在的登记按 absent 跳过',
+  )
+  assert.ok(fs.existsSync(path.join(worktrees, 'line-ahead-live')), 'dry-run 不得删树')
+
+  const manifestFile = path.join(root, '.agents/flow/worktrees.json')
+  const real = gcWorktrees(root, { cardStates })
+  const cleaned = Object.fromEntries(real.cleaned.map((item) => [item.name, item]))
+  assert.equal(cleaned['line-merged-live'].removed, true, '目录在 + 已合流的线照旧删树')
+  assert.deepEqual(
+    { status: cleaned['line-ghost'].status, removed: cleaned['line-ghost'].removed, reason: cleaned['line-ghost'].reason },
+    { status: 'removed', removed: false, reason: 'directory-missing' },
+    '目录缺失的登记只收状态，不删任何树',
+  )
+
+  const next = JSON.parse(fs.readFileSync(manifestFile, 'utf8'))
+  const ghost = next.worktrees.find((item) => item.name === 'line-ghost')
+  assert.equal(ghost.status, 'removed')
+  assert.equal(ghost.reason, 'directory-missing', '审计原因必须落进登记')
+  assert.equal(typeof ghost.removed_at, 'string')
+  for (const name of ['line-ahead-live', 'line-orphan-dir']) {
+    const record = next.worktrees.find((item) => item.name === name)
+    assert.equal(record.status, 'active', name + ' 不得被 gc 标 removed')
+    assert.equal(record.removed_at, undefined)
+    assert.equal(record.reason, undefined)
+    assert.ok(fs.existsSync(path.join(worktrees, name)), name + ' 目录仍在，不得清掉')
+  }
+
+  const again = gcWorktrees(root, { cardStates })
+  assert.equal(again.cleaned.length, 0, 'gc 仍必须幂等：第二次不再动任何登记')
+})
+
+test('反例：目录在 + 有未合流提交 → gc 不标 removed，task prune 仍被它保护', () => {
+  const root = freshRepo('ahead-protect')
+  const { contract } = loadContract(root)
+  const old = new Date(Date.now() - 30 * 86_400_000).toISOString()
+  const card = addTask(root, contract, { type: 'fix', title: '被未合流线保护的草稿', status: 'draft', created_at: old })
+  assert.ok(ensureLineWorktree(root, { name: 'line-ahead-keep', card: card.id }))
+  commitInTree(root, 'line-ahead-keep', 'keep.txt', 'k\n', 'feat: keep')
+
+  const gc = gcWorktrees(root, { cardStates: { [card.id]: false } })
+  assert.equal(gc.cleaned.length, 0, '有未合流提交的线不得回收')
+  assert.equal(gc.skipped.find((item) => item.name === 'line-ahead-keep').reason, 'unmerged')
+  const manifestFile = path.join(root, '.agents/flow/worktrees.json')
+  const record = JSON.parse(fs.readFileSync(manifestFile, 'utf8')).worktrees.find((item) => item.name === 'line-ahead-keep')
+  assert.equal(record.status, 'active')
+  assert.equal(record.removed_at, undefined)
+  assert.ok(fs.existsSync(path.join(root, '.worktrees/line-ahead-keep')), '有未合流提交的树不得删')
+
+  const pruned = runNode(root, ['task', 'prune', '--status', 'draft', '--older-than', '7'])
+  assert.equal(pruned.code, 0, pruned.stdout + pruned.stderr)
+  const kept = pruned.json.data.kept.find((row) => row.id === card.id)
+  assert.ok(kept, '该卡必须仍被这条活登记保护：' + JSON.stringify(pruned.json.data))
+  assert.deepEqual(kept.refs, ['worktree:line-ahead-keep'])
+  assert.equal(pruned.json.data.removed.length, 0)
+  assert.ok(fs.existsSync(path.join(root, '.agents/tasks', card.id + '.json')), 'dry-run 不删卡')
+})
+
+test('task prune 引用：目录缺失 / status=removed 的登记不保护卡，目录仍在的树仍保护', () => {
+  const root = freshRepo('prune-refs')
+  const { contract } = loadContract(root)
+  const old = new Date(Date.now() - 30 * 86_400_000).toISOString()
+  const ghost = addTask(root, contract, { type: 'fix', title: '幽灵引用', status: 'draft', created_at: old })
+  const removed = addTask(root, contract, { type: 'fix', title: '已回收引用', status: 'draft', created_at: old })
+  const live = addTask(root, contract, { type: 'fix', title: '活树引用', status: 'draft', created_at: old })
+  const liveAhead = addTask(root, contract, { type: 'fix', title: '未合流活树引用', status: 'draft', created_at: old })
+  const worktrees = path.join(root, '.worktrees')
+  for (const name of ['line-live', 'line-live-ahead', 'line-removed']) {
+    fs.mkdirSync(path.join(worktrees, name), { recursive: true })
+  }
+  const manifestFile = path.join(root, '.agents/flow/worktrees.json')
+  const manifest = fs.existsSync(manifestFile)
+    ? JSON.parse(fs.readFileSync(manifestFile, 'utf8'))
+    : { schema: 1, worktrees: [] }
+  const rowOf = (name, card, status) => ({
+    name,
+    branch: 'line/' + name,
+    path: path.join(worktrees, name),
+    card,
+    cards: [card],
+    base: '',
+    status,
+    created_at: old,
+  })
+  manifest.worktrees = [
+    rowOf('line-ghost', ghost.id, 'active'),
+    rowOf('line-removed', removed.id, 'removed'),
+    rowOf('line-live', live.id, 'active'),
+    rowOf('line-live-ahead', liveAhead.id, 'active'),
+  ]
+  fs.writeFileSync(manifestFile, JSON.stringify(manifest, null, 2))
+
+  const result = runNode(root, ['task', 'prune', '--status', 'draft', '--older-than', '7'])
+  assert.equal(result.code, 0, result.stdout + result.stderr)
+  const data = result.json.data
+  assert.deepEqual(data.removed.map((row) => row.id).sort(), [ghost.id, removed.id].sort(), '目录缺失/已 removed 的登记不得保护卡')
+  const keptRefs = Object.fromEntries(data.kept.map((row) => [row.id, row.refs]))
+  assert.deepEqual(keptRefs[live.id], ['worktree:line-live'], '目录仍在的活树仍算引用')
+  assert.deepEqual(keptRefs[liveAhead.id], ['worktree:line-live-ahead'])
+  assert.equal(data.kept.length, 2)
+
+  const applied = runNode(root, ['task', 'prune', '--status', 'draft', '--older-than', '7', '--apply'])
+  assert.equal(applied.code, 0, applied.stdout + applied.stderr)
+  assert.deepEqual(applied.json.data.removed.map((row) => row.id).sort(), [ghost.id, removed.id].sort())
+  for (const id of [live.id, liveAhead.id]) {
+    assert.ok(fs.existsSync(path.join(root, '.agents/tasks', id + '.json')), id + ' 被活树引用，真删也不得动')
+  }
+})
+
 test('可见性：flow worktree list --stale 只列卡已 done 的活线并标出未合流；gc 后清空', () => {
   const root = freshRepo('stale')
   const { contract } = loadContract(root)

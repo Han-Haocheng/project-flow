@@ -121,15 +121,23 @@ function humanGc(result) {
       return
     }
     out('待清理 ' + result.candidates.length + ' 条（--dry-run，未改动任何文件）：')
+    const reasonZh = Object.freeze({
+      merged: '（已合流）',
+      'card-done': '（卡已 done）',
+      'directory-missing': '（目录缺失，只收登记）',
+    })
     for (const item of result.candidates) {
-      out('  ' + item.name + '  ' + item.status + (item.reason === 'merged' ? '（已合流）' : '（卡已 done）') + ' · ' + item.path)
+      out('  ' + item.name + '  ' + item.status + (reasonZh[item.reason] ?? '') + ' · ' + item.path)
     }
     return
   }
   if (result.cleaned.length === 0) out('（没有可清理的树）')
   else {
     out('已清理 ' + result.cleaned.length + ' 条：')
-    for (const item of result.cleaned) out('  ' + item.name + '（' + item.status + '）')
+    for (const item of result.cleaned) {
+      const note = item.reason === 'directory-missing' ? ' · 目录缺失，只收登记' : ''
+      out('  ' + item.name + '（' + item.status + note + '）')
+    }
   }
   const skipped = result.skipped.filter((item) => item.reason !== 'removed')
   if (skipped.length > 0) {

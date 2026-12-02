@@ -3819,12 +3819,16 @@ function taskReferenceIndex(paths, absRoot, contract, keepIds) {
     const target = isPlainObject(record.target) ? record.target : {}
     push(target.task, 'intent', String(record.id ?? item.name))
   }
-  // worktrees.json：只认还没删除的线（status=removed 是历史记录，不保护卡）。
+  // worktrees.json：只认「还没删除 + 目录真的还在」的线。status=removed 是历史记录；
+  // 目录缺失的幽灵登记同样不保护卡（T-20261202120340-02），否则老 draft 卡永远清不掉。
   try {
     const manifest = JSON.parse(readFileSync(join(paths.store, 'worktrees.json'), 'utf8'))
     const rows = isPlainObject(manifest) && Array.isArray(manifest.worktrees) ? manifest.worktrees : []
     for (const row of rows) {
       if (isPlainObject(row) === false || row.status === 'removed') continue
+      const rowPath = typeof row.path === 'string' ? row.path.trim() : ''
+      const absPath = rowPath === '' ? '' : resolve(absRoot, rowPath)
+      if (absPath === '' || existsSync(absPath) === false) continue
       push(row.card, 'worktree', String(row.name ?? row.branch ?? '?'))
     }
   } catch (error) {

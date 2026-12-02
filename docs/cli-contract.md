@@ -125,10 +125,10 @@ stderr 只在极少数非契约场景出现（见 §8）。
 | flow unit add | 对象（unit·aspects{covered,inherited,verdict,note}·semantics） |
 | flow worktree new | 对象（name·branch·path·status·base·created_at；可选 card/cards/reused） |
 | flow worktree adopt | 对象（worktree 对象 + adopted·alreadyRegistered·updated；把已存在但未登记的线登记进 worktrees.json，并给卡补 source.line；幂等——已登记只更新 base、不追加记录） |
-| flow worktree list | 数组（worktree 对象 + present·ahead·dirty·cards·unmerged；--stale 只列 `active` 且卡已 done 的活线并带 cardDone，merged/removed 不列） |
+| flow worktree list | 数组（worktree 对象 + present·ahead·dirty·cards·unmerged；可选 reason 只在被回收的登记上出现（如 directory-missing）；--stale 只列 `active` 且卡已 done 的活线并带 cardDone，merged/removed 不列） |
 | flow worktree merge | 对象（worktree 对象 + merged_at·merge_commit·ahead·gates[]；合前门禁失败 exit 1） |
 | flow worktree remove | 对象（worktree 对象 + removed·removed_at·branchDeleted） |
-| flow worktree gc | 对象（必填 dryRun·candidates[]·cleaned[]·skipped[]；candidates 为 name·status·reason=merged|card-done·branch·path·ahead·dirty·cards，skipped 为 name·reason·detail?；--dry-run 只列待清理清单，零写入。cancelled 卡不算完成、不自动回收） |
+| flow worktree gc | 对象（必填 dryRun·candidates[]·cleaned[]·skipped[]；candidates 为 name·status·reason=merged|card-done|directory-missing·branch·path·ahead·dirty·cards，cleaned 行含可选 reason，skipped 为 name·reason·detail?；--dry-run 只列待清理清单，零写入。目录缺失且无未合流提交的登记只收成 removed+removed_at+reason=directory-missing，有未合流提交的只提示不动；cancelled 卡不算完成、不自动回收） |
 | flow worktree config | 对象（naming=task|scope · manifest 路径） |
 | flow unit list | 数组<记录 unit>（可选 --file/--module） |
 | flow unit show | 记录 unit |
@@ -137,7 +137,7 @@ stderr 只在极少数非契约场景出现（见 §8）。
 | flow task unlink | 记录 task |
 | flow task archive | 对象（必填 archived·candidates·days·cutoff·dryRun·locked；可选 closed —— archiveAfterDays=0 时 closed:true 且 cutoff 为 null） |
 | flow task sweep | 对象（必填 olderThanHours·scanned·closed·skipped·dryRun·locked）；`closed` 是历史字段名，内容为本次直接归档（`archived`）的卡 |
-| flow task prune | 对象（必填 dryRun·status[]·days·counts{matched,removed,kept}·removed[]·kept[]；可选 cutoff·audit·backup。removed 项为 id·status·created_at；kept 项多 reason=referenced|created-at-unreadable 与 refs[]。dryRun 缺省 true 时 removed 是「将被删除」清单且 counts.removed=0；apply 前强制 backup、审计写 .agents/flow/task-prune-audit.jsonl） |
+| flow task prune | 对象（必填 dryRun·status[]·days·counts{matched,removed,kept}·removed[]·kept[]；可选 cutoff·audit·backup。removed 项为 id·status·created_at；kept 项多 reason=referenced|created-at-unreadable 与 refs[]（worktree 引用只认未 removed 且目录仍在的登记）。dryRun 缺省 true 时 removed 是「将被删除」清单且 counts.removed=0；apply 前强制 backup、审计写 .agents/flow/task-prune-audit.jsonl） |
 | flow task normalize | 对象（必填 fix·dryRun·ok·issues·fixed·counts·remaining·longTitles·typeMap） |
 | flow task next | 对象（必填 id·title·stage·stageZh·owner·terminal·actor·next·alternatives·acceptance） |
 | flow task verify | 对象（必填 id·ok·executed·passed·failed·steps·verification；可选 skipped·repair） |
@@ -345,6 +345,7 @@ simple 三命令另有同构插件工具 `flow_new` / `flow_done` / `flow_list`�
 
 | 契约版本 | 日期 | 变更 |
 |---|---|---|
+| 1 | 2026-12-02 | `flow worktree gc` 回收目录缺失的幽灵登记（T-20261202120340-02 / fix）：目录缺失且无未合流提交 → 登记改 `removed` + `removed_at` + `reason=directory-missing`，有未合流提交仍只提示；`task prune` 引用索引不再把 `removed` 或目录缺失的登记当活引用；worktree 形状与 gc cleaned 增可选 `reason`，gc candidates reason 增 `directory-missing`。纯增可选字段，schemaVersion 不变；当前 108 条 |
 | 1 | 2026-12-01 | M3 远程绑定（T-20261201233719 / feat）：新增 `flow remote bind|unbind|status`（写 `.agents/flow/remote.json`，gitignore 内；默认从 origin 推导 owner/repo，`--repo` 覆盖，`--adapter local` 支持无远程仓；绑定前跑可达性探针，`--no-verify` 强制绑定但带 warning）；`flow status` 追加可选 `remote`（绑定投影 + 已链接/本地计数，排除 archived/cancelled）；`flow doctor` 追加 `remote-binding` 一项（绑定与 origin 不一致 warn）；`task add` 在有绑定时默认走远程并写**薄卡**（`projectedFrom:'remote'`，字段白名单见 CONTRACT；notes/analysis/review 不落本地），`--local` 显式降级为厚卡（`syncState:'local-only'`，TASK.syncState 增该值）；`task link <id> --issue <n>` 手动挂载；`gate card-format` 对 remote 卡跳过 analysis/review 内容检查并在输出标注 `skipped(node=remote)`（data 追加可选 `skipped`）。纯增命令与可选字段，schemaVersion 不变；当前 108 条 |
 | 1 | 2026-12-01 | 新增 `flow task prune [--status draft,cancelled,archived] [--older-than DAYS] [--dry-run|--apply] [--force]`（T-20261201233926 / feat）：物理清理过期任务卡（默认 dry-run、apply 前强制 backup、非终态一律拒绝、被引用默认跳过、审计 jsonl、doctor 只读提示）；插件工具面登记为 `absent`（破坏性，不经 flow_cli）。纯增命令与可选字段，schemaVersion 不变；当前 105 条 |
 | 1 | 2026-11-29 | M2-lite（T-20261129212045 / feat）：新增 `flow task done <id> [--pr <n>]`（无 remote 等价于 `task update --stage done`；有 remote 先校验远端——issue 未关就 REST 关闭、`--pr` 要求 `merged=true`，离线/凭据/未合并一律 exit 4，校验失败不放行），data 为记录 task + 可选 `remoteCheck{issue,pr}`；新增内置检查 `flow check issue-drift`（只读，报 `drift <T-id> #<n>: <字段> local=… remote=…`，有漂移 exit 1、远程读不到 exit 4，不改卡）。纯增命令与可选字段，schemaVersion 不变；当前 104 条 |
