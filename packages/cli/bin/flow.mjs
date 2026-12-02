@@ -101,6 +101,8 @@ const BOOL_FLAGS = new Set([
   // M3（T-20261201233719）：`task add --local` 显式降级为纯本地厚卡；
   // `remote bind --no-verify` 强制绑定（打警告）。
   'local', 'no-verify',
+  // M4（T-20261202131547）：人工验证是开关对（--manual-pass / --manual-fail 互斥），不带值。
+  'manual-pass', 'manual-fail',
 ])
 const VALUE_FLAGS = new Set([
   // M1：远程 adapter 选择与仓库覆盖（task add/list/show 用）。
@@ -133,6 +135,8 @@ const VALUE_FLAGS = new Set([
   'key', 'value', 'expected-revision', 'settings-json', 'actor', 'no-artifact', 'scope', 'module', 'anchor', 'semantics', 'from', 'to', 'since',
   // T-20261113153750：每线一 worktree（线名走位置参数，这里只登记附属取值）
   'card', 'base', 'message', 'goal', 'acceptance', 'test-cmd', 'naming', 'paths',
+  // M4（T-20261202131547）：薄卡同步/评论/人工验证（--evidence 必填；--review 声明审查方式）。
+  'evidence', 'review',
   // T-20261116：seed-migrate 按步骤 id 定向刷新（必须配 --force）。
   'refresh-step',
 ])
@@ -183,15 +187,20 @@ export const SPEC = Object.freeze({
   task: Object.freeze({
     list: { flags: ['verbose', 'limit', 'remote', 'adapter', 'repo'] },
     show: { flags: ['id', 'remote', 'adapter', 'repo'] },
+    // M4：sync <id> | sync --all（--pr 关联/更新 PR；离线保持 lastKnown 不变）。
+    sync: { flags: ['id', 'all', 'pr', 'adapter', 'repo'] },
+    // M4：note <id> --text（分析/审查记录落 issue 评论区）。
+    note: { flags: ['id', 'text', 'adapter', 'repo'] },
     // T-20261128085512：`--branch` 建卡即开线（默认关）；`--base` 分支起点（默认 main）。
-    add: { flags: ['id', 'title', 'type', 'status', 'owner', 'notes', 'experiment', 'parent', 'stage', 'reason', 'merged-into', 'mount', 'mount-kind', 'branch', 'base', 'remote', 'adapter', 'repo', 'local'] },
+    add: { flags: ['id', 'title', 'type', 'status', 'owner', 'notes', 'experiment', 'parent', 'stage', 'reason', 'merged-into', 'mount', 'mount-kind', 'branch', 'base', 'remote', 'adapter', 'repo', 'local', 'review'] },
     // `--commits` 与 `flow exp update` 对齐（T-20261113110938 ①）：逗号分隔的短 sha 列表。
     update: { flags: ['id', 'title', 'type', 'status', 'owner', 'notes', 'experiment', 'parent', 'stage', 'commits', 'no-dispatch', 'no-artifact', 'reason', 'merged-into', 'mount', 'mount-kind', 'role'] },
     // M2-lite（T-20261129212045）：收口 + 远端校验（issue 关闭 / --pr 已合并）。
     done: { flags: ['id', 'pr', 'adapter', 'repo', 'reason', 'no-dispatch', 'no-artifact', 'role'] },
     // T-20261116-card-schema：分析/审查结果 append-only。
     analysis: { flags: ['id', 'text', 'author'] },
-    review: { flags: ['id', 'text', 'author', 'role', 'verdict'] },
+    // M4：--manual-pass/--manual-fail + --evidence 走「人工验证落 PR 评论」那条路。
+    review: { flags: ['id', 'text', 'author', 'role', 'verdict', 'manual-pass', 'manual-fail', 'evidence', 'adapter', 'repo'] },
     // T-20261113163323：派工回执原语（claim 开放 → release 闭合）。
     claim: { flags: ['id', 'agent', 'role', 'session', 'reason'] },
     release: { flags: ['id', 'agent', 'outcome', 'reason', 'role', 'summary', 'file'] },
@@ -727,8 +736,14 @@ async function main() {
   /* flow config get|explain <key> / set <key> <value>：key/value 是位置参数（也可用 --key/--value）。 */
   /* flow task analysis|review set <id>：第二段是 set，第三段才是 id。 */
   if (command === 'task' && (action === 'analysis' || action === 'review')) {
-    const verb = extra.shift()
-    if (verb !== 'set') throw new Error('用法: flow task ' + action + ' set <id> …')
+    /* 两种形态：`flow task review set <id> --text …`（追加本地记录）与
+       `flow task review <id> --manual-pass|--manual-fail --evidence …`（M4：人工验证落 PR 评论）。 */
+    const manual = parsed.flags['manual-pass'] === true || parsed.flags['manual-fail'] === true
+    const verb = extra[0] === 'set' ? extra.shift() : manual ? undefined : extra[0]
+    if (manual === false && verb !== 'set') {
+      throw new Error('用法: flow task ' + action + ' set <id> …（人工验证：flow task review <id> --manual-pass|--manual-fail --evidence "…"）')
+    }
+    if (verb === 'set') extra.shift()
     const idArg = extra.shift()
     if (idArg !== undefined && parsed.flags.id === undefined) parsed.flags.id = idArg
     extra.length = 0
@@ -811,6 +826,8 @@ async function main() {
         'art',
         // T-20261113155234：`flow task dispatch-queue|ack|close <id>`
         'dispatch-queue', 'dispatch-ack', 'dispatch-close', 'dispatch',
+        // M4（T-20261202131547）：`flow task sync <id>` / `flow task note <id> --text …`
+        'sync', 'note',
         // T-20261115110334：`flow instruction ack <I-id>`（--id 仍可用）。
         'ack',
       ].includes(action) &&
@@ -819,6 +836,8 @@ async function main() {
       !(command === 'unit' && action === 'verify') &&
       !(command === 'unit' && action === 'add') &&
       !(command === 'instruction' && action === 'ack' && parsed.flags.all === true) &&
+      // M4：`flow task sync --all` 没有 id（批量刷新薄卡）。
+      !(command === 'task' && action === 'sync' && parsed.flags.all === true) &&
       !(command === 'desc' && action === 'show')) ||
     // 心跳只有 `rm <session>` 把会话 id 作为位置参数（start/update/end 的
     // `--session` 是 flag，不走这条路径）。
