@@ -636,19 +636,26 @@ export async function cmdGate(ctx, sub) {
       }
     }
     const issues = []
-    for (const card of cards) for (const issue of validateCard(card)) issues.push(issue)
+    /* 远程卡（remote 存在）的内容在 issue：跳过 analysis/review 内容检查，但**显式标注**
+       skipped(node=remote)，不让「跳过」混进「通过」（M3 / T-20261201233719）。 */
+    const skipped = []
+    for (const card of cards) for (const issue of validateCard(card, { skips: skipped })) issues.push(issue)
     if (!ctx.json) {
       if (issues.length === 0) out('✓ card-format：' + cards.length + ' 张卡结构通过')
       else {
         out('✗ card-format：' + issues.length + ' 处卡结构问题')
         for (const issue of issues) out('  ✗ ' + issue.id + ' ' + issue.message + '\n    修复：' + issue.fix)
       }
+      if (skipped.length > 0) {
+        const remoteCards = new Set(skipped.map((item) => item.card)).size
+        out('  skipped(node=remote)：' + skipped.length + ' 项内容检查（' + remoteCards + ' 张远程卡的分析/审查在 issue，本地不存副本）')
+      }
     }
     if (issues.length > 0) {
-      if (flags['warn-only'] === true) return { ok: true, warnOnly: true, cards: cards.length, issues }
+      if (flags['warn-only'] === true) return { ok: true, warnOnly: true, cards: cards.length, issues, skipped }
       throw new CliError('check-failed', 'card-format：' + issues.length + ' 处卡结构问题（见上方修复命令）')
     }
-    return { ok: true, cards: cards.length, issues }
+    return { ok: true, cards: cards.length, issues, skipped }
   }
 
   // 规则文件防篡改（裁定 1）：默认 check；--init 建基线，--record 留痕并推进基线。

@@ -22,7 +22,7 @@ function entry(value) {
 }
 
 /**
- * 105 条命令 → 工具面归属。
+ * 108 条命令 → 工具面归属。
  *
  * 覆盖口径：结构化面 = flow_task(14)/flow_gate(10)/flow_exp(9)/flow_decision(7)/
  * flow_heartbeat(5)/flow_subtask(3)/flow_veto(2)/flow_new/flow_done/flow_list/
@@ -119,6 +119,24 @@ export const MAPPING = Object.freeze({
   list: entry({ tool: 'flow_list' }),
   mode: entry({ proxy: true }),
   new: entry({ tool: 'flow_new' }),
+
+  /* M3（T-20261201233719）：项目 ↔ 远程仓绑定是**运维动作**——变的是「本机工作副本连哪个
+     远程仓」，不是模型可改的账本状态。三个命令一律登记 absent：不新增模型可见工具，也不进
+     flow_cli 透传白名单；只读投影已并入 flow_status 的 data.remote 与 flow doctor 的
+     remote-binding 项，模型照旧看得到结论。 */
+  'remote.bind': entry({
+    absent:
+      '运维动作：绑定写的是本机工作副本与远程仓的对应关系（.agents/flow/remote.json），不属于模型可改的账本状态；由人/运维在 CLI 侧执行。',
+  }),
+  'remote.unbind': entry({
+    absent:
+      '运维动作：解绑会改变项目「连哪个仓」的对应关系，模型会话不应替项目做这个决定；CLI 侧运维执行。',
+  }),
+  'remote.status': entry({
+    absent:
+      '只读投影已并入 flow_status 的 data.remote 与 flow doctor 的 remote-binding 项，单独一个命令不重复进工具面。',
+  }),
+
   state: entry({ proxy: true }),
   status: entry({ tool: 'flow_status' }),
 

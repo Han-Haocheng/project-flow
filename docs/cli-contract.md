@@ -82,7 +82,7 @@ stderr 只在极少数非契约场景出现（见 §8）。
 | 命令 | data 顶层形状 |
 |---|---|
 | flow init | 对象（必填 root·created·warnings） |
-| flow status | 对象（必填 root·name·initialized·contractSource·schema·store·counts·heartbeats·decisions·recent；可选 intents·status·health —— health={level, findings[≤20], truncated}，--no-health 时省略） |
+| flow status | 对象（必填 root·name·initialized·contractSource·schema·store·counts·heartbeats·decisions·recent；可选 intents·status·health·remote —— health={level, findings[≤20], truncated}，--no-health 时省略；remote={bound, provider?, owner?, repo?, labels?, boundAt?, origin?, matchesOrigin?, tasks{linked,local,excluded}, error?}，未初始化时省略） |
 | flow state | 开放对象（必填 ok·generatedAt·root·roots；面板状态快照载荷） |
 | flow aspect | 联合（list：aspects/locks/counts + 可选 source·swept ；acquire：{acquired,lock} 或 {acquired,holder,waitedMs}；renew：{renewed,lock} 或 {renewed,reason}；release：{released,aspect,owner,forced?,reason?} 或 {released:false,reason}；sweep：{root,dir,dryRun,released,kept}） |
 | flow backup | 对象（必填 name·path·files·bytes·pruned） |
@@ -98,7 +98,7 @@ stderr 只在极少数非契约场景出现（见 §8）。
 | flow exp rm | 对象（必填 id·removed） |
 | flow task list | 数组<记录 task> |
 | flow task show | 记录 task |
-| flow task add | 记录 task |
+| flow task add | 记录 task（有项目绑定时写**薄卡**：id/remote/syncState/projectedFrom=remote/scope/acceptance/source/stage/owner + 系统时间戳；notes/analysis/review 不落本地，内容归 issue。--local 显式降级为厚卡并标 syncState=local-only） |
 | flow task update | 记录 task |
 | flow task done | 记录 task + remoteCheck（必填记录；可选 issue{number,state,closed}、pr{number,state,merged}——无 remote 时两个键都省略） |
 | flow task claim | 记录 task（追加一条 open claim 回执） |
@@ -114,6 +114,9 @@ stderr 只在极少数非契约场景出现（见 §8）。
 | flow config get | 对象（key·value（未设置 null）·revision）；key 支持 dispatch.auto / dispatch.presets / dispatch.presets.<role> |
 | flow config set | 对象（key·before·after·revision·audit{at,actor,key,from,to,reason?}）；dispatch.presets 值为 JSON 对象，单角色值为 1–40 位字母数字连字符或空串 |
 | flow config explain | 对象（key·value·source=project|legacy-config|settings|default）；presets 无值时 value=null·source=default |
+| flow remote bind | 对象（必填 bound·binding{schema,provider=github|local,owner,repo,labels,boundAt}·path·verified；可选 warning —— verified=false 表示 --no-verify 强制绑定，warning 说明未验证） |
+| flow remote unbind | 对象（必填 bound·removed·path；没有绑定 removed=false，不算错误） |
+| flow remote status | 对象（必填 bound·path·binding·origin·matchesOrigin·tasks{linked,local,excluded}；可选 error。未绑定时 binding/origin/matchesOrigin 为 null，matchesOrigin=null 表示判不出） |
 | flow trace summary | 对象（必填 total·tools·agents；每行 key·count·failed·failureRate） |
 | flow mode | 对象（mode）或 simple 跳过回执（skipped·mode·message） |
 | flow new | 开放对象（simple 卡：id·title·created·goal·acceptance·evidence·sha·merged_at·branch·worktree·file） |
@@ -130,7 +133,7 @@ stderr 只在极少数非契约场景出现（见 §8）。
 | flow unit list | 数组<记录 unit>（可选 --file/--module） |
 | flow unit show | 记录 unit |
 | flow unit verify | 对象（ok·units·files·written） |
-| flow task link | 记录 task |
+| flow task link | 记录 task（--issue <n> 手动挂已有 issue：先读 issue，读不到不改卡；--team 挂团队板 id） |
 | flow task unlink | 记录 task |
 | flow task archive | 对象（必填 archived·candidates·days·cutoff·dryRun·locked；可选 closed —— archiveAfterDays=0 时 closed:true 且 cutoff 为 null） |
 | flow task sweep | 对象（必填 olderThanHours·scanned·closed·skipped·dryRun·locked）；`closed` 是历史字段名，内容为本次直接归档（`archived`）的卡 |
@@ -342,6 +345,7 @@ simple 三命令另有同构插件工具 `flow_new` / `flow_done` / `flow_list`�
 
 | 契约版本 | 日期 | 变更 |
 |---|---|---|
+| 1 | 2026-12-01 | M3 远程绑定（T-20261201233719 / feat）：新增 `flow remote bind|unbind|status`（写 `.agents/flow/remote.json`，gitignore 内；默认从 origin 推导 owner/repo，`--repo` 覆盖，`--adapter local` 支持无远程仓；绑定前跑可达性探针，`--no-verify` 强制绑定但带 warning）；`flow status` 追加可选 `remote`（绑定投影 + 已链接/本地计数，排除 archived/cancelled）；`flow doctor` 追加 `remote-binding` 一项（绑定与 origin 不一致 warn）；`task add` 在有绑定时默认走远程并写**薄卡**（`projectedFrom:'remote'`，字段白名单见 CONTRACT；notes/analysis/review 不落本地），`--local` 显式降级为厚卡（`syncState:'local-only'`，TASK.syncState 增该值）；`task link <id> --issue <n>` 手动挂载；`gate card-format` 对 remote 卡跳过 analysis/review 内容检查并在输出标注 `skipped(node=remote)`（data 追加可选 `skipped`）。纯增命令与可选字段，schemaVersion 不变；当前 108 条 |
 | 1 | 2026-12-01 | 新增 `flow task prune [--status draft,cancelled,archived] [--older-than DAYS] [--dry-run|--apply] [--force]`（T-20261201233926 / feat）：物理清理过期任务卡（默认 dry-run、apply 前强制 backup、非终态一律拒绝、被引用默认跳过、审计 jsonl、doctor 只读提示）；插件工具面登记为 `absent`（破坏性，不经 flow_cli）。纯增命令与可选字段，schemaVersion 不变；当前 105 条 |
 | 1 | 2026-11-29 | M2-lite（T-20261129212045 / feat）：新增 `flow task done <id> [--pr <n>]`（无 remote 等价于 `task update --stage done`；有 remote 先校验远端——issue 未关就 REST 关闭、`--pr` 要求 `merged=true`，离线/凭据/未合并一律 exit 4，校验失败不放行），data 为记录 task + 可选 `remoteCheck{issue,pr}`；新增内置检查 `flow check issue-drift`（只读，报 `drift <T-id> #<n>: <字段> local=… remote=…`，有漂移 exit 1、远程读不到 exit 4，不改卡）。纯增命令与可选字段，schemaVersion 不变；当前 104 条 |
 | 1 | 2026-11-29 | 删除 M1 的离线缓冲（T-20261129202339 / refactor）：移除离线同步命令与其 pending outbox、幂等重放、失败分桶（任务推进必须在线，本地不缓存）。`task add --remote` 改为**直接建 issue**：建成后把 `remote{provider,owner,repo,number}`+`syncState:'linked'` 写进卡；离线/凭据失败 exit 4 并回滚本卡（不写 pending）；issue 建成但写卡失败 → 关闭该 issue 并评论说明，绝不留下孤儿 issue。纯删命令，schemaVersion 不变；当前 102 条 |
