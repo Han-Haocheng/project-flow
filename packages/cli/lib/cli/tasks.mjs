@@ -6,10 +6,14 @@ import path from 'node:path'
 import { existsSync, readFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 
-import { CliError, clip, collectWarnings, confirmDelete, drainCoreWarnings, fmtDuration, fmtTime, loadContractFor, out, printListFooter, printRecord, readInteger, readList, readPositiveInteger, readString, requireString, shortSha, sliceForHuman, table, textWidth } from './shared.mjs'
+import { CliError, clip, collectWarnings, confirmDelete, drainCoreWarnings, fmtDuration, fmtTime, loadContractFor, out, printListFooter, printRecord, readInteger, readJsonObject, readList, readPositiveInteger, readString, requireString, shortSha, sliceForHuman, table, textWidth } from './shared.mjs'
 import { createBackup } from '../../../core/entry/fs.mjs'
 import { FlowError, contract as backendContract, derive, gates, heartbeats, intents, remote, runner, tasks, warnings } from '../../../core/entry/backend.mjs'
 import { adoptLine, dropLineRecord, resolveRevision } from '../../../core/entry/dispatch.mjs'
+/* G4（T-20261202171525）：否决面的三个写入原语都走 core 公开面；语义词表（VETO_CHOICES）
+   还没进 entry，只能深引用——cli→core 深引用在包方向矩阵里放行（同 contract-cmd.mjs）。 */
+import { applyVetoAnswer, vetoSubtask, vetoTask } from '../../../core/entry/state.mjs'
+import { VETO_CHOICES } from '../../../core/lib/veto.mjs'
 
 /** 文本模式的归档结果（core 返回 {archived, candidates, days, cutoff, dryRun, locked}）。 */
 export function printArchiveResult(result, days, dryRun) {
@@ -288,6 +292,48 @@ function submitToRemote(ctx, contract, record) {
 }
 
 /**
+ * `--source-json` 的形状闸（G2，T-20261202171525）。
+ *
+ * 只判「core 会不会接受」，不重写语义：core 的 `validateCaptureSource` 要求捕获来源
+ * 是 `kind/key/at` 三元组（kind 只接受 utterance|control），建卡 git 绑定是
+ * `line={branch,base}`（T-20261128085512 拆的 union），两者**可以同时给**（core 允许）；
+ * 两者皆无的空 source 一律拒——那正是「插件自己拼 source 拼漏了」的样子。
+ * `attachments` 等结构交给 core 严格校验（这里只挡连形状都不成立、会变成 exit 2 的输入）。
+ */
+function validateSourceInput(source) {
+  const isObject = source !== null && typeof source === 'object' && Array.isArray(source) === false
+  if (isObject === false) throw new CliError('usage', '--source-json 需要一个 JSON 对象（与 core 的 task.source 同形）')
+  const line = source.line
+  const hasLine = line !== undefined && line !== null
+  if (hasLine) {
+    if (typeof line !== 'object' || Array.isArray(line)) {
+      throw new CliError('usage', '--source-json 的 line 必须是 {branch, base} 对象')
+    }
+    for (const name of ['branch', 'base']) {
+      if (typeof line[name] !== 'string' || line[name].trim() === '') {
+        throw new CliError('usage', '--source-json 的 line.' + name + ' 必须是非空字符串')
+      }
+    }
+  }
+  const hasCaptureFacts = source.kind !== undefined || source.key !== undefined || source.at !== undefined
+  if (hasCaptureFacts === false) {
+    if (hasLine) return
+    throw new CliError(
+      'usage',
+      '--source-json 必须带捕获三元组（kind/key/at）或 line={branch,base}（core 拒绝空 source）',
+    )
+  }
+  if (source.kind !== 'utterance' && source.kind !== 'control') {
+    throw new CliError('usage', "--source-json 的 kind 只接受 'utterance'|'control'（捕获来源）")
+  }
+  for (const name of ['key', 'at']) {
+    if (typeof source[name] !== 'string' || source[name].trim() === '') {
+      throw new CliError('usage', '--source-json 的 ' + name + ' 必须是非空字符串（source 与 core 同形：kind/key/at）')
+    }
+  }
+}
+
+/**
  * 有绑定的建卡路径（M3 / T-20261201233719 薄卡模型）：**先建 issue、再写薄卡**。
  *
  * 薄卡不复制内容：`--notes` 只进 issue 正文，本地不存；`--parent` / `--experiment` /
@@ -324,6 +370,8 @@ async function submitThinCard(ctx, contract, input) {
   if (typeof input.owner === 'string' && input.owner.trim() !== '') thin.owner = input.owner
   /* M4：审查方式随薄卡一起投影（它是一条人写下来的本地事实，内容仍在 issue）。 */
   if (typeof input.reviewMode === 'string' && input.reviewMode.trim() !== '') thin.reviewMode = input.reviewMode.trim()
+  /* G2（T-20261202171525）：捕获来源随薄卡一起投影（薄卡白名单里有 source；内容仍在 issue）。 */
+  if (input.source !== undefined) thin.source = input.source
   if (typeof input.notes === 'string' && input.notes.trim() !== '') thin.notes = input.notes
   let result
   try {
@@ -518,6 +566,14 @@ export async function cmdTask(ctx, sub) {
     }
     const mount = readMountFlags(flags, '用法: flow task add … --mount-kind module|aspect --mount <id>')
     if (mount !== undefined) input.mount = mount
+    /* G2（T-20261202171525）：捕获来源由调用方以 JSON 传入（插件不再自己拼 source）。
+       形状闸在这里做（usage/exit 1）：core 仍会严格复核，但 CLI 是输入通道，坏输入
+       不该落进 core 的 invalid（exit 2）里被当成「校验失败」。 */
+    const sourceJson = readJsonObject(flags, 'source-json')
+    if (sourceJson !== undefined) {
+      validateSourceInput(sourceJson)
+      input.source = sourceJson
+    }
     const addReason = readString(flags, 'reason')
     if (input.stage === 'cancelled' || input.status === 'cancelled') {
       if (addReason === undefined || addReason.trim() === '') {
@@ -537,6 +593,11 @@ export async function cmdTask(ctx, sub) {
       throw new CliError('usage', '--local 与 --remote 互斥：--local 是显式降级为纯本地卡')
     }
     const wantsBranch = flags['branch'] === true
+    /* --branch 自己写 source.line（bindTaskLine）；再收一份 --source-json 就是同一张卡上
+       两份互相覆盖的 source 事实，直接拒绝而不是让后写的静默赢。 */
+    if (wantsBranch === true && input.source !== undefined) {
+      throw new CliError('usage', '--branch 与 --source-json 互斥：--branch 自己写 source.line，同一张卡不能带两份 source 事实')
+    }
     /* `--branch` 建卡即开线是本地厚卡的形态（source.line + 分支/工作树登记），薄卡内容在
        issue、本地无处安放这些结构：绑定/远程真源下要开线必须显式 --local，不静默退回厚卡
        （否则「有绑定默认走远程」会在这条路径上悄悄失效）。 */
@@ -1602,6 +1663,81 @@ export async function cmdTask(ctx, sub) {
     return data
   }
 
+  /* G4（T-20261202171525）：分析期否决。语义一律由 core/lib/veto.mjs 决定，这里只做
+     输入闸与输出：主任务否决必须上交决策（stage 必须是 analyzing，core 会拒），子任务
+     否决是会话自决（不建决策、stage→done），--action answer 执行用户已给出的答案。
+     `applied:false` 是幂等口径（决策已被自动路径应用过），不是失败。 */
+  if (sub === 'veto') {
+    const id = requireString(
+      flags,
+      'id',
+      '用法: flow task veto <id> --reason <原因> [--target task|subtask] [--session <会话>]\n' +
+        '      flow task veto <id> --action answer --choice modify|delete',
+    )
+    const rawAction = readString(flags, 'action')
+    const action = rawAction === undefined ? 'veto' : rawAction.trim().toLowerCase()
+    if (action !== 'veto' && action !== 'answer') {
+      throw new CliError('usage', '--action 只接受 veto|answer：' + rawAction)
+    }
+    const rawTarget = readString(flags, 'target')
+    const target = rawTarget === undefined ? 'task' : rawTarget.trim().toLowerCase()
+    if (target !== 'task' && target !== 'subtask') {
+      throw new CliError('usage', '--target 只接受 task|subtask：' + rawTarget)
+    }
+    const existing = await tasks.getTask(ctx.root, contract, id)
+    if (existing === null || existing === undefined) throw new CliError('not-found', '任务不存在：' + id)
+
+    if (action === 'answer') {
+      if (target !== 'task') {
+        throw new CliError('usage', '--action answer 只作用于主任务：子任务否决是会话自决，没有答题环节（去掉 --target subtask）')
+      }
+      const rawChoice = readString(flags, 'choice')
+      const choice = rawChoice === undefined ? '' : rawChoice.trim()
+      if (choice === '') throw new CliError('usage', 'task veto --action answer 需要 --choice modify|delete')
+      if (VETO_CHOICES.includes(choice) === false) {
+        throw new CliError('usage', '--choice 只接受 ' + VETO_CHOICES.join('|') + '：' + rawChoice)
+      }
+      const result = applyVetoAnswer(ctx.root, contract, { taskId: id, choice })
+      if (!ctx.json) {
+        if (result.applied === true) {
+          out('已应用否决答复 task ' + id + ' choice=' + choice + '（stage=' + String(result.task?.stage ?? '?') + '；decision 指针已清空）')
+        } else {
+          out('任务 ' + id + ' 没有待办否决决策（答复已应用过，本次不重复推进阶段）')
+        }
+      }
+      return result
+    }
+
+    const rawReason = readString(flags, 'reason')
+    const reason = rawReason === undefined ? '' : rawReason.trim()
+    if (reason === '') throw new CliError('usage', 'task veto 必须给 --reason <原因>（否决是历史事实，必须留痕）')
+
+    if (target === 'subtask') {
+      if (existing.parent === undefined || existing.parent === null || existing.parent === '') {
+        throw new CliError('invalid', '任务 ' + id + ' 不是子任务（没有 parent）：主任务否决请用 --target task（要上交决策）')
+      }
+      const result = vetoSubtask(ctx.root, contract, { taskId: id, reason })
+      if (!ctx.json) {
+        const parentId = typeof result.parent?.id === 'string' ? result.parent.id : String(existing.parent)
+        out('已否决子任务 ' + id + '（stage=' + String(result.task?.stage ?? 'done') + '；notes 记 [removed]；父任务 ' + parentId + ' 记一行）')
+      }
+      return result
+    }
+
+    const rawSession = readString(flags, 'session')
+    const session = rawSession === undefined ? '' : rawSession.trim()
+    const result = vetoTask(ctx.root, contract, {
+      taskId: id,
+      reason,
+      ...(session === '' ? {} : { asked_session: session }),
+    })
+    if (!ctx.json) {
+      out('已否决任务 ' + id + '（停在 ' + String(result.task?.stage ?? 'analyzing') + '；决策 ' + String(result.decision?.id ?? '?') + ' 等用户裁决）')
+      out('  下一步：flow task veto ' + id + ' --action answer --choice modify|delete')
+    }
+    return result
+  }
+
   if (sub === 'rm') {
     const id = requireString(flags, 'id', '用法: flow task rm <id> --reason <原因> [--purge] [--yes]')
     const reason = readString(flags, 'reason')
@@ -1619,7 +1755,7 @@ export async function cmdTask(ctx, sub) {
 
   throw new CliError(
     'usage',
-    `未知子命令 task ${sub}（可用 list|show|next|verify|add|update|archive|sweep|prune|normalize|link|unlink|rm）`,
+    `未知子命令 task ${sub}（可用 list|show|next|verify|add|update|veto|archive|sweep|prune|normalize|link|unlink|rm）`,
   )
 }
 

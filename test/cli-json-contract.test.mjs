@@ -353,6 +353,8 @@ test('契约形状：每条命令真实 --json 输出都符合登记形状', () 
   expect('config.set', ['config', 'set', 'dispatch.auto', 'true'])
   expect('config.explain', ['config', 'explain', 'dispatch.auto'])
   expect('trace.summary', ['trace', 'summary'])
+  /* T-20261202171525（G3）：工具留痕写入面真跑一次（只登记形状不真跑就是假绿）。 */
+  expect('trace.record', ['trace', 'record', '--tool', 'flow_task', '--status', 'ok', '--session', 'contract-s1', '--duration-ms', '12'])
   /* T-20261113155234：派工工单四命令（queue → ack → close → list）。 */
   expect('task.dispatch-queue', ['task', 'dispatch-queue', taskId, '--agent', 'contract-dispatch', '--role', 'implementer'])
   expect('task.dispatch-ack', ['task', 'dispatch-ack', taskId, '--agent', 'contract-dispatch'])
@@ -427,6 +429,17 @@ test('契约形状：每条命令真实 --json 输出都符合登记形状', () 
   expect('instruction.list', ['instruction', 'list', '--unread'])
   expect('instruction.ack', ['instruction', 'ack', '--id', 'I-contract'])
   expect('instruction.ack', ['instruction', 'ack', '--all'])
+  /* T-20261202171525（G5/G4）：投递面（含判重分支）与否决面三种回执各真跑一次。 */
+  expect('instruction.add', ['instruction', 'add', '--text', '契约测试投递', '--card-id', 'T-1'])
+  expect('instruction.add', ['instruction', 'add', '--text', '契约测试投递', '--card-id', 'T-1'])
+  const vetoAdded = run(root, ['task', 'add', '--title', '否决卡', '--type', 'feat', '--stage', 'analyzing', '--json'])
+  assert.equal(vetoAdded.json?.ok, true, vetoAdded.stdout + vetoAdded.stderr)
+  const vetoId = vetoAdded.json.data.id
+  expect('task.veto', ['task', 'veto', vetoId, '--reason', '契约覆盖：主任务否决'])
+  expect('task.veto', ['task', 'veto', vetoId, '--action', 'answer', '--choice', 'modify'])
+  const vetoChild = run(root, ['task', 'add', '--title', '否决子卡', '--type', 'feat', '--parent', vetoId, '--json'])
+  assert.equal(vetoChild.json?.ok, true, vetoChild.stdout + vetoChild.stderr)
+  expect('task.veto', ['task', 'veto', vetoChild.json.data.id, '--target', 'subtask', '--reason', '契约覆盖：子任务否决'])
 
   expect('desc.status', ['desc', 'status'])
   expect('desc.build', ['desc', 'build'])

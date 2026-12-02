@@ -139,6 +139,12 @@ const VALUE_FLAGS = new Set([
   'evidence', 'review',
   // T-20261116：seed-migrate 按步骤 id 定向刷新（必须配 --force）。
   'refresh-step',
+  // G2/G3/G4/G5/G7（T-20261202171525）：捕获来源 JSON、否决面、工具留痕与指令投递的取值参数。
+  //   --source-json：与 core 的 task.source 同形（不再让插件自己拼 source）；
+  //   --target/--action：task veto 的两条正交维度（task|subtask / veto|answer）；
+  //   --tool/--status/--duration-ms/--error-code/--args-json：trace record 的行字段；
+  //   --card-id：instruction add 的卡片关联。
+  'source-json', 'target', 'action', 'tool', 'duration-ms', 'error-code', 'args-json', 'card-id',
 ])
 const REPEAT_FLAGS = new Set([
   'step', 'allow', 'claim', 'option', 'blocks', 'affects',
@@ -194,7 +200,9 @@ export const SPEC = Object.freeze({
     // M4：note <id> --text（分析/审查记录落 issue 评论区）。
     note: { flags: ['id', 'text', 'adapter', 'repo'] },
     // T-20261128085512：`--branch` 建卡即开线（默认关）；`--base` 分支起点（默认 main）。
-    add: { flags: ['id', 'title', 'type', 'status', 'owner', 'notes', 'experiment', 'parent', 'stage', 'reason', 'merged-into', 'mount', 'mount-kind', 'branch', 'base', 'remote', 'adapter', 'repo', 'local', 'review'] },
+    // G2（T-20261202171525）：--source-json 把捕获来源原样交给 core（形状校验见 tasks.mjs），
+    // 插件不再自己拼 source；与 --branch 互斥（那条路径自己写 source.line）。
+    add: { flags: ['id', 'title', 'type', 'status', 'owner', 'notes', 'experiment', 'parent', 'stage', 'reason', 'merged-into', 'mount', 'mount-kind', 'branch', 'base', 'remote', 'adapter', 'repo', 'local', 'review', 'source-json'] },
     // `--commits` 与 `flow exp update` 对齐（T-20261113110938 ①）：逗号分隔的短 sha 列表。
     // G1（T-20261202161503）：--expected-revision 透传 core 的 CAS（先 show 取 revision）。
     update: { flags: ['id', 'title', 'type', 'status', 'owner', 'notes', 'experiment', 'parent', 'stage', 'commits', 'no-dispatch', 'no-artifact', 'reason', 'merged-into', 'mount', 'mount-kind', 'role', 'expected-revision'] },
@@ -204,6 +212,11 @@ export const SPEC = Object.freeze({
     analysis: { flags: ['id', 'text', 'author'] },
     // M4：--manual-pass/--manual-fail + --evidence 走「人工验证落 PR 评论」那条路。
     review: { flags: ['id', 'text', 'author', 'role', 'verdict', 'manual-pass', 'manual-fail', 'evidence', 'adapter', 'repo'] },
+    // G4（T-20261202171525）：分析期否决（对齐 core/lib/veto.mjs 的 flow_veto 语义）。
+    //   --target task    ：主任务否决 → 停在 analyzing，另建 modify/delete 决策（decision 指向它）；
+    //   --target subtask ：子任务否决 → 会话自决，stage=done + notes [removed]，不建决策；
+    //   --action answer  ：执行用户答案（--choice modify|delete），幂等、不重复推进阶段。
+    veto: { flags: ['id', 'target', 'action', 'reason', 'choice', 'session'] },
     // T-20261113163323：派工回执原语（claim 开放 → release 闭合）。
     claim: { flags: ['id', 'agent', 'role', 'session', 'reason'] },
     release: { flags: ['id', 'agent', 'outcome', 'reason', 'role', 'summary', 'file'] },
@@ -278,6 +291,9 @@ export const SPEC = Object.freeze({
   }),
   trace: Object.freeze({
     summary: { flags: ['since'] },
+    // G3（T-20261202171525）：工具留痕的写入面（现有只有汇总读面）。行形状与宿主
+    // 埋点同一份（core/lib/tool-trace.mjs 的 appendToolTrace），不另造第二套。
+    record: { flags: ['tool', 'status', 'agent', 'session', 'duration-ms', 'error-code', 'args-json'] },
   }),
   // mode=simple：三个命令（T-simple），不引入 stage/claim。
   mode: { flags: [], set: { flags: [] } },
@@ -317,6 +333,9 @@ export const SPEC = Object.freeze({
   instruction: Object.freeze({
     list: { flags: ['unread'] },
     ack: { flags: ['id', 'all'] },
+    // G5（T-20261202171525）：投递面（面板不再直写 inbox/审计）。投递只入收件箱，
+    // 不做「注入活会话」——那是宿主能力，CLI 侧只保证队列与审计的单一写法。
+    add: { flags: ['text', 'card-id', 'actor'] },
   }),
   // T-20261108 D4：描述台账命令面（spec §9）。每个 handler 真正读的 flag 都在这张
   // 表里；`id` 声明在 plan/apply 上，是因为位置参数 `<T-id>` 由 main 归一到 flags.id。
@@ -831,6 +850,8 @@ async function main() {
         'dispatch-queue', 'dispatch-ack', 'dispatch-close', 'dispatch',
         // M4（T-20261202131547）：`flow task sync <id>` / `flow task note <id> --text …`
         'sync', 'note',
+        // G4（T-20261202171525）：`flow task veto <T-id> --reason …`（id 可作位置参数）。
+        'veto',
         // T-20261115110334：`flow instruction ack <I-id>`（--id 仍可用）。
         'ack',
       ].includes(action) &&

@@ -292,6 +292,23 @@ const MODE_SET = obj(Object.assign({}, MODE_STATUS.fields, { changed: bool(), pr
 const SIMPLE_MODE = union(MODE_STATUS, MODE_SET, obj({ mode: enumOf(['simple', 'full']) }), obj({ skipped: str(), mode: str(), message: str() }))
 const TRACE_STAT = obj({ key: str(), count: int(), failed: int(), failureRate: { kind: 'number' } })
 const TRACE_SUMMARY = obj({ total: int(), tools: arr(TRACE_STAT), agents: arr(TRACE_STAT) })
+/* G3（T-20261202171525）：`flow trace record` 的回执。行本身（at/tool/agent/session/args/
+   status/durationMs/errorCode?）落在 .agents/flow/tool-trace.jsonl，回执只回报写没写成、
+   写到哪一行事实——`recorded:false` 只在 FLOW_TOOL_TRACE=0 时出现（并带 warning）。 */
+const TRACE_RECORD = obj(
+  {
+    recorded: bool(),
+    path: str(),
+    at: str(),
+    tool: str(),
+    status: enumOf(['ok', 'error']),
+    session: str(),
+    agent: str(),
+    durationMs: maybe(int()),
+    errorCode: str(),
+  },
+  { optional: ['errorCode'], note: 'durationMs 缺省为 null；errorCode 只在 status=error 时出现' },
+)
 const UNIT_ADD = obj({
   unit: ref('unit'),
   aspects: obj({
@@ -1316,14 +1333,23 @@ export const DATA_SHAPES = Object.freeze({
       obj({ acquired: bool(), holder: maybe(ref('aspectLock')), waitedMs: int() }),
     ),
     // renew：续租成功带新 lock；失败只带 reason（no-lock | not-owner）。
-    union(obj({ renewed: bool(), lock: ref('aspectLock') }), obj({ renewed: bool(), reason: str() })),
+    // G7（T-20261202171525）：只给 --session 时是**会话级**续租——renewed 变成该会话持有
+    // 的全部 aspect 名（数组），与 core 的 renewAspectLocksForSession 同形。
+    union(
+      obj({ renewed: bool(), lock: ref('aspectLock') }),
+      obj({ renewed: bool(), reason: str() }),
+      obj({ session: str(), renewed: strArr() }, { note: '会话级续租：renewed 是 aspect 名列表' }),
+    ),
     // release：成功带 aspect/owner（force 释放还带 forced 与审计 reason）；失败只带 reason。
+    // G7（T-20261202171525）：只给 --session 时是**会话级**释放——released 变成已释放的
+    // aspect 名（数组），与 core 的 releaseAspectLocksForSession 同形（只碰本会话的锁）。
     union(
       obj(
         { released: bool(), aspect: str(), owner: obj({ session: str(), pid: maybe(int()) }), forced: bool(), reason: str() },
         { optional: ['forced', 'reason'], note: 'forced/reason 只在 --force 释放（必须给 reason 并写审计日志）时出现' },
       ),
       obj({ released: bool(), reason: str() }),
+      obj({ session: str(), released: strArr() }, { note: '会话级释放：released 是 aspect 名列表' }),
     ),
     // sweep：清扫可回收锁，released/kept 各一行摘要。
     obj({
@@ -1453,6 +1479,7 @@ export const DATA_SHAPES = Object.freeze({
   'unit.show': ref('unit'),
   'unit.verify': UNIT_VERIFY,
   'trace.summary': TRACE_SUMMARY,
+  'trace.record': TRACE_RECORD,
   mode: SIMPLE_MODE,
   new: SIMPLE_CARD,
   done: SIMPLE_CARD,
@@ -1526,6 +1553,15 @@ export const DATA_SHAPES = Object.freeze({
     locked: bool(),
   }),
   'task.normalize': TASK_NORMALIZE,
+  /* G4（T-20261202171525）：分析期否决三种回执（同一命令键的三个分支）。
+     主任务否决：停在 analyzing，另建 modify/delete 决策（decision 指向它，created 说它是否新建）；
+     子任务否决：会话自决，不建决策，父任务 notes 记一行；
+     答否决：applied=false 表示已无待办决策（自动路径已应用过），不是失败。 */
+  'task.veto': union(
+    obj({ task: ref('task'), decision: ref('decision'), created: bool() }),
+    obj({ task: ref('task'), parent: maybe(ref('task')) }),
+    obj({ task: ref('task'), decision: maybe(ref('decision')), applied: bool() }),
+  ),
   'task.next': TASK_NEXT,
   'task.verify': TASK_VERIFY,
   'task.rm': obj({ id: str(), removed: bool() }),
@@ -1675,6 +1711,22 @@ export const DATA_SHAPES = Object.freeze({
     unreadCount: int(),
   }),
   'instruction.ack': obj({ acked: strArr(), unreadCount: int() }),
+  /* G5（T-20261202171525）：投递回执。deduplicated=true 表示同正文+同卡已在未读队列里
+     （面板重试不重复入队），此时 id/at 是既有那条的。delivery 只有 inbox|deduplicated
+     两个真值：投递到活会话是宿主能力，CLI 侧不声称。 */
+  'instruction.add': obj(
+    {
+      id: str(),
+      at: str(),
+      text: str(),
+      cardId: str(),
+      actor: str(),
+      delivery: enumOf(['inbox', 'deduplicated']),
+      deduplicated: bool(),
+      unreadCount: int(),
+    },
+    { optional: ['cardId'], note: 'cardId 只在投递时给了 --card-id 才回显' },
+  ),
 
   'desc.status': DESC_STATUS,
   'desc.build': DESC_BUILD,
