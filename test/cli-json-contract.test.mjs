@@ -491,6 +491,14 @@ test('契约形状：每条命令真实 --json 输出都符合登记形状', () 
   const reAdopted = expect('worktree.adopt', ['worktree', 'adopt', 'line/adopt-me', '--card', adoptTask.json.data.id])
   assert.equal(reAdopted.json?.data?.alreadyRegistered, true, reAdopted.stdout)
 
+  /* M3（T-20261201233719）：远程绑定命令面。local adapter 不触网；bind/status/unbind 各真跑一次，
+     否则上面按 SPEC 循环会把这些命令漏成假绿。 */
+  const bound = expect('remote.bind', ['remote', 'bind', '--adapter', 'local', '--repo', 'acme/flow'])
+  assert.equal(bound.json?.data?.bound, true, bound.stdout)
+  const remoteStatus = expect('remote.status', ['remote', 'status'])
+  assert.equal(remoteStatus.json?.data?.bound, true, remoteStatus.stdout)
+  expect('remote.unbind', ['remote', 'unbind'])
+
   /* T-20261115211221：simple 四命令在独立 git 仓库真跑（不污染 full 夹具）。 */
   const simpleRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-contract-simple-'))
   git(['-C', simpleRoot, 'init', '-q', '-b', 'main'])
