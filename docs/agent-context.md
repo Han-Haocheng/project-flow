@@ -142,7 +142,6 @@ lead 会话必须按固定节奏巡检工程状态，不允许长期不看。
 
 - 提交前：`node packages/cli/bin/flow.mjs gate run precommit` 必须全绿；中心在合并前后各复跑一次 `verify`。
 - 任一删除/移动/覆盖前先核对绝对路径；门禁失败先保留现场（输出、退出码、路径），停止盲目重试，上报中心。
-- 规则文件防篡改：`docs/module-domain.json`、`CONTRACT.md` 的登记区段、`.agents/flow/flow.json` 受 checksum 基线保护；改它们必须带理由走 `flow gate rules` 留痕流程，否则 `rules` 步直接红。
 
 ### 2.2 基线的定义与记录
 
@@ -235,7 +234,7 @@ needs: <一句话：要对方做什么；没有写 n/a>
 - **策略文件提交必须带决策 trailer**：改 `CONTRACT.md`、`docs/agent-context.md`、`.agents/flow/flow.json`、`.agents/gates/**`、`packages/core/lib/stage.mjs` 或默认值注册表时，commit message 必须有 `Decision: D-…` 且该决策 `status=answered`；precommit 的 `decision-trailer` 步会拦下并列出 open 决策（merge/revert/chore(deps) 白名单，T-20261114211710-02）。
 - **Lead 单轮协议（T-20261115111549，第 9 条）**：一次调用内完成查→判→做→报；判定写进代码/台账而不是反复征询；台账一次聚合写完；派工后不轮询、不 sleep 等待，直接收尾交给下一轮唤醒。原因：每多一轮往返都在消耗全局上下文，单轮闭环才能把预算留给实质工作。
 - **信封瘦身（T-20261115110732，第 8 条）**：回执信封必填 `task/role/status/verdict/needs`；`sha256` 只写「N 个文件已改，hash 见卡」，不逐文件贴；单封 ≤40 行；不贴完整 diff/日志/测试清单；原始输出仅在 `status: blocked` 时贴且 ≤15 行，其余给结论与 `file:line`。原因：长信封挤占后续派工的上下文预算，换来的信息密度极低。
-- **门禁分 scope**：`global` 门禁是插件模板（不依赖 store，未初始化也能跑），`project` 门禁才落 `.agents/gates/`；项目可增不可减——不能 `rm`/`update` 全局门禁，禁用只能改契约 `gates.disabled.<id>` 写明理由（≥4 字）并 `flow gate rules --record` 留痕（T-20261114161527-02）。
+- **门禁分 scope**：`global` 门禁是插件模板（不依赖 store，未初始化也能跑），`project` 门禁才落 `.agents/gates/`；项目可增不可减——不能 `rm`/`update` 全局门禁，禁用只能改契约 `gates.disabled.<id>` 写明理由（≥4 字）并落配置审计（T-20261114161527-02）。
 
 ### 4.4 描述与契约同步
 
