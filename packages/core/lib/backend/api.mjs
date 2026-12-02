@@ -160,6 +160,10 @@ const REMOTE_MEMBERS = [
   'assertTaskUuid', 'taskMarker', 'markerUuidOf', 'bodyHasMarker', 'pingAdapter',
   'asRemoteError', 'classifyRemoteFailure',
   'submitTask', 'assertRemoteReachable', 'issueBodyOf', 'recordTaskRemote', 'markTaskSyncState',
+  /* M3（T-20261201233719）：项目 ↔ 远程仓绑定 + 薄卡提交。 */
+  'submitThinTask',
+  'normalizeRemoteBinding', 'readRemoteBinding', 'writeRemoteBinding', 'remoteBindingPath',
+  'bindRemote', 'unbindRemote', 'remoteBindingStatus', 'resolveRemoteOptions',
 ]
 
 /** 契约、初始化与只读聚合。 */

@@ -62,6 +62,34 @@ const TASK_DEFAULTS = {
 }
 
 /**
+ * 薄卡白名单（M3 / T-20261201233719，用户 2026-12-01 确认）。
+ *
+ * 为什么是「白名单」而不是「黑名单」：薄卡的全部意义是**不复制 issue 内容**。黑名单漏一个字段
+ * 就悄悄多存一份内容；白名单下新增字段必须显式加进来，用例还会断言字段集合**恰好等于**它
+ * （多一个键即红）。
+ *
+ * - 业务键：`id` 是卡号；`title`/`type` 是 issue 的**投影**（终端展示用，标记 projectedFrom）；
+ *   `remote`/`syncState` 是 issue 链接与同步态；`scope`/`acceptance` 是本地可达的卡片元数据
+ *   （issue 正文不一定带）；`source`/`stage` 是本地流程事实。
+ * - 系统键：`schema`/`status`/`owner`/`created_at`/`updated_at`。终态时间戳/撤销原因不列：
+ *   薄卡不走「建卡即 done/archived/cancelled」（状态机推进是后续 update，不是建卡形状）。
+ * - **不含** `notes`/`analysis`/`review`：那些内容是 issue 正文与评论，本地不存副本。
+ */
+export const REMOTE_THIN_CARD_KEYS = Object.freeze([
+  'schema', 'id', 'title', 'type', 'status', 'stage', 'owner',
+  'projectedFrom', 'remote', 'syncState', 'scope', 'acceptance', 'source',
+  'created_at', 'updated_at',
+])
+
+/** 就地裁剪成薄卡（只留白名单键）；`addTask({thin:true})` 写入前调用。 */
+function pruneToThinCard(record) {
+  for (const key of Object.keys(record)) {
+    if (REMOTE_THIN_CARD_KEYS.includes(key) === false) delete record[key]
+  }
+  return record
+}
+
+/**
  * Keys `addTask` accepts. `goal` is **not** one of them: it was merged into
  * `title`, so an unknown key is rejected instead of silently dropped (that
  * would swallow data). Legacy records still carry a `goal` key on disk — the
@@ -74,6 +102,8 @@ const TASK_CREATE_KEYS = Object.freeze([
   'cancelReason', 'cancelled_at', 'mergedInto', 'mount', 'analysis', 'review',
   // M1（T-20261129191458）：远程 issue 链接与同步态。
   'remote', 'syncState',
+  // M3（T-20261201233719）：薄卡的「这是远程投影」标记（create-only）。
+  'projectedFrom',
 ])
 
 /**
@@ -533,8 +563,11 @@ export function recordTaskVerification(root, contract, id, input) {
 
 // ------------------------------------- 远程 issue 链接（M1 / T-20261129191458）
 
-/** 同步态：pending（已排本地缓冲）/ linked（远端已有编号）/ failed（最后一次提交失败）。 */
-export const TASK_SYNC_STATES = Object.freeze(['pending', 'linked', 'failed'])
+/**
+ * 同步态：pending（历史态，离线缓冲已删除）/ linked（远端已有编号）/ failed（最后一次提交失败）/
+ * local-only（M3：显式 `--local` 降级为纯本地卡——有绑定但这次故意不建 issue）。
+ */
+export const TASK_SYNC_STATES = Object.freeze(['pending', 'linked', 'failed', 'local-only'])
 
 /** `remote` 形状校验（唯一写入口 recordTaskRemote 调用）。 */
 function normalizeTaskRemote(value) {
@@ -2025,6 +2058,12 @@ function validateTaskFields(record) {
       record.syncState = state
     }
   }
+  /* `projectedFrom`（M3 / T-20261201233719）：薄卡上的 `title`/`type` 是远程 issue 的**投影**
+     （只用于终端展示），内容真源仍是 issue。create-only：不在 TASK_UPDATABLE_KEYS 里，
+     所以会话不能事后把一张厚卡改标成「远程投影」。 */
+  if (record.projectedFrom !== undefined) {
+    if (record.projectedFrom !== 'remote') throw invalid('projectedFrom must be "remote"')
+  }
   // `veto` (P4) records an analysis rejection: `{by:'analysis', reason, at}`.
   // Updatable because a task created before the rejection gets it later; the
   // field is never cleared by an answer (the history must survive `modify`).
@@ -2177,8 +2216,13 @@ export function buildTask(input, ctx) {
     if (ctx.existingIds.has(input.id)) throw new FlowError('conflict', `task ${input.id} already exists`)
     record.id = input.id
   }
-  for (const [key, fallback] of Object.entries(TASK_DEFAULTS)) {
-    if (record[key] === undefined) record[key] = deepClone(fallback)
+  /* 薄卡（M3 / T-20261201233719）：内容归远程 issue，本地只存 GitHub 没有的那几样。
+     不套 TASK_DEFAULTS（notes/analysis/review 是厚卡字段）；identity/校验照旧，写入前
+     addTask 再按 REMOTE_THIN_CARD_KEYS 裁剪（validateTaskFields 会补默认键）。 */
+  if (ctx === null || typeof ctx !== 'object' || ctx.thin !== true) {
+    for (const [key, fallback] of Object.entries(TASK_DEFAULTS)) {
+      if (record[key] === undefined) record[key] = deepClone(fallback)
+    }
   }
   validateTaskFields(record)
   deriveTaskStatus(record, input)
@@ -2313,6 +2357,15 @@ export function taskIds(paths) {
 }
 
 /**
+ * 预览下一个任务 id（只读）：远程薄卡必须**先建 issue**（issue 正文里带卡号）再写卡，
+ * 所以要先算出 id。只读、不加锁；真写卡的唯一入口仍是 addTask（id 冲突会在那里报 conflict）。
+ */
+export function previewTaskId(root, contract) {
+  const c = normalizeContract(root, contract)
+  return nextTaskId(taskIds(storePaths(root, c)), new Date())
+}
+
+/**
  * Normalize a user-supplied parent argument (`task --parent` / `flow_task.parent`):
  * trim; `''`, `none`, `null` (case-insensitive) mean "root" → null. Anything
  * else is returned trimmed and still goes through REF_ID_RE + relation checks.
@@ -2398,8 +2451,32 @@ export function projectTaskStage(record) {
 }
 
 /** One task row: time (T-09) → parent (T-13) → type (T-15) → stage (task-60). */
+/**
+ * 薄卡读投影（M3 / T-20261201233719）：内容字段在 issue，本地没有——补空默认让读面与厚卡
+ * 同形（契约 TASK 形状仍成立），**只投影、不写回磁盘**。磁盘上仍然是白名单字段集合
+ * （用例按磁盘 JSON 断言，防止偷偷复制厚卡）。
+ */
+function projectThinCard(record) {
+  if (isPlainObject(record) === false || record.projectedFrom !== 'remote') return record
+  return {
+    ...record,
+    owner: typeof record.owner === 'string' ? record.owner : '',
+    notes: typeof record.notes === 'string' ? record.notes : '',
+    analysis: Array.isArray(record.analysis) ? record.analysis : [],
+    review: Array.isArray(record.review) ? record.review : [],
+    acceptance: Array.isArray(record.acceptance) ? record.acceptance : [],
+    checkpoints: Array.isArray(record.checkpoints) ? record.checkpoints : [],
+    commits: Array.isArray(record.commits) ? record.commits : [],
+    parent: record.parent === undefined ? null : record.parent,
+    scope: isPlainObject(record.scope) ? record.scope : { read: [], write: [], deny: [], allow: [], reason: '' },
+    cancelReason: typeof record.cancelReason === 'string' ? record.cancelReason : '',
+    cancelled_at: record.cancelled_at === undefined ? null : record.cancelled_at,
+    mergedInto: record.mergedInto === undefined ? null : record.mergedInto,
+  }
+}
+
 function projectTaskRecord(record, byId) {
-  return projectTaskStage(projectTaskType(projectTaskParent(projectTaskTimes(record), byId)))
+  return projectTaskStage(projectTaskType(projectTaskParent(projectTaskTimes(projectThinCard(record)), byId)))
 }
 
 /**
@@ -2488,7 +2565,8 @@ export function addTask(root, contract, input, options = {}) {
   const injectedDate = injected === undefined ? null : new Date(injected)
   const date = injectedDate !== null && Number.isFinite(injectedDate.getTime()) ? injectedDate : new Date()
   return withLock(root, c, (paths) => {
-    const record = buildTask(input, { existingIds: taskIds(paths), date })
+    const thin = options !== null && typeof options === 'object' && options.thin === true
+    const record = buildTask(input, { existingIds: taskIds(paths), date, thin })
     assertTaskParent(record, paths)
     warnTaskExperiment(record, paths)
     assertTargetFree(paths.tasks, record.id)
@@ -2531,6 +2609,9 @@ export function addTask(root, contract, input, options = {}) {
       }
       validateTaskFields(record)
     }
+    /* 薄卡裁剪：校验器会补 notes/scope/acceptance/checkpoints/commits/parent 等默认键，
+       薄卡只留白名单——否则「没偷偷复制厚卡」只是句口号。 */
+    if (thin) pruneToThinCard(record)
     writeJsonAtomic(join(paths.tasks, `${record.id}.json`), record)
     return record
   })

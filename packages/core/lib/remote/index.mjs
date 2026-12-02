@@ -18,10 +18,13 @@ import './github.mjs'
 import './local.mjs'
 
 import { FlowError } from '../util.mjs'
-import { recordTaskRemote, removeTask } from '../tasks/records.mjs'
+import { addTask, previewTaskId, recordTaskRemote, removeTask } from '../tasks/records.mjs'
 import { RemoteError, asRemoteError, createAdapterFor, pingAdapter } from './adapter.mjs'
+import { resolveRemoteOptions } from './binding.mjs'
 
 export * from './adapter.mjs'
+// M3（T-20261201233719）：项目 ↔ 远程仓绑定（.agents/flow/remote.json）。
+export * from './binding.mjs'
 // M2-lite（T-20261129212045）：issue ↔ 任务卡漂移检查（只报告，不改卡）。
 export * from './issue-drift.mjs'
 
@@ -170,6 +173,84 @@ export function submitTask(root, contract, record, options = {}) {
     throw new RemoteError(
       'io',
       '远程 issue #' + String(number) + ' 已创建但写任务卡失败（' + (closed ? '已关闭该 issue' : '关闭 issue 也失败，需人工处理') + '）：' + detail,
+      { provider: location.provider },
+    )
+  }
+}
+
+/**
+ * `task add`（有绑定/--remote）的「先建 issue、再写薄卡」单一入口
+ * （M3 / T-20261201233719，用户 2026-12-01 确认的薄卡模型）。
+ *
+ * 与 {@link submitTask} 的区别：那边是「先写厚卡再建 issue」，且卡里带 notes/analysis/review；
+ * 这里**内容归 issue**，本地只写白名单里的那几样（title/type 是投影，标记 projectedFrom）。
+ *
+ * 顺序（id 必须先有，因为 issue 正文带卡号）：
+ *   1. `previewTaskId` 算下一个卡号（只读）；
+ *   2. createIssue（body = 任务正文 + 元信息，labels 取绑定）；
+ *   3. `addTask({...thin:true})` 写薄卡——校验仍走 validateTaskFields，写入前按白名单裁剪。
+ *
+ * 失败语义与 submitTask 一致：建 issue 失败 → 本地零残留（还没写任何东西）；写卡失败 →
+ * 关闭刚建的 issue 并留评论（绝不留孤儿）。
+ *
+ * @returns {{remote: object, url: string, task: string, card: object}}
+ */
+export function submitThinTask(root, contract, input, options = {}) {
+  const adapterOptions = resolveRemoteOptions(root, contract, options)
+  const adapter = createAdapterFor(root, { ...adapterOptions, contract })
+  const location = locationOf(adapter)
+  const explicitId = typeof input?.id === 'string' ? input.id.trim() : ''
+  const id = explicitId !== '' ? explicitId : previewTaskId(root, contract)
+  const draft = {
+    id,
+    title: typeof input?.title === 'string' ? input.title : '',
+    type: typeof input?.type === 'string' ? input.type : '',
+    stage: typeof input?.stage === 'string' ? input.stage : 'created',
+    notes: typeof input?.notes === 'string' ? input.notes : '',
+  }
+  const payload = {
+    title: draft.title,
+    body: issueBodyOf(draft),
+    labels: Array.isArray(adapterOptions.labels) ? adapterOptions.labels : [],
+    assignee: null,
+  }
+
+  let created
+  try {
+    created = adapter.createIssue(payload)
+  } catch (error) {
+    const remote = asRemoteError(error, { provider: location.provider })
+    throw new RemoteError(remote.kind, NEEDS_ONLINE_MESSAGE + ' ' + remote.message, { provider: location.provider })
+  }
+
+  const number = Number(created?.number)
+  if (Number.isInteger(number) === false || number <= 0) {
+    throw new RemoteError('io', NEEDS_ONLINE_MESSAGE + ' 远程返回的 issue 编号非法：' + JSON.stringify(created?.number), {
+      provider: location.provider,
+    })
+  }
+
+  const remote = { provider: location.provider, owner: location.owner, repo: location.repo, number }
+  const cardInput = {
+    id,
+    title: draft.title,
+    type: draft.type,
+    remote,
+    syncState: 'linked',
+    projectedFrom: 'remote',
+  }
+  for (const key of ['stage', 'status', 'owner', 'scope', 'acceptance', 'source']) {
+    if (input?.[key] !== undefined) cardInput[key] = input[key]
+  }
+  try {
+    const record = addTask(root, contract, cardInput, { thin: true })
+    return { remote, url: typeof created?.url === 'string' ? created.url : '', task: record.id, card: record }
+  } catch (error) {
+    const closed = closeOrphanIssue(adapter, created, id, error)
+    const detail = error !== null && typeof error === 'object' && typeof error.message === 'string' ? error.message : String(error)
+    throw new RemoteError(
+      'io',
+      '远程 issue #' + String(number) + ' 已创建但写薄卡失败（' + (closed ? '已关闭该 issue' : '关闭 issue 也失败，需人工处理') + '）：' + detail,
       { provider: location.provider },
     )
   }
