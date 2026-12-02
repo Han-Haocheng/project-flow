@@ -1141,6 +1141,8 @@ const WORKTREE_VIEW = obj(
     merged_at: maybe(str()),
     merge_commit: maybe(str()),
     removed_at: maybe(str()),
+    /* T-20261202120340-02：目录缺失被回收时写入的审计原因（如 directory-missing）。 */
+    reason: maybe(str()),
     present: maybe(bool()),
     ahead: maybe(int()),
     dirty: maybe(bool()),
@@ -1160,7 +1162,7 @@ const WORKTREE_VIEW = obj(
     updated: maybe(bool()),
   },
   {
-    optional: ['card', 'merged_at', 'merge_commit', 'removed_at', 'present', 'ahead', 'dirty', 'taskStatus', 'reused', 'removed', 'branchDeleted', 'alreadyRemoved', 'gates', 'cards', 'unmerged', 'cardDone', 'adopted', 'alreadyRegistered', 'updated'],
+    optional: ['card', 'merged_at', 'merge_commit', 'removed_at', 'reason', 'present', 'ahead', 'dirty', 'taskStatus', 'reused', 'removed', 'branchDeleted', 'alreadyRemoved', 'gates', 'cards', 'unmerged', 'cardDone', 'adopted', 'alreadyRegistered', 'updated'],
   },
 )
 
@@ -1171,8 +1173,9 @@ const WORKTREE_GC = obj({
     obj({
       name: str(),
       status: enumOf(['active', 'merged', 'removed']),
-      // 'merged'（已合流线）与 'card-done'（卡全 done 的活线）分开，不混进 stale。
-      reason: enumOf(['merged', 'card-done']),
+      // 'merged'（已合流线）/ 'card-done'（卡全 done 的活线）/ 'directory-missing'（树已没、只收登记）
+      // 分开列，不混进 stale（T-20261202120340-02）。
+      reason: enumOf(['merged', 'card-done', 'directory-missing']),
       branch: str(),
       path: str(),
       ahead: int(),
@@ -1180,7 +1183,12 @@ const WORKTREE_GC = obj({
       cards: arr(str()),
     }),
   ),
-  cleaned: arr(obj({ name: str(), status: enumOf(['active', 'merged', 'removed']), removed: bool() })),
+  cleaned: arr(
+    obj(
+      { name: str(), status: enumOf(['active', 'merged', 'removed']), removed: bool(), reason: maybe(str()) },
+      { optional: ['reason'] },
+    ),
+  ),
   skipped: arr(obj({ name: str(), reason: str(), detail: maybe(str()) }, { optional: ['detail'] })),
 })
 

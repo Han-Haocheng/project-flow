@@ -228,7 +228,10 @@ function reactivateRecord(record, card) {
   const cardsChanged = JSON.stringify(cards) !== cardsBefore
   const statusChanged = record.status !== 'active'
   if (cardsChanged === false && statusChanged === false) return null
-  return { ...record, status: 'active', cards }
+  /* 重新激活时丢掉上一次回收的审计原因：reason 只属于 removed 记录。 */
+  const next = { ...record, status: 'active', cards }
+  delete next.reason
+  return next
 }
 
 /**
@@ -466,8 +469,9 @@ function inspectWorktrees(mainRoot) {
   return manifest.worktrees.map((record) => {
     const branch = live.get(record.branch)
     const present = branch !== undefined && existsSync(record.path)
-    /* ahead 与 status 无关：merged 线合并后再提交也会 >0（那种线不能回收）。 */
-    const ahead = present ? aheadCount(mainRoot, record.branch) : 0
+    /* ahead 与 status/present 无关：merged 线合并后再提交也会 >0（那种线不能回收）；
+       目录缺失但分支还在时也要能看出「有未合流提交」（T-20261202120340-02）。 */
+    const ahead = aheadCount(mainRoot, record.branch)
     const dirty = present ? porcelainDirty(record.path).length > 0 : false
     return { ...record, present, ahead, dirty, cards: cardsOf(record), unmerged: ahead > 0 }
   })
@@ -505,6 +509,10 @@ function cardsDone(item, cardStates) {
  *  merged 线单独可回收（合流完成），在 gcCandidate 里以 reason='merged' 单列，不混进 stale。 */
 function gcSkipReason(item, cardStates) {
   if (item.status === 'removed') return 'removed'
+  /* 目录缺失（T-20261202120340-02）：有未合流提交只提示、不改登记；否则进候选，
+     由 gcWorktrees 把登记收成 removed。目录仍在但不是活树（分支缺失/未挂）一律不动，
+     不允许清掉目录仍在的条目。 */
+  if (existsSync(item.path) === false) return item.ahead > 0 ? 'unmerged' : ''
   if (item.present === false) return 'absent'
   if (item.ahead > 0) return 'unmerged'
   if (item.dirty) return 'dirty'
@@ -520,8 +528,9 @@ function gcCandidate(item) {
   return {
     name: item.name,
     status: item.status,
-    /* merged 线（合流完成）与活线（卡全 done）在输出里分开，别混成一类。 */
-    reason: item.status === 'merged' ? 'merged' : 'card-done',
+    /* merged（合流完成）/ card-done（活线卡全 done）/ directory-missing（树已没、只剩登记）。 */
+    reason:
+      existsSync(item.path) === false ? 'directory-missing' : item.status === 'merged' ? 'merged' : 'card-done',
     branch: item.branch,
     path: item.path,
     ahead: item.ahead,
@@ -530,13 +539,27 @@ function gcCandidate(item) {
   }
 }
 
+/** 目录已缺失的幽灵登记：只收状态，不碰任何树（T-20261202120340-02）。 */
+function markRecordRemoved(mainRoot, name, reason) {
+  const manifest = readManifest(mainRoot)
+  const current = recordOf(manifest, name)
+  if (current === null) return null
+  if (current.status === 'removed') return current
+  const next = { ...current, status: 'removed', removed_at: formatIso(), reason }
+  upsertRecord(manifest, next)
+  writeManifest(mainRoot, manifest)
+  return next
+}
+
 /**
  * T-20261115195135-02：`flow worktree gc [--dry-run]`。
  *
  * 回收「线已 merge」或「卡全部 done」且 **clean、ahead=0** 的树；分支保留为证据。
  * - 幂等：第二次运行只会看到 removed 记录，不再动任何树；
  * - `--dry-run` 只返回待清理清单（candidates），零写入；
- * - 跳过 dirty 与 ahead>0（有未合流提交）——回收不能丢掉未合流的提交。
+ * - 跳过 dirty 与 ahead>0（有未合流提交）——回收不能丢掉未合流的提交；
+ * - 目录缺失且无未合流提交的登记：只把登记收成 removed + reason=directory-missing，
+ *   有未合流提交的仍只提示、一个字都不改（T-20261202120340-02）。
  */
 export function gcWorktrees(root, options = {}) {
   const mainRoot = assertMainRoot(root)
@@ -553,6 +576,16 @@ export function gcWorktrees(root, options = {}) {
     }
     candidates.push(gcCandidate(item))
     if (dryRun) continue
+    /* 目录已缺失：没有树可删，只把登记收成 removed（审计 reason 落盘）。 */
+    if (existsSync(item.path) === false) {
+      try {
+        markRecordRemoved(mainRoot, item.name, 'directory-missing')
+        cleaned.push({ name: item.name, status: 'removed', removed: false, reason: 'directory-missing' })
+      } catch (error) {
+        skipped.push({ name: item.name, reason: 'remove-failed', detail: String(error?.message ?? error) })
+      }
+      continue
+    }
     try {
       const result = removeWorktree(mainRoot, { name: item.name })
       cleaned.push({ name: item.name, status: item.status, removed: result.removed })
