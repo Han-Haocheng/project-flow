@@ -176,6 +176,31 @@ export function createLocalAdapter(config = {}) {
       })
     },
 
+    /* M4（T-20261202131547）：评论读投影与 github 同构——分析评论 / 人工验证标记都从这里读。 */
+    listIssueComments({ number } = {}) {
+      const paths = storePaths(root, contract)
+      const record = readOne(paths, number)
+      const comments = Array.isArray(record.comments) ? record.comments : []
+      return comments.map((item) => ({
+        id: Number(item.id),
+        body: String(item.body ?? ''),
+        createdAt: textOf(item.createdAt),
+      }))
+    },
+
+    /* 本地伪 issue 没有标签体系：打标签是 no-op（返回空数组，不假装打上了）。 */
+    addLabels() {
+      return []
+    },
+
+    /**
+     * 本地没有 CI：checks 结论恒 pending（fail-closed）。
+     * 假绿会让「审查完成」在本地模式下变成空校验，正是 M4 要避免的。
+     */
+    getChecks() {
+      return { conclusion: 'pending', total: 0, completed: 0, unsupported: true }
+    },
+
     closeIssue({ number } = {}) {
       return withLock(root, contract, (paths) => {
         const current = readOne(paths, number)

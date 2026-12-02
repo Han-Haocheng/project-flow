@@ -239,7 +239,8 @@ export function submitThinTask(root, contract, input, options = {}) {
     syncState: 'linked',
     projectedFrom: 'remote',
   }
-  for (const key of ['stage', 'status', 'owner', 'scope', 'acceptance', 'source']) {
+  /* M4（T-20261202131547）：`reviewMode` 也随薄卡落盘（人显式声明的审查方式）。 */
+  for (const key of ['stage', 'status', 'owner', 'scope', 'acceptance', 'source', 'reviewMode']) {
     if (input?.[key] !== undefined) cardInput[key] = input[key]
   }
   try {

@@ -25,6 +25,8 @@ import {
 } from '../store/records.mjs'
 import { heartbeatStatus, readHeartbeatSection } from '../heartbeats/records.mjs'
 import { STAGE_IDS, assertRoleTransition, assertTransition, legacyStageFromStatus, stageToStatus } from '../stage.mjs'
+/* M4（T-20261202131547）：审查方式的可选值只从派生模块取，别在这里再抄一份枚举。 */
+import { REVIEW_MODES } from './stage-derive.mjs'
 
 /** 由 core 注入的跨域能力（描述门）。 */
 /** Task ids: legacy `T-YYYYMMDD-NN` or the timestamp form `T-YYYYMMDDHHMMSS[-NN]` (T-08 B1). */
@@ -78,6 +80,9 @@ const TASK_DEFAULTS = {
 export const REMOTE_THIN_CARD_KEYS = Object.freeze([
   'schema', 'id', 'title', 'type', 'status', 'stage', 'owner',
   'projectedFrom', 'remote', 'syncState', 'scope', 'acceptance', 'source',
+  // M4（T-20261202131547）：审查方式声明 + 最近一次同步到的远端事实快照（派生阶段的唯一输入）。
+  // 仍然不含 notes/analysis/review：那些内容在 issue（正文 + 评论区），本地不存副本。
+  'reviewMode', 'lastKnown',
   'created_at', 'updated_at',
 ])
 
@@ -85,6 +90,23 @@ export const REMOTE_THIN_CARD_KEYS = Object.freeze([
 function pruneToThinCard(record) {
   for (const key of Object.keys(record)) {
     if (REMOTE_THIN_CARD_KEYS.includes(key) === false) delete record[key]
+  }
+  return record
+}
+
+/**
+ * 薄卡**更新后**的「保持薄」（M4 / T-20261202131547）：`validateTaskFields` 会给每条记录补
+ * notes/parent/checkpoints/commits 这类空默认键，更新一次就足以让薄卡重新长出厚卡的形状。
+ * 这里在写盘前把白名单外的**空值**裁掉；非空的系统事实（撤销原因、终态时间戳、验收回执）
+ * 保留——那些是审计，不是 issue 内容的副本。
+ */
+function pruneThinDefaults(record) {
+  if (isPlainObject(record) === false || record.projectedFrom !== 'remote') return record
+  for (const key of Object.keys(record)) {
+    if (REMOTE_THIN_CARD_KEYS.includes(key)) continue
+    const value = record[key]
+    const empty = value === undefined || value === null || value === '' || (Array.isArray(value) && value.length === 0)
+    if (empty) delete record[key]
   }
   return record
 }
@@ -104,6 +126,8 @@ const TASK_CREATE_KEYS = Object.freeze([
   'remote', 'syncState',
   // M3（T-20261201233719）：薄卡的「这是远程投影」标记（create-only）。
   'projectedFrom',
+  // M4（T-20261202131547）：审查方式 + 远端事实快照（薄卡派生阶段的输入）。
+  'reviewMode', 'lastKnown',
 ])
 
 /**
@@ -144,6 +168,9 @@ const TASK_UPDATABLE_KEYS = Object.freeze([
      `syncState` 只由 `recordTaskRemote`/`markTaskSyncState` 写。写路径是 core 的单一
      写者；CLI 没有对应参数、工具白名单也没有它们，所以会话不能手写「我已经同步过了」。 */
   'remote', 'syncState',
+  /* M4（T-20261202131547）：`reviewMode` 可由人显式声明（task add --review），`lastKnown`
+     只由 stage-sync 写；会话不能手写「我已经同步过了」。 */
+  'reviewMode', 'lastKnown',
 ])
 
 /**
@@ -565,11 +592,60 @@ export function recordTaskVerification(root, contract, id, input) {
 
 /**
  * 同步态：pending（历史态，离线缓冲已删除）/ linked（远端已有编号）/ failed（最后一次提交失败）/
- * local-only（M3：显式 `--local` 降级为纯本地卡——有绑定但这次故意不建 issue）。
+ * local-only（M3：显式 `--local` 降级为纯本地卡——有绑定但这次故意不建 issue）/
+ * closed（M4：薄卡已收口——PR merged 且 done 校验通过；薄卡没有 stage，收口事实就记在这里）。
  */
-export const TASK_SYNC_STATES = Object.freeze(['pending', 'linked', 'failed', 'local-only'])
+export const TASK_SYNC_STATES = Object.freeze(['pending', 'linked', 'failed', 'local-only', 'closed'])
 
-/** `remote` 形状校验（唯一写入口 recordTaskRemote 调用）。 */
+/** `remote.pr` 形状校验（M4：关联 PR 的投影，由 stage-sync 写）。 */
+function normalizeTaskRemotePr(value) {
+  if (isPlainObject(value) === false) throw invalid('remote.pr must be an object {number, state, checksConclusion, mergedAt}')
+  const number = Number(value.number)
+  if (Number.isInteger(number) === false || number < 1) throw invalid('remote.pr.number must be a positive integer')
+  const mergedAt = value.mergedAt === undefined || value.mergedAt === null || String(value.mergedAt).trim() === '' ? null : requireText(value.mergedAt, 'remote.pr.mergedAt')
+  return {
+    number,
+    state: optionalText(value.state, 'remote.pr.state', '').trim().toLowerCase(),
+    checksConclusion: optionalText(value.checksConclusion, 'remote.pr.checksConclusion', '').trim().toLowerCase(),
+    mergedAt,
+  }
+}
+
+/**
+ * `lastKnown` 形状校验（M4）：最近一次同步到的远端事实快照。
+ *
+ * 字段口径与 `lib/tasks/stage-derive.mjs` 的 factsOf 一一对应：
+ *   issueState（open|closed）、prState、mergedAt、syncedAt、hasAnalysisComment、
+ *   checksConclusion、manualReview {verdict: pass|fail, at}。
+ * 缺省值不是「假绿」：没同步过就是空快照，派生 created。
+ */
+function normalizeTaskLastKnown(value) {
+  if (isPlainObject(value) === false) throw invalid('lastKnown must be an object')
+  const known = {
+    issueState: optionalText(value.issueState, 'lastKnown.issueState', '').trim().toLowerCase(),
+    prState: optionalText(value.prState, 'lastKnown.prState', '').trim().toLowerCase(),
+    mergedAt: value.mergedAt === undefined || value.mergedAt === null || String(value.mergedAt).trim() === '' ? null : requireText(value.mergedAt, 'lastKnown.mergedAt'),
+    syncedAt: optionalText(value.syncedAt, 'lastKnown.syncedAt', '').trim(),
+    hasAnalysisComment: value.hasAnalysisComment === true,
+    checksConclusion: optionalText(value.checksConclusion, 'lastKnown.checksConclusion', '').trim().toLowerCase(),
+    manualReview: null,
+  }
+  if (value.manualReview !== undefined && value.manualReview !== null) {
+    if (isPlainObject(value.manualReview) === false) throw invalid('lastKnown.manualReview must be an object or null')
+    const verdict = optionalText(value.manualReview.verdict, 'lastKnown.manualReview.verdict', '').trim().toLowerCase()
+    if (verdict !== 'pass' && verdict !== 'fail') throw invalid("lastKnown.manualReview.verdict must be 'pass' or 'fail'")
+    known.manualReview = { verdict, at: optionalText(value.manualReview.at, 'lastKnown.manualReview.at', '').trim() }
+  }
+  return known
+}
+
+/**
+ * `remote` 形状校验（唯一写入口 recordTaskRemote 调用）。
+ *
+ * M4（T-20261202131547）：薄卡的 `remote` 除了 issue 链接（provider/owner/repo/number），
+ * 再挂两样远端投影——`issue`（显式化的 issue 编号）与 `pr`（关联 PR：编号/状态/checks 结论/
+ * 合并时间）。两者都由 stage-sync 写，签名里没有 CLI 参数，会话不能手改。
+ */
 function normalizeTaskRemote(value) {
   if (isPlainObject(value) === false) throw invalid('remote must be an object {provider, owner, repo, number}')
   const provider = requireText(value.provider, 'remote.provider')
@@ -578,7 +654,13 @@ function normalizeTaskRemote(value) {
   if (Number.isInteger(value.number) === false || value.number < 1) {
     throw invalid('remote.number must be a positive integer')
   }
-  return { provider, owner, repo, number: value.number }
+  const link = { provider, owner, repo, number: value.number }
+  if (value.issue !== undefined && value.issue !== null) {
+    if (Number.isInteger(value.issue) === false || value.issue < 1) throw invalid('remote.issue must be a positive integer')
+    link.issue = value.issue
+  }
+  if (value.pr !== undefined && value.pr !== null) link.pr = normalizeTaskRemotePr(value.pr)
+  return link
 }
 
 /**
@@ -2064,6 +2146,21 @@ function validateTaskFields(record) {
   if (record.projectedFrom !== undefined) {
     if (record.projectedFrom !== 'remote') throw invalid('projectedFrom must be "remote"')
   }
+  /* `reviewMode`（M4 / T-20261202131547）：审查方式由**人**显式声明（缺省 remote），
+     不按验收条目的关键词猜——真机/设备类验证只能人工做，判据必须是人写下来的。 */
+  if (record.reviewMode !== undefined) {
+    if (record.reviewMode === null) record.reviewMode = null
+    else {
+      const mode = typeof record.reviewMode === 'string' ? record.reviewMode.trim().toLowerCase() : ''
+      if (REVIEW_MODES.includes(mode) === false) throw invalid('reviewMode must be one of ' + REVIEW_MODES.join(', '))
+      record.reviewMode = mode
+    }
+  }
+  /* `lastKnown`（M4）：最近一次同步到的远端事实快照，是派生阶段的**唯一**输入。
+     只由 stage-sync 写；缺省 = 还没同步过（派生 created，不猜）。 */
+  if (record.lastKnown !== undefined) {
+    record.lastKnown = record.lastKnown === null ? null : normalizeTaskLastKnown(record.lastKnown)
+  }
   // `veto` (P4) records an analysis rejection: `{by:'analysis', reason, at}`.
   // Updatable because a task created before the rejection gets it later; the
   // field is never cleared by an answer (the history must survive `modify`).
@@ -2347,6 +2444,11 @@ export function applyTaskPatch(record, patch) {
   if (legacyType) delete next.type
   validateTaskFields(next)
   if (legacyType) next.type = record.type
+  /* M4（T-20261202131547）：薄卡的阶段由 GitHub 事实派生，**不接受手写 stage**——否则「派生」
+     就是口号，九段状态机会在薄卡上复活。厚卡（非远程投影）一行不动。 */
+  if (next.projectedFrom === 'remote' && Object.hasOwn(patch, 'stage') && patch.stage !== record.stage) {
+    throw invalid('薄卡的 stage 由 GitHub 事实派生，不能手写：用 flow task sync 刷新事实、flow task done 收口')
+  }
   deriveTaskStatus(next, patch)
   next.updated_at = formatIso()
   return next
@@ -2917,6 +3019,8 @@ function openTaskDecisionIds(root, contract, taskId) {
         isPlainObject(options) && typeof options.artifactGate === 'string' ? options.artifactGate : ''
       assertArtifactHandoff(next, { source, from, to, noArtifact, artifactGate }, root)
     }
+    /* M4：薄卡更新后同样保持薄（裁掉白名单外的空默认值），否则一次 sync 就把厚卡形状长回来。 */
+    if (isPlainObject(next) && next.projectedFrom === 'remote') pruneThinDefaults(next)
     writeJsonAtomic(join(paths.tasks, `${next.id}.json`), next)
     /* 父卡进入终态时，在同一把写锁内收口它的空子卡（T-20261112151422 / M3）。
        不能递归调 updateTask/archiveNoiseTasks：withLock 不可重入（store/contract.mjs

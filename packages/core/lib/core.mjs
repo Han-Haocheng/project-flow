@@ -89,6 +89,21 @@ export {
   REMOTE_THIN_CARD_KEYS,
   previewTaskId,
 } from './tasks/records.mjs'
+/* M4（T-20261202131547）：阶段由 GitHub 事实派生。派生是纯函数（事实 → 阶段 + 待审项），
+   同步/评论/人工验证这三个动作经 adapter 写远端并刷新 lastKnown——core 只转发，不选 provider。 */
+export {
+  DERIVED_STAGES,
+  REVIEW_MODES,
+  deriveStage,
+  derivedViewOf,
+  doneGateOf,
+  factsOf,
+  manualReviewOfComments,
+  normalizeChecksConclusion,
+  normalizeReviewMode,
+  reviewPendingOf,
+} from './tasks/stage-derive.mjs'
+export { manualReviewTaskRemote, noteTaskRemote, remoteLinkOf, syncTaskRemote } from './tasks/stage-sync.mjs'
 export {
   HEARTBEAT_SCHEMA,
   HEARTBEAT_STALE_SECONDS,
