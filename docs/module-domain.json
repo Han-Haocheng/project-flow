@@ -474,9 +474,10 @@
         "test/t-20261112-tool-output-e2e.test.mjs",
         "test/t-20261112-tool-output-render.test.mjs",
         "test/t-20261113-acceptance-exec.test.mjs",
-        "test/t-20261201233926-task-prune.test.mjs"
+        "test/t-20261201233926-task-prune.test.mjs",
+        "test/t-20261202131547-stage-derive.test.mjs"
       ],
-      "semantics": "任务模块：任务 CRUD、九阶段状态机、捕获、子任务、团队板对账。"
+      "semantics": "任务模块：任务 CRUD、九阶段状态机（厚卡）/ 由 GitHub 事实派生六阶段（薄卡，M4）、捕获、子任务、团队板对账。"
     },
     "decisions": {
       "title": "决策模块（决策台账 / 否决 / 命令解析）",

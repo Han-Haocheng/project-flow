@@ -133,6 +133,16 @@ const TASK_MEMBERS = ['appendTaskAnalysis', 'appendTaskReview', 'openTaskDecisio
   'archiveTasks', 'pruneTasks', 'sweepUtteranceTasks', 'releaseDeadSessionTasks',
   'normalizeTaskFormat', 'normalizeOwnerInput', 'normalizeParentInput', 'taskRevisionOf',
   'queueDispatch', 'ackDispatch', 'closeDispatch', 'listDispatches', 'releaseTask',
+  /* M4（T-20261202131547）：薄卡阶段派生与远端事实同步（adapter 由调用方注入）。 */
+  'syncTaskRemote', 'noteTaskRemote', 'manualReviewTaskRemote',
+  /* 薄卡收口写的是同步态而不是 stage（M4）：这两个写入口必须能从 CLI 到达。 */
+  'markTaskSyncState', 'recordTaskRemote',
+]
+/* M4（T-20261202131547）：阶段派生是**纯函数**（record → 阶段/待审项/收口门），
+   不带 root/contract；单列一个命名空间，CLI 与插件共用同一份实现，不各抄一遍规则。 */
+const DERIVE_MEMBERS = [
+  'deriveStage', 'derivedViewOf', 'doneGateOf', 'factsOf',
+  'normalizeChecksConclusion', 'normalizeReviewMode', 'reviewPendingOf',
 ]
 const GATE_MEMBERS = ['listGates', 'getGate', 'listGateRuns', 'addGate', 'updateGate', 'removeGate', 'runGate', 'runGatesByPhase']
 const EXPERIMENT_MEMBERS = [
@@ -187,6 +197,9 @@ export const tasks = Object.freeze({
 /** 多步写 saga 的补偿扫描（域模块自带，不依赖 core 加载）。 */
 export const intents = Object.freeze({ recoverIntents, listIntents })
 
+/** 阶段派生（M4）：薄卡的阶段/待审项/收口门全从这里取。 */
+export const derive = Object.freeze(members(DERIVE_MEMBERS))
+
 /** 门禁域：定义/运行/日志（runGate 的步骤执行在锁外，只有日志写取锁）。 */
 export const gates = Object.freeze(members(GATE_MEMBERS))
 
@@ -226,4 +239,4 @@ export const DESCRIPTION_ENFORCE_MODES = DESCRIPTION_ENFORCE_MODES_VALUE
 export const TASK_TYPES = TASK_TYPES_VALUE
 
 /** 合并视图：命名空间与本地变量重名的文件（如 misc 的 `let tasks`）用 `api.tasks.x` 访问。 */
-export const api = Object.freeze({ contract, warnings, tasks, intents, gates, experiments, decisions, heartbeats, description, checks, runner, remote })
+export const api = Object.freeze({ contract, warnings, tasks, intents, gates, experiments, decisions, heartbeats, description, checks, runner, remote, derive })

@@ -7,6 +7,8 @@
  *
  * 判定口径（用户 2026-11-29 定的 M2-lite 范围）：
  *   - 范围：`status` 不是 `done`/`cancelled`、且卡上有 `remote{number}` 的任务；
+ *     薄卡（`projectedFrom:remote`）改按**派生阶段**判：派生 done（PR merged）或 cancelled（issue closed
+ *     且无 PR）的卡同样不在范围内——否则每张正常撤销/完成的薄卡都会被报成 state 漂移；
  *   - 远程 `state === 'closed'` 而本地未 done → `field:'state'` 漂移；
  *   - 远程与本地标题不同 → `field:'title'` 漂移（远程标题为空时跳过，不拿空串当差异）；
  *   - 远程读不到（离线/凭据/不存在）→ 记进 `errors`（带 `RemoteError.kind`），
@@ -16,6 +18,8 @@
 import { isPlainObject } from '../util.mjs'
 import { asRemoteError, createAdapterFor } from './adapter.mjs'
 import { listTasks } from '../tasks/records.mjs'
+/* M4（T-20261202131547）：薄卡的阶段是派生的，漂移范围必须按派生阶段判，不按本地 status 猜。 */
+import { deriveStage, factsOf } from '../tasks/stage-derive.mjs'
 
 /** 不参与漂移检查的本地 status：这两类已经终结，远程状态不再有判决意义。 */
 export const ISSUE_DRIFT_SKIP_STATUSES = Object.freeze(['done', 'cancelled'])
@@ -63,7 +67,9 @@ export function checkIssueDrift(root, contract, options = {}) {
     const link = remoteLinkOf(record)
     if (link === null) continue
     const id = String(record?.id ?? '')
-    scanned += 1
+    /* M4：薄卡的终结态是派生出来的（issue closed 且无 PR = cancelled、PR merged = done）。
+       这两类不再有判决意义；厚卡仍按本地 status 判（九段状态机一字不动）。 */
+    const thin = record?.projectedFrom === 'remote' && isPlainObject(record?.remote)
 
     let issue
     try {
@@ -72,10 +78,17 @@ export function checkIssueDrift(root, contract, options = {}) {
     } catch (error) {
       const remote = asRemoteError(error, { provider: link.provider })
       errors.push({ id, number: link.number, kind: remote.kind, message: remote.message })
+      scanned += 1
       continue
     }
 
     const remoteState = textOf(issue?.state).toLowerCase()
+    if (thin) {
+      const known = isPlainObject(record?.lastKnown) ? record.lastKnown : {}
+      const derived = deriveStage(factsOf({ ...record, lastKnown: { ...known, issueState: remoteState } }))
+      if (derived === 'done' || derived === 'cancelled') continue
+    }
+    scanned += 1
     const remoteTitle = textOf(issue?.title)
     const localTitle = textOf(record?.title)
     if (remoteState === 'closed' && status !== 'done') {

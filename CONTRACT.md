@@ -934,6 +934,35 @@ reject 后写 `[needs-human]` 并停止自动重试。reviewer 结束但卡仍�
   `assertTransition` 已用于子任务更新（`packages/dsh-plugin/tools/subtasks.mjs`）；CLI 的 `--stage` 仍不校验边
   （操作员通道，见 §5.1），插件/工具侧的阶段推进按边表校验。
 
+#### 3.2.2 薄卡阶段派生（M4 / T-20261202131547）
+
+`projectedFrom: 'remote'` 的**薄卡不自维护九段状态机**：它的阶段是 **GitHub 事实的函数**（issue
+状态、issue 评论、关联 PR、PR checks、PR merged），由纯函数
+`packages/core/lib/tasks/stage-derive.mjs` 派生，取值只有六种：
+
+| 派生阶段 | 事实 |
+|---|---|
+| `created` | issue open、无分析评论 |
+| `analyzing` | issue open、有分析评论（issue 评论区任意一条即算） |
+| `implementing` | 关联 PR 未合并、checks 未全完成 |
+| `reviewing` | PR 未合并、checks 已结束/失败/有 review 请求 |
+| `done` | PR merged（**最高优先级**：issue 仍 open 也是 done） |
+| `cancelled` | issue closed **且**无关联 PR |
+
+- **事实来源**：`remote.pr{number,state,checksConclusion,mergedAt}` + `lastKnown{issueState,prState,
+  mergedAt,syncedAt,hasAnalysisComment,checksConclusion,manualReview}` + `reviewMode`。派生**不联网**；
+  刷新事实是显式动作 `flow task sync <id>|--all`（adapter 拉取，离线保持上一次快照且不写盘）。
+- **合并只认 merged 布尔**（`mergedAt` 是否有值），不按 `state=closed` 推断——「关掉没合」的 PR 不算完成。
+- **审查两类**：`reviewMode: remote|manual|both`（缺省 `remote`，由**人**显式声明，不按验收条目关键词猜）。
+  `reviewing` 下派生待审项 `reviewPending: [remote, manual]`：remote = checks 未绿/有待 review；
+  manual = 声明含 manual 且 PR 评论里**最后一条** `flow:manual-review=pass|fail` 不是 pass。
+  两者都清空才算审查完成，但阶段仍由 PR merged 决定 done。
+- **不手写 stage**：core 拒绝给薄卡写 `stage`（`task update --stage` → `invalid`），否则九段状态机会
+  在薄卡上复活。收口事实记 `syncState='closed'`（`flow task done` 通过后写）。
+- **收口门**（`flow task done`）：必须能在线核对远端、PR merged、`reviewMode` 含 manual 时人工验证为
+  pass；任一不满足 `exit 4` 且卡一字不动。
+- **老厚卡不变**：没有 `projectedFrom: 'remote'` 的记录继续走 §3.2.1 的九段状态机，行为一字不改。
+
 ### 3.3 门禁 `gates/<slug>.json`
 
 ```jsonc
