@@ -33,6 +33,7 @@ export const USAGE = `project-flow CLI（schema 2）
   remote status                 打印绑定信息 + 已链接/本地任务计数（排除 archived/cancelled）
   new <title> | done <id> | list   simple 模式最简流程（卡 + worktree + 合流）
   status    项目名、契约源、远程绑定、实验/任务/门禁/决策计数与最近记录（--no-health 跳过健康聚合）
+  contract                  导出 --json 契约（信封/退出码/记录形状/命令表）与阶段表/角色表（插件只经 CLI 读）
   backup [--keep N]          给 .agents 台账拍本地快照（默认保留 5 份，存到 .agents-backups/）
   doctor [--stale-hours N]   台账体检：契约/记录目录/git 忽略/快照新鲜度（error 时退出 1）
 
@@ -61,6 +62,7 @@ export const USAGE = `project-flow CLI（schema 2）
            无绑定 = 纯本地厚卡（375 张存量卡的行为一字不变）。
   task update <id> [--title T] [--type <t>] [--status draft|active|done|archived|cancelled]
            [--stage <s>] [--owner O] [--notes N] [--experiment E-id] [--parent T-id]
+           [--expected-revision 16HEX]  并发保护：先 show 取 revision，再带它写回；被别人改过就 conflict（exit 2）
   task done <id> [--pr <n>] [--reason R] [--no-dispatch] [--no-artifact R]
           收口这张卡：没有 remote 时等价于 task update <id> --stage done（行为一字不变）；
           有 remote 时先校验远端——issue 还开着就关闭（REST PATCH：gh issue close 走

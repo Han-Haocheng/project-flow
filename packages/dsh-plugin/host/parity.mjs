@@ -31,6 +31,8 @@ function entry(value) {
 export const MAPPING = Object.freeze({
   aspect: entry({ proxy: true }),
   backup: entry({ proxy: true }),
+  // G6（T-20261202161503）：阶段表/角色表只读投影，插件经它取常量而不是 import core。
+  contract: entry({ proxy: true }),
 
   // 只读机械检查族（check 只跑检查、不写 store；mcp-server.mjs 也把它标成 read-only）。
   'check.decisions': entry({ proxy: true }),
@@ -200,6 +202,7 @@ export const MAPPING = Object.freeze({
  */
 export const READ_ONLY_FLAGS = Object.freeze({
   state: Object.freeze([]),
+  contract: Object.freeze([]),
   doctor: Object.freeze(['stale-hours']),
   'config.get': Object.freeze(['key']),
   'config.explain': Object.freeze(['key', 'settings-json']),

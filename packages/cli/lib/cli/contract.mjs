@@ -337,6 +337,8 @@ const TASK = obj(
     notes: str(),
     created_at: str(),
     updated_at: str(),
+    /* G1（T-20261202161503）：读时投影的并发签名，不是记录字段（不落盘）。 */
+    revision: maybe(str()),
     done_at: maybe(str()),
     archived_at: maybe(str()),
     experiment: maybe(str()),
@@ -445,6 +447,7 @@ const TASK = obj(
       'remote',
       'syncState',
       'projectedFrom',
+      'revision',
     ],
   },
 )
@@ -1195,6 +1198,40 @@ const WORKTREE_GC = obj({
 export const DATA_SHAPES = Object.freeze({
   init: obj({ root: str(), created: strArr(), warnings: strArr(), seededGates: strArr(), mode: maybe(enumOf(['simple', 'multi'])) }, { optional: ['seededGates', 'mode'] }),
   status: STATUS_DATA,
+  /* G6（T-20261202161503）：`flow contract --json` 的自描述载荷。
+     records/commands/toolShapes 是形状表本身（值是已登记的形状，键由注册表决定，故为开放对象）；
+     stages/roles 是阶段机与派工角色表的**运行时投影**，真源在 core/lib/stage.mjs 与
+     core/lib/dispatch.mjs，本形状只冻结对外字段。 */
+  contract: obj({
+    schemaVersion: int(),
+    surface: str(),
+    exitCodes: obj({}, { open: true, note: '退出码 → 含义（键是数字字符串）' }),
+    checkExitCodes: obj({}, { open: true, note: 'flow check 族的退出码 → 含义' }),
+    errorCodeToExit: obj({}, { open: true, note: 'error.code → 退出码' }),
+    checkErrorCodeToExit: obj({}, { open: true, note: 'flow check 族的 error.code → 退出码' }),
+    envelope: obj({
+      success: obj({ shape: strArr(), fields: obj({}, { open: true }) }),
+      failure: obj({ shape: strArr(), fields: obj({}, { open: true }) }),
+    }),
+    records: obj({}, { open: true, note: '记录形状表（RECORD_SHAPES）' }),
+    commands: obj({}, { open: true, note: '命令 data 形状表（DATA_SHAPES）' }),
+    toolShapes: obj({}, { open: true, note: '工具面形状表（非 --json 信封）' }),
+    stageIds: strArr(),
+    stages: arr(
+      obj({
+        id: str(),
+        zh: str(),
+        actor: maybe(str()),
+        terminal: bool(),
+        next: arr(obj({ to: str(), actor: str(), key: maybe(str()), back: bool() })),
+      }),
+    ),
+    roles: arr(obj({ id: str(), zh: str(), stages: strArr() })),
+    dispatchRoles: obj({}, { open: true, note: '阶段 → 派工角色（DISPATCH_ROLES 投影）' }),
+    workingStages: obj({}, { open: true, note: '派工入口阶段 → 插件写的工作阶段（WORKING_STAGE 投影）' }),
+    terminalStages: strArr(),
+    aggregateRound: str(),
+  }),
   /* M3（T-20261201233719）：项目 ↔ 远程仓绑定命令面（写 .agents/flow/remote.json）。 */
   'remote.bind': obj(
     {
