@@ -45,7 +45,7 @@
  *   棘轮（test/t-20261128134104-package-boundaries.test.mjs）：
  *     - 债务集合 ⊆ 清单集合：本仓不得出现未登记的 plugin→core 边
  *     - 清单集合 ⊆ 债务集合：还清一条边必须同时删清单条目，否则 stale 断言红
- *     - 清单总边数 <= PLUGIN_CORE_DEBT_CEILING = 70（= 70 处 import 边；非 import 耦合已清零）：只许下调
+ *     - 清单总边数 <= PLUGIN_CORE_DEBT_CEILING = 69（= 69 处 import 边；非 import 耦合 0 条）：只许下调
  *   还清一条边怎么变绿：改代码（把这条边改写成经 CLI 连接）→ 门禁立刻绿（观测 ⊆ 清单）；
  *   测试会提示清单里那条已 stale → 删掉该条目（或 count 减 1）→ 测试绿；顺手把
  *   PLUGIN_CORE_DEBT_CEILING 下调到新的总边数（额度不缩，下次新增就会吃掉旧额度）。
@@ -94,7 +94,8 @@ const DEBT_KINDS = new Set(['static', 'reexport', 'dynamic', 'non-import'])
 
 /**
  * plugin→core 的冻结债务清单（T-20261202151302 strict 之前是 76 处 import 边 + 1 处 new URL；
- * T-20261202151307 还清了 host/state.mjs 的 6 处 import 与那 1 处 new URL，现为 70 处 import 边）。
+ * T-20261202151307 还清了 host/state.mjs 的 6 处 import 与那 1 处 new URL，T-20261202162544（B5）
+ * 又还清了 tools/gates.mjs → core/entry/records.mjs 1 处，现为 69 处 import 边、非 import 0 条）。
  *
  * 这是**只降不升**的账本：每条边都是待还的债，不是许可。门禁对清单内的边判
  * allowlisted-debt（不红，但计入债务数），对清单外的边直接红。
@@ -142,7 +143,6 @@ export const PLUGIN_CORE_DEBT = [
   { file: 'packages/dsh-plugin/tools/experiments.mjs', target: 'packages/core/entry/backend.mjs', kind: 'static', count: 1 },
   { file: 'packages/dsh-plugin/tools/gates.mjs', target: 'packages/core/entry/state.mjs', kind: 'static', count: 1 },
   { file: 'packages/dsh-plugin/tools/gates.mjs', target: 'packages/core/entry/backend.mjs', kind: 'static', count: 1 },
-  { file: 'packages/dsh-plugin/tools/gates.mjs', target: 'packages/core/entry/records.mjs', kind: 'static', count: 1 },
   { file: 'packages/dsh-plugin/tools/memory.mjs', target: 'packages/core/entry/fs.mjs', kind: 'static', count: 1 },
   { file: 'packages/dsh-plugin/tools/simple.mjs', target: 'packages/core/entry/dispatch.mjs', kind: 'static', count: 1 },
   { file: 'packages/dsh-plugin/tools/simple.mjs', target: 'packages/core/entry/fs.mjs', kind: 'static', count: 1 },

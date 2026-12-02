@@ -4,8 +4,9 @@
 // dsh 插件必须保持隔离。2026-12-02 用户裁定 D-20261202-01 = strict，把插件那一侧再收紧
 // 一次：插件与 CLI 之间**只允许经 CLI 连接**，插件不得再 import packages/core 的任何东西
 // ——连 packages/core/entry/ 公开面也不行。本文件守的就是 strict 之后的矩阵：
-// plugin→cli 放行（唯一出口）、plugin→core 一律红，既有 70 处 import 边（非 import 耦合已在
-// T-20261202151307 清零）冻结在门禁脚本自己的 PLUGIN_CORE_DEBT 常量里判 allowlisted-debt。
+// plugin→cli 放行（唯一出口）、plugin→core 一律红，既有 69 处 import 边（非 import 耦合已在
+// T-20261202151307 清零，B5/T-20261202162544 又还清 1 处）冻结在门禁脚本自己的 PLUGIN_CORE_DEBT
+// 常量里判 allowlisted-debt。
 //
 // 反例必须真的红：只断言「正例绿」会让门禁退化成永远绿的摆设——所以用临时夹具造越界 import，
 // 断言退出码 1 且 文件:行 精确命中，再把那一行改回公开面，断言转绿。
@@ -16,7 +17,7 @@
 // 债务棘轮（只降不升）：
 //   1）债务集合 ⊆ 清单集合：本仓不得出现未登记的 plugin→core 边（门禁红，这里也红）。
 //   2）清单集合 ⊆ 债务集合：还清一条边必须同时删清单条目，否则 stale 断言红（清单只许缩小）。
-//   3）清单总边数 <= PLUGIN_CORE_DEBT_CEILING（70 处 import 边；非 import 耦合 0 条）：额度只许下调。
+//   3）清单总边数 <= PLUGIN_CORE_DEBT_CEILING（69 处 import 边；非 import 耦合 0 条）：额度只许下调。
 //   还清一条边怎么变绿：改代码（把这条边改写成经 CLI 连接）→ 门禁立刻绿（观测 ⊆ 清单）；
 //   本文件会报「清单里有已还清的边」→ 删掉那条（或 count 减 1）→ 测试绿；顺手把
 //   PLUGIN_CORE_DEBT_CEILING 下调到新的总边数（额度不缩，下次新增就会吃掉旧额度）。
@@ -41,10 +42,10 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const SCRIPT = path.join(REPO, 'scripts', 'package-boundaries.mjs')
 
 /**
- * 棘轮额度：清单最多允许这么多条 plugin→core 边（70 处 import 边；非 import 耦合已清零）。
+ * 棘轮额度：清单最多允许这么多条 plugin→core 边（69 处 import 边；非 import 耦合 0 条）。
  * 只许下调——还清一条边就把它减 1；不许上调（新增耦合必须改写代码，而不是扩大额度）。
  */
-const PLUGIN_CORE_DEBT_CEILING = 70
+const PLUGIN_CORE_DEBT_CEILING = 69
 /** 其中非 import（new URL）耦合的条数：T-20261202151307 把 state worker 改成 flow state --json 子进程后归零。 */
 const PLUGIN_CORE_NON_IMPORT_DEBT = 0
 
@@ -120,7 +121,7 @@ test('正例：本仓零越界，plugin→core 边全部登记为 allowlisted-de
   assert.equal(matrix['core→plugin'], 'deny', 'core→plugin 必须禁止：' + JSON.stringify(matrix))
   // 债务口径：本仓的 plugin→core 边必须全部在清单里，且每条都标 allowlisted-debt。
   assert.equal(typeof json.pluginCoreDebtCount, 'number', 'pluginCoreDebtCount 必须是可观测数字')
-  assert.ok(json.pluginCoreDebtCount > 0, '本仓应当还有 plugin→core 债务（70 处 import 边）')
+  assert.ok(json.pluginCoreDebtCount > 0, '本仓应当还有 plugin→core 债务（69 处 import 边）')
   assert.deepEqual(json.unregisteredPluginCoreDebt, [], '出现未登记的 plugin→core 边：' + debtKeys(json.unregisteredPluginCoreDebt).join(' | '))
   for (const item of json.pluginCoreDebt) {
     assert.equal(item.debtStatus, 'allowlisted-debt', '债务条目状态漂移：' + item.file + ' → ' + item.target + '（' + item.debtStatus + '）')
@@ -132,7 +133,7 @@ test('正例：本仓零越界，plugin→core 边全部登记为 allowlisted-de
   assert.equal('pendingCliToCoreCount' in json, false, 'cli→core 已不是债务，输出不得留 pendingCliToCoreCount')
 })
 
-test('棘轮：债务 ⊆ 清单、清单 ⊆ 债务（无 stale），总边数 <= 70 且只许缩小', () => {
+test('棘轮：债务 ⊆ 清单、清单 ⊆ 债务（无 stale），总边数 <= 69 且只许缩小', () => {
   const { json } = runGate(REPO)
   const baseline = PLUGIN_CORE_DEBT
   assert.ok(Array.isArray(baseline) && baseline.length > 0, '清单 PLUGIN_CORE_DEBT 必须是非空数组')
