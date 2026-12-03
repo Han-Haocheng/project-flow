@@ -25,6 +25,18 @@ const README_COUNTS = /(\d+)\s*用例（(\d+)\s*个文件）/
 /** 行首的顶层 `test(` / `it(`。 */
 const TEST_CALL = /^(?:test|it)\s*\(/
 
+/**
+ * 生成物标记：文档里写「生成物 / 不要手改」的文件是命令产物（例如 flow desc render），
+ * 手改会在下次生成时被覆盖，所以派生数判据不查它们。
+ */
+const GENERATED_MARKERS = ['生成物', '不要手改', '自动生成', 'auto-generated', 'do not edit']
+
+/** 文件内容是否声明了自己是生成物（只看前 12 行）。 */
+export function isGeneratedDoc(source) {
+  const head = String(source).split('\n').slice(0, 12).join('\n').toLowerCase()
+  return GENERATED_MARKERS.some((marker) => head.includes(marker.toLowerCase()))
+}
+
 /** `test/` 下的测试文件，按文件名排序（绝对路径）。 */
 export function testFiles(root = defaultRoot()) {
   const dir = path.join(root, 'test')

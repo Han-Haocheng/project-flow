@@ -339,6 +339,7 @@
         "test/t-20261121-module-suggest.test.mjs",
         "scripts/commit-scope.mjs",
         "scripts/doc-counts.mjs",
+        "scripts/dup-scan.mjs",
         "scripts/worktree-new.mjs",
         "scripts/worktree-merge.mjs",
         "scripts/migrate-card-fields.mjs",
@@ -350,7 +351,7 @@
       "shared": [],
       "sections": {},
       "tests": [],
-      "semantics": "治理工具链：模块/文档计数、提交范围、worktree 与字段迁移脚本。"
+      "semantics": "治理工具链：模块/文档/重复扫描、提交范围、worktree 与字段迁移脚本，以及测试共用 helper。"
     },
     "store": {
       "title": "存储基础（契约骨架 / 锁 / 原子写 / 路径 / 进程）",
