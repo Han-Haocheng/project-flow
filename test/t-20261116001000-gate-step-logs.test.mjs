@@ -48,7 +48,8 @@ test('失败：日志文件存在、含失败用例名，JSON 带 logPath/failed
   assert.ok(fs.existsSync(abs), '日志文件必须存在：' + abs)
   const text = fs.readFileSync(abs, 'utf8')
   assert.match(text, /broken-case-xyz/, '日志必须含失败用例名')
-  assert.match(text, /ℹ fail 1/)
+  // 汇总行随 reporter 变：spec 是 `ℹ fail 1`，Node 20 的非 TTY 默认 TAP 是 `# fail 1`。
+  assert.match(text, /(?:ℹ|#) fail 1/, '日志必须含失败汇总行（spec `ℹ fail 1` / TAP `# fail 1`）')
 })
 
 test('成功：默认也保留 tests 日志（可追溯到底跑了哪些用例）', async () => {
