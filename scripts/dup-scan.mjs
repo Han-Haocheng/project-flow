@@ -33,7 +33,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { isGeneratedDoc } from './doc-counts.mjs'
+import { hardcodedCounts, isGeneratedDoc, narrativeDocFiles } from './doc-counts.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const DEFAULT_ROOT = path.resolve(HERE, '..')
@@ -45,16 +45,12 @@ const CODE_EXTS = new Set(['.mjs', '.js'])
 
 // 反引号用 charCode 造，避免本文件自身被 shell/编辑器模板化时踩到。
 const BACKTICK = String.fromCharCode(96)
-const FENCE = BACKTICK + BACKTICK + BACKTICK
 const SEP = '\u0001'
 const SHINGLE_LINES = 3
 const SIMILARITY_MIN = 0.7
 const MIN_BODY_LINES = 8 // 声明块行数（见 collectFunctions 的 spanLines）
 const SHINGLE_ID_CAP = 80
 
-const FACT_UNITS = '(条命令|步|个用例|个模块|个文件|个测试)'
-const FACT_RE = new RegExp('(\\d+)\\s*' + FACT_UNITS, 'g')
-const THRESHOLD_CHARS = new Set(['≥', '≤', '<', '>', '≈', '~'])
 const EXPORT_DECL_RE = /(?:^|\n)export\s+(?:async\s+)?(?:function|class|const|let|var)\s+([A-Za-z_$][\w$]*)/g
 const DECL_NAME_RE = /(?:^|\n)(?:export\s+)?(?:async\s+)?(?:function|class|const|let|var)\s+([A-Za-z_$][\w$]*)/g
 const FN_DECL_RE = /(?:^|\n)(?:export\s+default\s+)?(?:export\s+)?(?:async\s+)?function\s+([A-Za-z_$][\w$]*)\s*\(/g
@@ -371,108 +367,29 @@ export function symbolFindings(sources, codePairs) {
 
 // ------------------------------------------------------------------ 3 fact
 
-/** 行内代码按反引号成对涂白。 */
-function maskInlineCode(line) {
-  const chars = line.split('')
-  let inCode = false
-  let i = 0
-  while (i < line.length) {
-    if (line[i] === BACKTICK) {
-      let j = i
-      while (j < line.length && line[j] === BACKTICK) j += 1
-      for (let k = i; k < j; k += 1) chars[k] = ' '
-      inCode = !inCode
-      i = j
-      continue
-    }
-    if (inCode) chars[i] = ' '
-    i += 1
-  }
-  return chars.join('')
-}
 
-export function maskMarkdown(source) {
-  const lines = source.split('\n')
-  const out = []
-  let fence = false
-  for (const line of lines) {
-    const trimmed = line.trim()
-    if (trimmed.startsWith(FENCE) || trimmed.startsWith('~~~')) {
-      fence = !fence
-      out.push(' '.repeat(line.length))
-      continue
-    }
-    if (fence) {
-      out.push(' '.repeat(line.length))
-      continue
-    }
-    out.push(maskInlineCode(line))
-  }
-  return out.join('\n')
-}
 
-function sameLineEnd(text, index) {
-  const end = text.indexOf('\n', index)
-  return end === -1 ? text.length : end
-}
 
-function nearestSubject(masked, index) {
-  const lineStart = masked.lastIndexOf('\n', index) + 1
-  const head = masked.slice(lineStart, index)
-  const before = head.match(/[A-Za-z_][\w.-]*/g)
-  if (before !== null && before.length > 0) return before[before.length - 1].toLowerCase()
-  const lineEnd = sameLineEnd(masked, index)
-  const after = masked.slice(index, lineEnd).match(/[A-Za-z_][\w.-]*/g)
-  return after !== null && after.length > 0 ? after[0].toLowerCase() : ''
-}
-
-function narrativeDocs(root) {
-  const files = []
-  let entries = []
-  try {
-    entries = fs.readdirSync(path.join(root, 'docs'), { withFileTypes: true })
-  } catch {
-    entries = []
-  }
-  for (const entry of entries) {
-    if (entry.isFile() && entry.name.endsWith('.md')) files.push(path.join(root, 'docs', entry.name))
-  }
-  for (const name of ['README.md', 'CONTRACT.md']) {
-    const file = path.join(root, name)
-    if (fs.existsSync(file)) files.push(file)
-  }
-  return files.sort()
-}
 
 export function factFindings(root) {
+  const files = narrativeDocFiles(root)
+  const contract = path.join(root, 'CONTRACT.md')
+  if (fs.existsSync(contract)) files.push(contract)
   const occurrences = []
-  for (const file of narrativeDocs(root)) {
+  for (const file of files.sort()) {
     const source = readTextSafe(file)
     if (source === null) continue
     const rel = toRel(root, file)
     if (rel !== 'CONTRACT.md' && isGeneratedDoc(source)) continue
-    const masked = maskMarkdown(source)
-    FACT_RE.lastIndex = 0
-    let match = FACT_RE.exec(masked)
-    while (match !== null) {
-      const index = match.index
-      const digits = match[1]
-      const unit = match[2]
-      const before = masked.slice(Math.max(0, index - 6), index)
-      const thresholdProbe = masked.slice(Math.max(0, index - 2), index).replace(/\s+$/, '')
-      const skipByThreshold = thresholdProbe.length > 0 && THRESHOLD_CHARS.has(thresholdProbe[thresholdProbe.length - 1])
-      if (!/第\s*$/.test(before) && !skipByThreshold) {
-        const subject = nearestSubject(masked, index)
-        occurrences.push({
-          key: (subject.length > 0 ? subject : '-') + '|' + unit,
-          file: rel,
-          line: lineAt(masked, index),
-          value: Number(digits),
-          unit,
-          subject,
-        })
-      }
-      match = FACT_RE.exec(masked)
+    for (const hit of hardcodedCounts(source)) {
+      occurrences.push({
+        key: (hit.subject.length > 0 ? hit.subject : '-') + '|' + hit.unit,
+        file: rel,
+        line: hit.line,
+        value: hit.value,
+        unit: hit.unit,
+        subject: hit.subject,
+      })
     }
   }
 
@@ -897,10 +814,12 @@ function runCheck(root, report, opts) {
     process.stderr.write('确认是合理债务才上调：node scripts/dup-scan.mjs --write-baseline --force --reason "..."\n')
     return 1
   }
+  // --json 模式下人类提示一律走 stderr：stdout 只留一份可被 JSON.parse 的报告。
+  const humanOut = opts.json ? process.stderr : process.stdout
   if (drops.length > 0) {
-    process.stdout.write('债务下降，请推进基线：node scripts/dup-scan.mjs --write-baseline（' + drops.map((key) => key + ' ' + baseline[key] + ' -> ' + counts[key]).join('，') + '）\n')
+    humanOut.write('债务下降，请推进基线：node scripts/dup-scan.mjs --write-baseline（' + drops.map((key) => key + ' ' + baseline[key] + ' -> ' + counts[key]).join('，') + '）\n')
   }
-  process.stdout.write('dup-scan OK\n')
+  if (!opts.json) process.stdout.write('dup-scan OK\n')
   return 0
 }
 
