@@ -289,7 +289,9 @@
         "test/t-20261115212959-skills.test.mjs",
         "packages/dsh-plugin/tools/cli.mjs",
         "test/t-20261130-cli-proxy.test.mjs",
-        "test/t-20261130-tool-cli-parity.test.mjs"
+        "test/t-20261130-tool-cli-parity.test.mjs",
+        "test/t-20261202161503-cli-g1-g6.test.mjs",
+        "test/t-20261202171525-cli-g2-g7.test.mjs"
       ],
       "shared": [],
       "sections": {
@@ -474,9 +476,10 @@
         "test/t-20261112-tool-output-e2e.test.mjs",
         "test/t-20261112-tool-output-render.test.mjs",
         "test/t-20261113-acceptance-exec.test.mjs",
-        "test/t-20261201233926-task-prune.test.mjs"
+        "test/t-20261201233926-task-prune.test.mjs",
+        "test/t-20261202131547-stage-derive.test.mjs"
       ],
-      "semantics": "任务模块：任务 CRUD、九阶段状态机、捕获、子任务、团队板对账。"
+      "semantics": "任务模块：任务 CRUD、九阶段状态机（厚卡）/ 由 GitHub 事实派生六阶段（薄卡，M4）、捕获、子任务、团队板对账。"
     },
     "decisions": {
       "title": "决策模块（决策台账 / 否决 / 命令解析）",
@@ -575,7 +578,6 @@
         "packages/dsh-plugin/tools/gates.mjs",
         "test/t-20261114-gate-scope.test.mjs",
         "test/t-20261114211710-decision-trailer.test.mjs",
-        "test/t-20261115214400-rule-guard-hint.test.mjs",
         "test/t-20261115220100-amend-guard.test.mjs",
         "test/t-20261116001000-gate-step-logs.test.mjs",
         "test/t-20261115194843-cli-compact.test.mjs",
@@ -616,7 +618,6 @@
         "test/t-20261111-gate-expect-tool.test.mjs",
         "test/t-20261112-gate-kinds.test.mjs",
         "test/t-20261128152344-gate-update-guard.test.mjs",
-        "test/t-20261112-rule-guard.test.mjs",
         "test/t-20261114-gate-scope.test.mjs",
         "test/t-20261114211710-decision-trailer.test.mjs",
         "test/t-20261121-rules-consistency.test.mjs"
@@ -757,6 +758,7 @@
         "test/t-20261112-client-pure.test.mjs",
         "test/t-20261118-panel-withdraw.test.mjs",
         "test/helpers/latency-budget.mjs",
+        "test/helpers/pin-tz.mjs",
         "test/t-20261128154729-timing-budget.test.mjs"
       ],
       "semantics": "面板模块：只读快照投影、Web 面板与 TUI 面板。"

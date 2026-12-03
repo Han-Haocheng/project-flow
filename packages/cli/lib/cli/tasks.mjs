@@ -6,10 +6,14 @@ import path from 'node:path'
 import { existsSync, readFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 
-import { CliError, clip, collectWarnings, confirmDelete, drainCoreWarnings, fmtDuration, fmtTime, loadContractFor, out, printListFooter, printRecord, readInteger, readList, readPositiveInteger, readString, requireString, shortSha, sliceForHuman, table, textWidth } from './shared.mjs'
+import { CliError, clip, collectWarnings, confirmDelete, drainCoreWarnings, fmtDuration, fmtTime, loadContractFor, out, printListFooter, printRecord, readInteger, readJsonObject, readList, readPositiveInteger, readString, requireString, shortSha, sliceForHuman, table, textWidth } from './shared.mjs'
 import { createBackup } from '../../../core/entry/fs.mjs'
-import { FlowError, contract as backendContract, gates, heartbeats, intents, remote, runner, tasks, warnings } from '../../../core/entry/backend.mjs'
+import { FlowError, contract as backendContract, derive, gates, heartbeats, intents, remote, runner, tasks, warnings } from '../../../core/entry/backend.mjs'
 import { adoptLine, dropLineRecord, resolveRevision } from '../../../core/entry/dispatch.mjs'
+/* G4（T-20261202171525）：否决面的三个写入原语都走 core 公开面；语义词表（VETO_CHOICES）
+   还没进 entry，只能深引用——cli→core 深引用在包方向矩阵里放行（同 contract-cmd.mjs）。 */
+import { applyVetoAnswer, vetoSubtask, vetoTask } from '../../../core/entry/state.mjs'
+import { VETO_CHOICES } from '../../../core/lib/veto.mjs'
 
 /** 文本模式的归档结果（core 返回 {archived, candidates, days, cutoff, dryRun, locked}）。 */
 export function printArchiveResult(result, days, dryRun) {
@@ -246,6 +250,27 @@ function taskRemoteLinkOf(record) {
  *     文案点明「任务真源在远程 issue，需要联网；本地不缓存（设计如此）」；
  *   - 写卡失败 → core 关闭刚建的 issue 并评论说明（不留孤儿），同样回滚卡后报错。
  */
+/** M4：薄卡判据——远程投影 + 合法 issue 编号（与 card-format 的 isRemoteBackedCard 同口径）。 */
+function isThinCard(record) {
+  return record?.projectedFrom === 'remote' && taskRemoteLinkOf(record) !== null
+}
+
+/**
+ * M4：按**卡上的 remote** 建 adapter（显式 --adapter/--repo 覆盖，其余跟卡走），
+ * 让 sync/note/manual-review/done 都读同一张 issue/PR，不各建各的。
+ */
+function adapterForCard(ctx, contract, record) {
+  const link = taskRemoteLinkOf(record)
+  if (link === null) return null
+  const explicit = remoteOptionsOf(ctx.flags)
+  return remote.createAdapterFor(ctx.root, {
+    contract,
+    adapterName: explicit.adapterName === undefined ? link.provider || undefined : explicit.adapterName,
+    owner: explicit.owner === undefined ? link.owner || undefined : explicit.owner,
+    repo: explicit.repo === undefined ? link.repo || undefined : explicit.repo,
+  })
+}
+
 function submitToRemote(ctx, contract, record) {
   let result
   try {
@@ -264,6 +289,48 @@ function submitToRemote(ctx, contract, record) {
     if (result.url !== '') out('  ' + result.url)
   }
   return tasks.getTask(ctx.root, contract, record.id)
+}
+
+/**
+ * `--source-json` 的形状闸（G2，T-20261202171525）。
+ *
+ * 只判「core 会不会接受」，不重写语义：core 的 `validateCaptureSource` 要求捕获来源
+ * 是 `kind/key/at` 三元组（kind 只接受 utterance|control），建卡 git 绑定是
+ * `line={branch,base}`（T-20261128085512 拆的 union），两者**可以同时给**（core 允许）；
+ * 两者皆无的空 source 一律拒——那正是「插件自己拼 source 拼漏了」的样子。
+ * `attachments` 等结构交给 core 严格校验（这里只挡连形状都不成立、会变成 exit 2 的输入）。
+ */
+function validateSourceInput(source) {
+  const isObject = source !== null && typeof source === 'object' && Array.isArray(source) === false
+  if (isObject === false) throw new CliError('usage', '--source-json 需要一个 JSON 对象（与 core 的 task.source 同形）')
+  const line = source.line
+  const hasLine = line !== undefined && line !== null
+  if (hasLine) {
+    if (typeof line !== 'object' || Array.isArray(line)) {
+      throw new CliError('usage', '--source-json 的 line 必须是 {branch, base} 对象')
+    }
+    for (const name of ['branch', 'base']) {
+      if (typeof line[name] !== 'string' || line[name].trim() === '') {
+        throw new CliError('usage', '--source-json 的 line.' + name + ' 必须是非空字符串')
+      }
+    }
+  }
+  const hasCaptureFacts = source.kind !== undefined || source.key !== undefined || source.at !== undefined
+  if (hasCaptureFacts === false) {
+    if (hasLine) return
+    throw new CliError(
+      'usage',
+      '--source-json 必须带捕获三元组（kind/key/at）或 line={branch,base}（core 拒绝空 source）',
+    )
+  }
+  if (source.kind !== 'utterance' && source.kind !== 'control') {
+    throw new CliError('usage', "--source-json 的 kind 只接受 'utterance'|'control'（捕获来源）")
+  }
+  for (const name of ['key', 'at']) {
+    if (typeof source[name] !== 'string' || source[name].trim() === '') {
+      throw new CliError('usage', '--source-json 的 ' + name + ' 必须是非空字符串（source 与 core 同形：kind/key/at）')
+    }
+  }
 }
 
 /**
@@ -301,6 +368,10 @@ async function submitThinCard(ctx, contract, input) {
   if (typeof input.stage === 'string') thin.stage = input.stage
   if (typeof input.status === 'string') thin.status = input.status
   if (typeof input.owner === 'string' && input.owner.trim() !== '') thin.owner = input.owner
+  /* M4：审查方式随薄卡一起投影（它是一条人写下来的本地事实，内容仍在 issue）。 */
+  if (typeof input.reviewMode === 'string' && input.reviewMode.trim() !== '') thin.reviewMode = input.reviewMode.trim()
+  /* G2（T-20261202171525）：捕获来源随薄卡一起投影（薄卡白名单里有 source；内容仍在 issue）。 */
+  if (input.source !== undefined) thin.source = input.source
   if (typeof input.notes === 'string' && input.notes.trim() !== '') thin.notes = input.notes
   let result
   try {
@@ -393,7 +464,7 @@ export async function cmdTask(ctx, sub) {
   if (!sub) {
     throw new CliError(
       'usage',
-      '用法: flow task <list|show|next|verify|add|update|done|claim|release|art|dispatch-queue|dispatch-ack|dispatch-close|dispatch-list|archive|sweep|prune|normalize|link|unlink|rm>',
+      '用法: flow task <list|show|sync|note|next|verify|add|update|done|claim|release|art|dispatch-queue|dispatch-ack|dispatch-close|dispatch-list|archive|sweep|prune|normalize|link|unlink|rm>',
     )
   }
   const contract = loadContractFor(ctx, ctx.root)
@@ -438,7 +509,8 @@ export async function cmdTask(ctx, sub) {
             ['ID', '状态', 'owner', '更新', '标题'],
             shown.map((record) => [
               record.id,
-              record.status || '-',
+              /* M4：薄卡打印派生阶段（阶段列由 GitHub 事实派生，不是本地 stage 字段）。 */
+              ((view) => (view.derived === true ? (record.status || '-') + ' · ' + view.stage + '（派生）' : record.status || '-'))(derive.derivedViewOf(record)),
               clip(record.owner || '-', 16),
               fmtTime(record.updated_at),
               (listTitle(record, terminal) || '（需联网从 issue 读取）') + (record.claim?.orphan === true ? ' [orphan]' : ''),
@@ -455,11 +527,24 @@ export async function cmdTask(ctx, sub) {
     const id = requireString(flags, 'id', '用法: flow task show <id>')
     if (wantsRemote(flags, contract)) requireRemoteOnline(ctx, contract)
     const record = await tasks.getTask(ctx.root, contract, id)
+    /* M4：薄卡打印派生阶段 + 待审项；厚卡继续用九段状态机（derived=false，不打印）。 */
+    const view = derive.derivedViewOf(record)
+    if (view.derived === true && !ctx.json) {
+      const syncedAt = typeof record.lastKnown?.syncedAt === 'string' && record.lastKnown.syncedAt !== '' ? record.lastKnown.syncedAt : '未同步'
+      out(
+        '阶段 ' + view.stage + '（派生；reviewMode=' + view.reviewMode + '；synced ' + syncedAt + '）' +
+          (view.reviewPending.length > 0 ? '；待审 ' + view.reviewPending.join('+') : ''),
+      )
+    }
     const showRecords = await loadTaskRecords()
     const openDecisions = typeof showRecords.openTaskDecisions === 'function' ? showRecords.openTaskDecisions(ctx.root, contract, id) : []
     if (openDecisions.length > 0 && !ctx.json) out('open 决策：' + openDecisions.join(', '))
     if (!ctx.json) printRecord(record)
-    return { ...record, openDecisions }
+    /* G1（T-20261202161503）：CAS 的读入口。revision 是整条磁盘记录的 sha256 前 16 位
+       （taskRevisionOf），只在读时投影、不落盘：插件先 show 取 revision，再带
+       `task update --expected-revision` 写回，记录被并发改过就 conflict。
+       M4：薄卡额外带派生阶段视图 derived（厚卡 derived=false，不打印）。 */
+    return { ...record, openDecisions, derived: view, revision: tasks.taskRevisionOf(ctx.root, contract, id) }
   }
 
   if (sub === 'add') {
@@ -470,8 +555,25 @@ export async function cmdTask(ctx, sub) {
     }
     const experiment = readString(flags, 'experiment')
     if (experiment !== undefined) input.experiment = experiment.trim() === '' ? null : experiment
+    /* M4（T-20261202131547）：审查方式由**人**显式声明（缺省 remote，不按关键词猜）。 */
+    const reviewMode = readString(flags, 'review')
+    if (reviewMode !== undefined) {
+      const mode = reviewMode.trim().toLowerCase()
+      if (['remote', 'manual', 'both'].includes(mode) === false) {
+        throw new CliError('usage', '--review 只接受 remote|manual|both：' + reviewMode)
+      }
+      input.reviewMode = mode
+    }
     const mount = readMountFlags(flags, '用法: flow task add … --mount-kind module|aspect --mount <id>')
     if (mount !== undefined) input.mount = mount
+    /* G2（T-20261202171525）：捕获来源由调用方以 JSON 传入（插件不再自己拼 source）。
+       形状闸在这里做（usage/exit 1）：core 仍会严格复核，但 CLI 是输入通道，坏输入
+       不该落进 core 的 invalid（exit 2）里被当成「校验失败」。 */
+    const sourceJson = readJsonObject(flags, 'source-json')
+    if (sourceJson !== undefined) {
+      validateSourceInput(sourceJson)
+      input.source = sourceJson
+    }
     const addReason = readString(flags, 'reason')
     if (input.stage === 'cancelled' || input.status === 'cancelled') {
       if (addReason === undefined || addReason.trim() === '') {
@@ -491,15 +593,45 @@ export async function cmdTask(ctx, sub) {
       throw new CliError('usage', '--local 与 --remote 互斥：--local 是显式降级为纯本地卡')
     }
     const wantsBranch = flags['branch'] === true
+    /* --branch 自己写 source.line（bindTaskLine）；再收一份 --source-json 就是同一张卡上
+       两份互相覆盖的 source 事实，直接拒绝而不是让后写的静默赢。 */
+    if (wantsBranch === true && input.source !== undefined) {
+      throw new CliError('usage', '--branch 与 --source-json 互斥：--branch 自己写 source.line，同一张卡不能带两份 source 事实')
+    }
     /* `--branch` 建卡即开线是本地厚卡的形态（source.line + 分支/工作树登记），薄卡内容在
        issue、本地无处安放这些结构：绑定/远程真源下要开线必须显式 --local，不静默退回厚卡
        （否则「有绑定默认走远程」会在这条路径上悄悄失效）。 */
+    /* M4（T-20261202131547）：薄卡也能开线——线名从**卡号派生**（line/<id 小写>），
+       不再要求卡里存 source.line（薄卡不存本地结构）。issue/卡一旦建成就是远端真源，
+       分支失败不回滚它们，只降级成警告（一次 git 失败不该把已建好的任务丢掉）。 */
     if (wantsBranch === true && flags.local !== true && addWantsRemote(ctx, contract)) {
-      throw new CliError(
-        'usage',
-        '--branch 建卡即开线走本地厚卡（source.line + 分支/工作树登记），与远程薄卡冲突：' +
-          '薄卡以 issue 为准、本地不存这些结构；要开线请加 --local 显式降级为厚卡',
-      )
+      /* 先把 base 解析出来再建卡：校验失败必须发生在任何副作用之前（否则卡与 issue 已建、分支没建）。 */
+      const thinBaseFlag = readString(flags, 'base')
+      const thinBaseRev = thinBaseFlag === undefined || thinBaseFlag.trim() === '' ? 'main' : thinBaseFlag.trim()
+      const thinBaseSha = resolveRevision(ctx.root, thinBaseRev)
+      if (thinBaseSha === '') {
+        throw new CliError('invalid', 'base 不存在：' + thinBaseRev + '（未创建任务卡与 issue：--branch 要求 base 可解析）')
+      }
+      const created = await submitThinCard(ctx, contract, input)
+      const derived = 'line/' + String(created.id).toLowerCase()
+      const made = runGit(ctx.root, ['branch', derived, thinBaseSha])
+      if (made.status !== 0) {
+        collectWarnings([
+          'branch-skipped: 分支 ' + derived + ' 创建失败（' + (made.stderr || made.stdout) + '）；任务卡与 issue 已建，' +
+            '可稍后 flow worktree new ' + String(created.id).toLowerCase() + ' --card ' + created.id + ' 补线',
+        ])
+      } else {
+        try {
+          adoptLine(ctx.root, { branch: derived, card: created.id, base: thinBaseSha, materialize: true })
+        } catch (error) {
+          collectWarnings([
+            'line-record-skipped: 线记录登记失败（' + String(error?.message ?? error) + '）；分支已建，' +
+              '可稍后 flow worktree adopt ' + derived + ' --card ' + created.id,
+          ])
+        }
+        if (!ctx.json) out('  分支：' + derived + '（base ' + thinBaseSha.slice(0, 12) + '；线名由卡号派生，薄卡不存 source.line）')
+      }
+      return created
     }
     /* 项目绑定 + 无 --branch：先建 issue、再写薄卡（M3 薄卡模型）；--local 显式降级为厚卡
        （旧行为不变，只多一个 syncState:'local-only' 标记）。 */
@@ -696,10 +828,14 @@ export async function cmdTask(ctx, sub) {
       if (mergedInto !== undefined && mergedInto.trim() !== '') cancelOptions.mergedInto = mergedInto.trim()
     }
     const actorRole = readString(flags, 'role')
+    /* G1（T-20261202161503）：与 `flow config set --expected-revision` 同语义。
+       传了就必须是非空字符串（core 侧校验），冲突由 core 抛 conflict（exit 2）。 */
+    const expectedRevision = readString(flags, 'expected-revision')
     const writeOptions = {
       ...ownerOptions,
       ...cancelOptions,
       ...(actorRole === undefined ? {} : { actorRole }),
+      ...(expectedRevision === undefined ? {} : { expectedRevision }),
       ...(updateReason === undefined ? {} : { reason: updateReason }),
       ...(noArtifact === undefined ? {} : { noArtifact }),
       // CLI 是用户/前端路径：交接产物门在这里按硬门执行。
@@ -708,7 +844,7 @@ export async function cmdTask(ctx, sub) {
     }
     const record = await tasks.updateTask(ctx.root, contract, id, patch, writeOptions)
     if (!ctx.json) out(`已更新任务 ${record.id}  ${record.status || '-'}  ${record.title}`)
-    return record
+    return { ...record, revision: tasks.taskRevisionOf(ctx.root, contract, id) }
   }
 
   /* M2-lite（T-20261129212045）：「把这张卡收口」的单一入口。
@@ -723,6 +859,50 @@ export async function cmdTask(ctx, sub) {
     const remoteCheck = {}
     let adapter = null
     let issueState = ''
+
+    /* M4（T-20261202131547）：薄卡收口门——薄卡没有九段 stage，收口事实记在 syncState。
+       三道门，缺一不放行（都 exit 4，卡一字不动）：
+         1. 必须能在线核对远端（离线不算通过）；
+         2. 关联 PR 必须 merged（只认 REST 布尔，不看 state）；
+         3. reviewMode 含 manual 时，PR 评论里最后一条人工验证必须是 pass。 */
+    if (current.projectedFrom === 'remote') {
+      if (link === null) throw new CliError('invalid', '薄卡缺少 remote：阶段无处派生，先修好 remote 再收口')
+      adapter = adapterForCard(ctx, contract, current)
+      let synced
+      try {
+        synced = tasks.syncTaskRemote(ctx.root, contract, id, { adapter, ...(prNumber === undefined ? {} : { pr: prNumber }) })
+      } catch (error) {
+        const kind = typeof error?.kind === 'string' && error.kind !== '' ? error.kind : 'io'
+        throw new CliError('io', '远端校验失败（' + kind + '）：薄卡收口前必须在线核对远端：' + String(error?.message ?? error) + '；卡没有动')
+      }
+      if (synced.offline === true) throw new CliError('io', '远端不可达（offline）：薄卡收口必须在线核对 PR 合并状态；卡没有动')
+      const gate = derive.doneGateOf(derive.factsOf(synced.record))
+      if (gate.ok === false) {
+        throw new CliError('io', '薄卡收口被拒（当前派生阶段 ' + synced.after + '）：' + gate.reasons.join('；') + '；卡没有动')
+      }
+      const closedRecord = tasks.markTaskSyncState(ctx.root, contract, id, 'closed')
+      /* issue 关闭放在最后：本地写失败时远端一字未动；关闭失败时卡已 closed 而 issue 还开着，
+         那正是 check issue-drift 要报的漂移，重跑 task done 幂等收敛。 */
+      const issueStateValue = typeof synced.record.lastKnown?.issueState === 'string' ? synced.record.lastKnown.issueState : ''
+      if (issueStateValue.toLowerCase() === 'closed') {
+        remoteCheck.issue = { number: link.number, state: issueStateValue, closed: true }
+        if (!ctx.json) out('issue #' + link.number + ' 已是 closed（跳过）')
+      } else {
+        try {
+          const closed = adapter.closeIssue({ number: link.number })
+          remoteCheck.issue = { number: link.number, state: typeof closed?.state === 'string' && closed.state !== '' ? closed.state : 'closed', closed: true }
+        } catch (error) {
+          const kind = typeof error?.kind === 'string' && error.kind !== '' ? error.kind : 'io'
+          throw new CliError('io', '薄卡已收口，但关闭 issue #' + link.number + ' 失败（' + kind + '）：' + String(error?.message ?? error) + '；重跑 task done 幂等重试')
+        }
+        if (!ctx.json) out('已关闭 issue #' + link.number)
+      }
+      /* remoteCheck.pr 的形状是契约里的 {number,state,merged}：state 取同步到的 PR 状态（不猜）。 */
+      const prStateOf = synced.record.remote?.pr?.state ?? synced.record.lastKnown?.prState ?? ''
+      remoteCheck.pr = { number: Number(synced.record.remote?.pr?.number), state: String(prStateOf), merged: true }
+      if (!ctx.json) out('已完成任务 ' + closedRecord.id + '（薄卡：阶段 done 由 PR merged 派生，syncState=closed）')
+      return { ...closedRecord, remoteCheck }
+    }
 
     if (link === null) {
       if (prNumber !== undefined) {
@@ -815,6 +995,33 @@ export async function cmdTask(ctx, sub) {
 
   if (sub === 'analysis' || sub === 'review') {
     const id = requireString(flags, 'id', '用法: flow task ' + sub + ' set <id> …')
+    /* M4：人工验证（--manual-pass/--manual-fail）是**另一条**路径：记录必须落 PR 评论（真源在
+       PR），本地只留 lastKnown 快照。--text/--verdict 的本地审查记录不适用于薄卡内容归 issue 的模型。 */
+    const manualPass = flags['manual-pass'] === true
+    const manualFail = flags['manual-fail'] === true
+    if (sub === 'review' && (manualPass || manualFail)) {
+      if (manualPass && manualFail) throw new CliError('usage', '--manual-pass 与 --manual-fail 互斥')
+      const evidence = readString(flags, 'evidence')
+      if (evidence === undefined || evidence.trim() === '') {
+        throw new CliError('usage', 'flow task review --manual-pass|--manual-fail 必须给 --evidence "<读数/截图路径/命令输出>"（真机验证不接受「已验证」）')
+      }
+      const record = await tasks.getTask(ctx.root, contract, id)
+      const adapter = adapterForCard(ctx, contract, record)
+      if (adapter === null) throw new CliError('invalid', '这张卡没有 remote：人工验证记录必须落在 PR 上')
+      let result
+      try {
+        result = tasks.manualReviewTaskRemote(ctx.root, contract, id, { verdict: manualPass ? 'pass' : 'fail', evidence }, { adapter })
+      } catch (error) {
+        const kind = typeof error?.kind === 'string' ? error.kind : ''
+        throw new CliError(kind === 'invalid' || error?.code === 'invalid' ? 'usage' : 'io', '记录人工验证失败：' + String(error?.message ?? error))
+      }
+      if (!ctx.json) {
+        out('已记录人工验证 ' + result.verdict + '（' + id + '，PR 评论）')
+        if (result.url !== '') out('  ' + result.url)
+        out('  阶段 ' + result.stage + '（派生）' + (result.reviewPending.length > 0 ? '；待审 ' + result.reviewPending.join('+') : '；审查待审项已清空'))
+      }
+      return { id: result.id, url: result.url, verdict: result.verdict, stage: result.stage, reviewPending: result.reviewPending }
+    }
     if (sub === 'analysis') {
       const text = requireString(flags, 'text', 'flow task analysis set 需要 --text')
       const author = requireString(flags, 'author', 'flow task analysis set 需要 --author')
@@ -835,6 +1042,74 @@ export async function cmdTask(ctx, sub) {
       printRecord(record)
     }
     return record
+  }
+
+  /* M4（T-20261202131547）：`task sync` —— 唯一「刷新远端事实」的入口。
+     薄卡阶段由事实派生，所以同步是幂等的只读+写 lastKnown；离线时**一字不写**并提示。 */
+  if (sub === 'sync') {
+    const all = flags.all === true
+    const id = all ? '' : requireString(flags, 'id', '用法: flow task sync <id> [--pr <n>] | flow task sync --all')
+    const prNumber = readPrNumber(flags)
+    const adapter = remote.createAdapterFor(ctx.root, { contract, ...remoteOptionsOf(flags) })
+    let ids
+    if (all) {
+      const records = await tasks.listTasks(ctx.root, contract)
+      ids = records.filter((record) => isThinCard(record)).map((record) => record.id)
+      if (ids.length === 0) {
+        if (!ctx.json) out('（没有需要同步的薄卡）')
+        return { cards: [], offline: 0, changed: 0 }
+      }
+    } else {
+      ids = [id]
+    }
+    const cards = []
+    let offline = 0
+    for (const taskId of ids) {
+      let result
+      try {
+        result = tasks.syncTaskRemote(ctx.root, contract, taskId, { adapter, ...(prNumber === undefined ? {} : { pr: prNumber }) })
+      } catch (error) {
+        const kind = typeof error?.kind === 'string' && error.kind !== '' ? error.kind : 'io'
+        const code = error?.code === 'invalid' || kind === 'invalid' ? 'usage' : 'io'
+        throw new CliError(code, '同步 ' + taskId + ' 失败（' + kind + '）：' + String(error?.message ?? error))
+      }
+      if (result.offline === true) {
+        offline += 1
+        if (!ctx.json) out('  ' + taskId + '：离线，保持 lastKnown 不变（阶段 ' + result.before + '）')
+        continue
+      }
+      cards.push({ id: taskId, before: result.before, after: result.after, reviewPending: result.reviewPending, url: result.url })
+      if (!ctx.json) {
+        out(
+          '  ' + taskId + '：' + result.before + ' → ' + result.after +
+            (result.reviewPending.length > 0 ? '（待审 ' + result.reviewPending.join('+') + '）' : ''),
+        )
+      }
+    }
+    if (!ctx.json) out('已同步 ' + cards.length + ' 张薄卡' + (offline > 0 ? '；离线 ' + offline + ' 张保持上一次快照' : ''))
+    return { cards, offline, changed: cards.filter((item) => item.before !== item.after).length }
+  }
+
+  /* M4：`task note` —— 分析/审查记录落 issue 评论区（本地不存副本），成功打印链接。 */
+  if (sub === 'note') {
+    const id = requireString(flags, 'id', '用法: flow task note <id> --text "<评论>"')
+    const text = requireString(flags, 'text', 'flow task note 需要 --text "<评论>"')
+    const record = await tasks.getTask(ctx.root, contract, id)
+    const adapter = adapterForCard(ctx, contract, record)
+    if (adapter === null) throw new CliError('invalid', '这张卡没有 remote：评论无处可发（厚卡的记录请用 task analysis/review --text）')
+    let result
+    try {
+      result = tasks.noteTaskRemote(ctx.root, contract, id, text, { adapter })
+    } catch (error) {
+      const kind = typeof error?.kind === 'string' ? error.kind : ''
+      throw new CliError(kind === 'invalid' || error?.code === 'invalid' ? 'usage' : 'io', '发评论失败：' + String(error?.message ?? error))
+    }
+    if (!ctx.json) {
+      out('已发评论到 issue（' + id + '）')
+      if (result.url !== '') out('  ' + result.url)
+      out('  阶段 ' + result.stage + '（派生）')
+    }
+    return { id: result.id, url: result.url, stage: result.stage }
   }
 
   if (sub === 'claim') {
@@ -1388,6 +1663,81 @@ export async function cmdTask(ctx, sub) {
     return data
   }
 
+  /* G4（T-20261202171525）：分析期否决。语义一律由 core/lib/veto.mjs 决定，这里只做
+     输入闸与输出：主任务否决必须上交决策（stage 必须是 analyzing，core 会拒），子任务
+     否决是会话自决（不建决策、stage→done），--action answer 执行用户已给出的答案。
+     `applied:false` 是幂等口径（决策已被自动路径应用过），不是失败。 */
+  if (sub === 'veto') {
+    const id = requireString(
+      flags,
+      'id',
+      '用法: flow task veto <id> --reason <原因> [--target task|subtask] [--session <会话>]\n' +
+        '      flow task veto <id> --action answer --choice modify|delete',
+    )
+    const rawAction = readString(flags, 'action')
+    const action = rawAction === undefined ? 'veto' : rawAction.trim().toLowerCase()
+    if (action !== 'veto' && action !== 'answer') {
+      throw new CliError('usage', '--action 只接受 veto|answer：' + rawAction)
+    }
+    const rawTarget = readString(flags, 'target')
+    const target = rawTarget === undefined ? 'task' : rawTarget.trim().toLowerCase()
+    if (target !== 'task' && target !== 'subtask') {
+      throw new CliError('usage', '--target 只接受 task|subtask：' + rawTarget)
+    }
+    const existing = await tasks.getTask(ctx.root, contract, id)
+    if (existing === null || existing === undefined) throw new CliError('not-found', '任务不存在：' + id)
+
+    if (action === 'answer') {
+      if (target !== 'task') {
+        throw new CliError('usage', '--action answer 只作用于主任务：子任务否决是会话自决，没有答题环节（去掉 --target subtask）')
+      }
+      const rawChoice = readString(flags, 'choice')
+      const choice = rawChoice === undefined ? '' : rawChoice.trim()
+      if (choice === '') throw new CliError('usage', 'task veto --action answer 需要 --choice modify|delete')
+      if (VETO_CHOICES.includes(choice) === false) {
+        throw new CliError('usage', '--choice 只接受 ' + VETO_CHOICES.join('|') + '：' + rawChoice)
+      }
+      const result = applyVetoAnswer(ctx.root, contract, { taskId: id, choice })
+      if (!ctx.json) {
+        if (result.applied === true) {
+          out('已应用否决答复 task ' + id + ' choice=' + choice + '（stage=' + String(result.task?.stage ?? '?') + '；decision 指针已清空）')
+        } else {
+          out('任务 ' + id + ' 没有待办否决决策（答复已应用过，本次不重复推进阶段）')
+        }
+      }
+      return result
+    }
+
+    const rawReason = readString(flags, 'reason')
+    const reason = rawReason === undefined ? '' : rawReason.trim()
+    if (reason === '') throw new CliError('usage', 'task veto 必须给 --reason <原因>（否决是历史事实，必须留痕）')
+
+    if (target === 'subtask') {
+      if (existing.parent === undefined || existing.parent === null || existing.parent === '') {
+        throw new CliError('invalid', '任务 ' + id + ' 不是子任务（没有 parent）：主任务否决请用 --target task（要上交决策）')
+      }
+      const result = vetoSubtask(ctx.root, contract, { taskId: id, reason })
+      if (!ctx.json) {
+        const parentId = typeof result.parent?.id === 'string' ? result.parent.id : String(existing.parent)
+        out('已否决子任务 ' + id + '（stage=' + String(result.task?.stage ?? 'done') + '；notes 记 [removed]；父任务 ' + parentId + ' 记一行）')
+      }
+      return result
+    }
+
+    const rawSession = readString(flags, 'session')
+    const session = rawSession === undefined ? '' : rawSession.trim()
+    const result = vetoTask(ctx.root, contract, {
+      taskId: id,
+      reason,
+      ...(session === '' ? {} : { asked_session: session }),
+    })
+    if (!ctx.json) {
+      out('已否决任务 ' + id + '（停在 ' + String(result.task?.stage ?? 'analyzing') + '；决策 ' + String(result.decision?.id ?? '?') + ' 等用户裁决）')
+      out('  下一步：flow task veto ' + id + ' --action answer --choice modify|delete')
+    }
+    return result
+  }
+
   if (sub === 'rm') {
     const id = requireString(flags, 'id', '用法: flow task rm <id> --reason <原因> [--purge] [--yes]')
     const reason = readString(flags, 'reason')
@@ -1405,7 +1755,7 @@ export async function cmdTask(ctx, sub) {
 
   throw new CliError(
     'usage',
-    `未知子命令 task ${sub}（可用 list|show|next|verify|add|update|archive|sweep|prune|normalize|link|unlink|rm）`,
+    `未知子命令 task ${sub}（可用 list|show|next|verify|add|update|veto|archive|sweep|prune|normalize|link|unlink|rm）`,
   )
 }
 

@@ -6,9 +6,9 @@
 // 纪律：
 // - 只读：不取 store 写锁、不写盘、不跑补偿；
 // - 失败隔离：单个检查抛错只产生一条 warn（unavailable），不让 doctor/status 崩；
-// - profile：full = doctor（含描述深查与规则防篡改）；fast = status（廉价读，跳过深查）；
+// - profile：full = doctor（含描述深查）；fast = status（廉价读，跳过深查）；
 // - 判定口径不复制：claims 用 tasks/records 的 claimStateOf，锁用 aspect-lock 的
-//   listAspectLocks，规则用 gates/rules 的 checkRules，基线用 backup 的 doctorReport。
+//   listAspectLocks，基线用 backup 的 doctorReport。
 
 import path from 'node:path'
 import { accessSync, constants, statSync } from 'node:fs'
@@ -17,7 +17,6 @@ import { NEXT_TERMINAL_STAGES } from '../../../core/entry/state.mjs'
 import { doctorReport } from '../../../core/entry/fs.mjs'
 import { api } from '../../../core/entry/backend.mjs'
 import { listAspectLocks } from '../../../core/entry/dispatch.mjs'
-import { checkRules } from '../../../core/entry/records.mjs'
 
 export const HEALTH_LEVELS = Object.freeze(['ok', 'warn', 'error'])
 /** status 的 data.health.findings 上限（doctor 用 full 时也不该无限增长）。 */
@@ -371,17 +370,7 @@ export async function collectHealth(root, contract, options = {}) {
       }
     })
 
-    // 10. 规则文件防篡改（仅 full；guard-missing 视为可选未启用，不告警）。
-    if (profile === 'full') {
-      await guard('rule-guard', () => {
-        const result = checkRules(root, contractValue)
-        if (result.ok === true) add('rule-guard', 'ok', '规则文件与基线一致')
-        else if (result.code === 'guard-missing') add('rule-guard', 'ok', '规则基线未建立（可选：flow gate rules init）')
-        else add('rule-guard', 'warn', '规则文件检查未通过（' + String(result.code) + '）：' + String(result.hint || ''), 'flow gate rules init / flow gate rules record --reason "..."')
-      })
-    }
-
-    // 11. 台账体积（T-20261201233926，仅 full）：可物理清理的过期卡数量。
+    // 10. 台账体积（T-20261201233926，仅 full）：可物理清理的过期卡数量。
     //     只读预览，**绝不自动删**——doctor 只把命令摆出来，删不删由人决定。
     if (profile === 'full') {
       await guard('tasks-prune', () => {

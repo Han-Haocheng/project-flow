@@ -1,7 +1,7 @@
 // 工具面 ↔ CLI 命令面 parity 守卫（D-20261130-01 hybrid 口径）。
 //
 // 判据三条：
-//   a) packages/cli/lib/cli/contract.mjs 的 commandKeys()（108 条）与
+//   a) packages/cli/lib/cli/contract.mjs 的 commandKeys()（113 条）与
 //      packages/dsh-plugin/host/parity.mjs 的 MAPPING **双向相等**：CLI 新命令没登记 →
 //      红（长尾黑洞）；parity 表里留着契约已删的命令 → 红（死条目）。
 //   b) MAPPING 引用的 {tool, action} 必须在**注册的工具面**真实存在：工具名从
@@ -53,9 +53,9 @@ function toolActions() {
   return map
 }
 
-test('a) commandKeys() 与 MAPPING 双向相等（CLI 108 条命令都有归属）', () => {
+test('a) commandKeys() 与 MAPPING 双向相等（CLI 113 条命令都有归属）', () => {
   const contract = commandKeys()
-  assert.equal(contract.length, 108, 'CLI 命令数变了：先补 MAPPING，再同步本数字')
+  assert.equal(contract.length, 113, 'CLI 命令数变了：先补 MAPPING，再同步本数字')
   const missing = contract.filter((key) => Object.hasOwn(MAPPING, key) === false)
   assert.deepEqual(missing, [], '这些 CLI 命令没有 parity 归属（长尾黑洞）：' + missing.join(', '))
   const stale = mappedCommandKeys().filter((key) => contract.includes(key) === false)
@@ -109,10 +109,10 @@ test('d) 只读白名单只能列透传命令，且分类默认写类（fail-clo
   assert.equal(commandClass('contract-removed'), 'unknown')
 })
 
-test('e) 目标结构化面覆盖到位（flow_task 14 / flow_gate 10 / flow_exp 9 / flow_decision 7 / flow_heartbeat 5 / flow_subtask 3 / flow_veto 2）', () => {
+test('e) 目标结构化面覆盖到位（flow_task 14 / flow_gate 9 / flow_exp 9 / flow_decision 7 / flow_heartbeat 5 / flow_subtask 3 / flow_veto 2）', () => {
   const expected = {
     flow_task: ['list', 'show', 'add', 'update', 'remove', 'dispatch', 'done', 'next', 'verify', 'claim', 'release', 'art', 'analysis', 'review'],
-    flow_gate: ['list', 'show', 'add', 'update', 'remove', 'run', 'enable', 'disable', 'logs', 'rules'],
+    flow_gate: ['list', 'show', 'add', 'update', 'remove', 'run', 'enable', 'disable', 'logs'],
     flow_exp: ['list', 'show', 'tree', 'add', 'update', 'review', 'productize', 'cleanup', 'remove'],
     flow_decision: ['ask', 'list', 'show', 'answer', 'withdraw', 'gc', 'update'],
     flow_heartbeat: ['update', 'list', 'status', 'gc', 'rm'],

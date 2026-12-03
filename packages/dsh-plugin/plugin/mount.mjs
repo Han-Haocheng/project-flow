@@ -38,6 +38,42 @@ export function service(ctx, name) {
 /** Non-fatal problems detected while mounting; surfaced in every payload's warnings. */
 export const mountWarnings = []
 
+/**
+ * Prepend the host's mount diagnostics to a payload's `warnings` (T-20261202151307).
+ *
+ * Before the read moved behind the CLI, these lines travelled into the forked
+ * worker as `request.hostWarnings` and core's `buildState` put them **in front of**
+ * the store diagnostics (`const warnings = hostWarnings.slice()`). The CLI child
+ * cannot see them any more, so the host does exactly that one prepend itself —
+ * same order, no duplicates (a payload may pass through both the route
+ * enrichment and `collectPanelState`).
+ */
+export function applyMountWarnings(payload) {
+  if (payload === null || typeof payload !== 'object' || Array.isArray(payload)) return payload
+  if (mountWarnings.length === 0) return payload
+  const existing = Array.isArray(payload.warnings) ? payload.warnings : []
+  const missing = mountWarnings.filter((line) => existing.includes(line) === false)
+  if (missing.length === 0) return payload
+  payload.warnings = [...missing, ...existing]
+  return payload
+}
+
+/**
+ * Drain the process-wide core warning buffer and **throw it away**.
+ *
+ * The panel poll must not leave diagnostics behind for the next tool call to copy
+ * into its result (contract since T-20261104: `collectPanelState` drained and
+ * dropped them). The literal store read now happens in the CLI child, so the poll
+ * no longer produces store diagnostics in this process — but host-side enrichment
+ * (team board, manifest probes) still can, and `host/state.mjs` may not import
+ * core (D-20261202-01 = strict). The drain is therefore borrowed from the one
+ * module that already owns the core-warning channel, and the panel keeps its
+ * "drain and drop" behaviour without a core import on the read path.
+ */
+export function drainCoreWarnings() {
+  return takeCoreWarnings()
+}
+
 /** One warning per distinct mount problem: apply may run more than once per process. */
 export function warnMount(message, ctx) {
   if (typeof message !== 'string' || message.length === 0) return

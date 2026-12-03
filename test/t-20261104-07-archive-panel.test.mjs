@@ -376,8 +376,16 @@ test('前端包结构：四个前端文件没有直读 .agents 的 store 调用�
   assert.deepEqual(offenders, [], '前端不得再有未标注降级的台账直读（改成走 CLI 契约）')
 
   // 主路径确实是后端 CLI 的 --json 契约，降级路径确实被标注。
+  // T-20261202151307：state 读路径自己也要 spawn 同一个入口，所以 CLI 入口解析搬到
+  // host/state.mjs 的 stateCliEntry()（一处真源）；index.js 的 cliStateEntry() 只是委托。
+  const stateSource = fs.readFileSync(path.join(REPO, 'packages', 'dsh-plugin', 'host', 'state.mjs'), 'utf8')
+  assert.ok(
+    stateSource.includes("join(PACKAGE_ROOT, 'packages', 'cli', 'bin', 'flow.mjs')"),
+    '读路径必须 spawn 本包自带的 packages/cli/bin/flow.mjs',
+  )
+  assert.ok(stateSource.includes("'state', '--json', '--root'"), '读路径 must be flow state --json')
   const index = fs.readFileSync(path.join(REPO, 'packages', 'dsh-plugin', 'index.js'), 'utf8')
-  assert.ok(index.includes("join(PACKAGE_ROOT, 'packages', 'cli', 'bin', 'flow.mjs')"), '必须 spawn 本包自带的 packages/cli/bin/flow.mjs')
+  assert.ok(index.includes('return stateCliEntry()'), 'index.cliStateEntry 必须委托给读路径的同一入口')
   assert.ok(index.includes("'state', '--json'"), '主路径 must be flow state --json')
   assert.ok(index.includes('degraded = true'), '降级结果必须标 degraded')
   assert.ok(index.includes('cli-unavailable'), '降级原因必须写明是 CLI 不可用')

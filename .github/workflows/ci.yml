@@ -42,12 +42,28 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          # 浅克隆（默认 fetch-depth 1）里本地没有可与分支比对的 main 祖先，
+          # 依赖真实历史的判据会推出空 base。取完整历史，测试与门禁都按真仓库跑。
+          fetch-depth: 0
 
       - uses: actions/setup-node@v4
         with:
           # 代码只用 Object.hasOwn（Node 16.9+）、node:test（18+）、randomUUID（14.17+），
           # 20 是安全下界。不锁小版本，跟随 20.x 最新补丁。
           node-version: '20'
+
+      # CI 环境补齐（checkout 之后、跑测试之前）：
+      #   · git 身份：一批用例在临时仓库里 git commit，runner 默认没有全局身份 → 先设；
+      #   · js-yaml：磁盘预设兜底路径（packages/dsh-plugin/host/presets.mjs 的 loadYaml）
+      #     按设计从**宿主安装**取 YAML 解析器。CI runner 没有宿主安装，故只为测试环境
+      #     装一份（--no-save：不改 package.json、不写 lockfile；node_modules 已 gitignore）。
+      #     不装的话 preset-composition 的 4 条磁盘/registry 兜底用例在 CI 恒红。
+      - name: ci env (git identity + test-only js-yaml)
+        run: |
+          git config --global user.name 'ci'
+          git config --global user.email 'ci@example.com'
+          npm install --no-save --no-package-lock --no-audit --no-fund --ignore-scripts js-yaml@4
 
       # ── 结构门禁（2026-11-12 增补，用户指示「加」） ──
       #
@@ -70,33 +86,6 @@ jobs:
         run: node scripts/doc-counts.mjs
         # 红在这里 = README 声明的用例数/文件数与 test/ 实测不符。
         # 本地修复：node scripts/doc-counts.mjs --fix（**不要手抄数字**）
-
-      # 规则文件监视面（T-20261112183139）：
-      #   · 本地 `flow gate rules` 用 store 里的校验和基线判定「改了规则没留痕」；
-      #   · CI 没有 .agents/ 台账，所以这里只验证**纯文件层**：监视清单仍能解析
-      #     （docs/module-domain.json 存在、CONTRACT.md 的每个锚点区段能定位且唯一）。
-      #     锚点漂移会让本地基线比对失效，这一层是它的地基，不依赖任何台账。
-      - name: structure (规则文件监视面可解析)
-        run: |
-          node --input-type=module -e "
-            import { snapshotRules } from './packages/core/lib/gates/rules.mjs'
-            import { loadContract } from './packages/core/lib/store/contract.mjs'
-            const root = process.cwd()
-            const { contract } = loadContract(root)
-            const snapshot = snapshotRules(root, contract)
-            if (!snapshot.ok) {
-              for (const issue of snapshot.issues) console.error('::error::' + issue.kind + ' ' + issue.path + ' — ' + issue.detail)
-              process.exit(1)
-            }
-            const files = Object.keys(snapshot.files)
-            console.log('watched: ' + files.join(', '))
-            // 守卫：监视面塌缩成 0/1 个文件时，这一步其实什么也没保护（假绿）。
-            if (files.length < 2) {
-              console.error('::error::rule watch list collapsed to ' + files.length + ' file(s) - false green')
-              process.exit(1)
-            }
-          "
-        # 红在这里 = 锚点被改（from/to 不唯一或顺序不对）或受保护的规则文件不见了。
 
       # 只用语法检查，不执行任何模块：packages/cli/bin/flow.mjs 顶层会跑 main()，import 它会真的调 CLI。
       # 文件用 find 自动发现（不硬编码清单），新增模块不会静默漏检。

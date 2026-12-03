@@ -1,6 +1,6 @@
 // project-flow — 工具面 ↔ CLI 命令面 parity 表（D-20261130-01 hybrid 口径）。
 //
-// 为什么需要这张表：插件工具面刻意窄于 CLI（命令面 105 条），长尾由 flow_cli 透传，
+// 为什么需要这张表：插件工具面刻意窄于 CLI（命令面 113 条），长尾由 flow_cli 透传，
 // 核心动作留在结构化工具里。没有表就会出现两种无声退化：
 //   1) CLI 新增命令，插件永远看不见（长尾成了黑洞）；
 //   2) 结构化工具改名/删动作，parity 表仍指向它（透传被拒、又没有替代）。
@@ -22,15 +22,17 @@ function entry(value) {
 }
 
 /**
- * 108 条命令 → 工具面归属。
+ * 109 条命令 → 工具面归属（M4 新增 task.sync / task.note；B5 删 gate.rules）。
  *
- * 覆盖口径：结构化面 = flow_task(14)/flow_gate(10)/flow_exp(9)/flow_decision(7)/
+ * 覆盖口径：结构化面 = flow_task(14)/flow_gate(9)/flow_exp(9)/flow_decision(7)/
  * flow_heartbeat(5)/flow_subtask(3)/flow_veto(2)/flow_new/flow_done/flow_list/
  * flow_status/flow_memory_recall/flow_memory_remember；其余长尾一律 proxy。
  */
 export const MAPPING = Object.freeze({
   aspect: entry({ proxy: true }),
   backup: entry({ proxy: true }),
+  // G6（T-20261202161503）：阶段表/角色表只读投影，插件经它取常量而不是 import core。
+  contract: entry({ proxy: true }),
 
   // 只读机械检查族（check 只跑检查、不写 store；mcp-server.mjs 也把它标成 read-only）。
   'check.decisions': entry({ proxy: true }),
@@ -88,7 +90,6 @@ export const MAPPING = Object.freeze({
   'gate.list': entry({ tool: 'flow_gate', action: 'list' }),
   'gate.logs': entry({ tool: 'flow_gate', action: 'logs' }),
   'gate.rm': entry({ tool: 'flow_gate', action: 'remove' }),
-  'gate.rules': entry({ tool: 'flow_gate', action: 'rules' }),
   'gate.run': entry({ tool: 'flow_gate', action: 'run' }),
   'gate.seed-migrate': entry({ proxy: true }),
   'gate.show': entry({ tool: 'flow_gate', action: 'show' }),
@@ -113,6 +114,7 @@ export const MAPPING = Object.freeze({
       'flow init 是装机/建 store 的一次性入口（由 mount config 与宿主面板触发）；模型侧透传会在任意 cwd 造出 .agents/flow，属于越界写，故不在工具面提供。',
   }),
 
+  'instruction.add': entry({ proxy: true }),
   'instruction.ack': entry({ proxy: true }),
   'instruction.list': entry({ proxy: true }),
 
@@ -153,6 +155,14 @@ export const MAPPING = Object.freeze({
   'task.done': entry({ tool: 'flow_task', action: 'done' }),
   'task.link': entry({ proxy: true }),
   'task.list': entry({ tool: 'flow_task', action: 'list' }),
+  /* M4（T-20261202131547）：薄卡派生阶段的两条命令——写的是远端（issue 评论 / PR 状态）
+     与本地 lastKnown，不是台账状态迁移；工具面经 flow_cli 透传给实现者/运维用，不另开结构化动作。 */
+  'task.note': entry({ proxy: true }),
+  'task.sync': entry({ proxy: true }),
+  // G4：task.veto 同键承载 veto/answer 两个 action，这里只登记 veto（flow_veto 的另一个 action 走 flow_cli 不收）。
+  'task.veto': entry({ tool: 'flow_veto', action: 'veto' }),
+  // G3：工具留痕是写盘动作，不给只读白名单。
+  'trace.record': entry({ proxy: true }),
   'task.next': entry({ tool: 'flow_task', action: 'next' }),
   'task.normalize': entry({ proxy: true }),
   'task.prune': entry({
@@ -200,6 +210,7 @@ export const MAPPING = Object.freeze({
  */
 export const READ_ONLY_FLAGS = Object.freeze({
   state: Object.freeze([]),
+  contract: Object.freeze([]),
   doctor: Object.freeze(['stale-hours']),
   'config.get': Object.freeze(['key']),
   'config.explain': Object.freeze(['key', 'settings-json']),

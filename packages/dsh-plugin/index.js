@@ -31,36 +31,20 @@
 // (`realpath`/`stat`/`readFile` from node:fs/promises), so a slow root blocks
 // its own request rather than the host event loop.
 //
-// The store read itself — core's synchronous readers, the git subprocess and the
-// `containedPath` realpath guard — runs in a forked worker (lib/state-snapshot.mjs)
-// with an 1800ms deadline, so even a root parked in a syscall only costs that one
-// request. The host assembles no payload and performs no store filesystem call.
+// The store read itself — the synchronous readers behind the CLI, the git
+// subprocess and the `containedPath` realpath guard — runs in a spawned
+// `flow state --json` child (host/state.mjs) with an 1800ms deadline, so even a
+// root parked in a syscall only costs that one request. D-20261202-01 = strict:
+// that child is the **CLI**; this package imports nothing from packages/core for
+// the read path. The host assembles no payload and performs no store filesystem
+// call.
 
-import { execFile, fork } from 'node:child_process'
+import { execFile } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
-import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
-import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import {
-  brief,
-  buildSnapshot,
-  clip,
-  coreAvailable,
-  coreUnavailableMessage,
-  decisionCountsOf,
-  decisionRemindMax,
-  emptyDecisionCounts,
-  heartbeatRowVisible,
-  isPlainObject,
-  isoLocal,
-  readManifestName,
-  storeContractPath,
-  takeCoreWarnings,
-  timeValue,
-  toPosix,
-} from '../core/entry/state.mjs'
+import { brief, coreAvailable, coreUnavailableMessage, isPlainObject } from '../core/entry/state.mjs'
 // 入口不再声明静态 `inject`：所有服务都经 `provide` / `ctx.inject` 可选装配，
 // 没有 `webServer` 的宿主（TUI/headless）同样能注册工具/技能/守卫（2026-11-09）。
 
@@ -101,6 +85,7 @@ import {
   textOfContent,
 } from '../core/entry/state.mjs'
 import {
+  applyMountWarnings,
   mountWarnings,
   provide,
   registerToolDefinitions,
@@ -186,6 +171,7 @@ import {
   StateWorkerPool,
   handleState,
   panelStateReader,
+  stateCliEntry,
   statePoolOf,
   stateSnapshot,
 } from './host/state.mjs'
@@ -218,13 +204,12 @@ const ASPECT_MAX_ITEMS = 50
  * B3（T-20261128144212）：cli 是独立包，入口在 `packages/cli/bin/`；core 不再内置这条知识，
  * 所以由调用方（本宿主）自己提供。`PROJECT_FLOW_CLI_BIN` 显式设置时优先，便于换布局的部署覆盖。
  *
- * 导出是对外测试面（与 `host/state.mjs` 的 `stateWorkerScript` 同一手法）：这两条路径都要被
- * 用例钉住，见 `test/t-20261104-07-archive-panel.test.mjs`。
+ * T-20261202151307：解析实现住在 `host/state.mjs`（`stateCliEntry()`）——读路径本身也要起
+ * 同一个子进程，入口只能有一处真源。这个导出保留为对外测试面，见
+ * `test/t-20261104-07-archive-panel.test.mjs`。
  */
 export function cliStateEntry() {
-  // B3（T-20261128144212）：cli 是独立包，入口在 packages/cli/bin/；本包只按仓库布局给绝对路径。
-  const override = typeof process.env.PROJECT_FLOW_CLI_BIN === 'string' ? process.env.PROJECT_FLOW_CLI_BIN.trim() : ''
-  return override !== '' ? override : join(PACKAGE_ROOT, 'packages', 'cli', 'bin', 'flow.mjs')
+  return stateCliEntry()
 }
 
 /**
@@ -411,6 +396,10 @@ function reconcileAspectLiveness(ctx, section) {
 
 async function enrichHostState(ctx, payload, root, aspectRun) {
   if (payload === null || typeof payload !== 'object') return payload
+  /* T-20261202151307: mount diagnostics no longer ride into the CLI child; the host
+     re-attaches them to every successful payload (same prepend the forked worker did
+     with `request.hostWarnings`), so the panel's warnings channel stays complete. */
+  applyMountWarnings(payload)
   try {
     applyAgentLiveness(ctx, payload)
   } catch {
@@ -702,8 +691,9 @@ export function apply(ctx, config) {
   settings.captureState = captureState
 
   // The state read pool: one per apply, disposed with the effect that owns it.
-  // A re-apply therefore kills the previous children instead of leaking them,
-  // and the first poll finds a pre-warmed child (~fork cost off the request).
+  // A re-apply therefore kills the previous children instead of leaking them.
+  // Nothing is pre-warmed: the read child is a one-shot `flow state --json`
+  // process, so there is no idle spare to keep (T-20261202151307).
   const previousPool = statePoolOf(ctx)
   const pool = new StateWorkerPool()
   STATE_POOLS.set(ctx, pool)
@@ -714,7 +704,6 @@ export function apply(ctx, config) {
   }
   try {
     ctx.effect(() => {
-      pool.ensureWarm()
       return () => {
         pool.dispose()
         if (statePoolOf(ctx) === pool) STATE_POOLS.delete(ctx)

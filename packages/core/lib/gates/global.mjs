@@ -4,7 +4,7 @@
 // **未初始化**的项目也能 `flow gate list` 看到、`flow gate run` 运行。项目门禁
 // 只能新增（scope=project），不能删除/改写全局模板；若项目要禁用某个全局门禁，
 // 必须在 `.agents/flow/flow.json` 的 `gates.disabled.${id}` 写明理由（store 的
-// sanitize 会拒绝无理由条目），改 flow.json 本身由 rule-guard 要求 `--record` 留痕。
+// sanitize 会拒绝无理由条目），改 flow.json 本身按策略文件提交规则处理。
 //
 // 模板只描述「运行环境就绪」这类与项目无关的前置条件；项目本身的门禁仍走 store。
 
@@ -12,7 +12,7 @@ import { isPlainObject } from '../util.mjs'
 
 const EPOCH = '1970-01-01T00:00:00+08:00'
 export const GATE_SCOPES = Object.freeze(['global', 'project'])
-/** 禁用理由的下限，与 rule-guard 的 MIN_REASON_CHARS 同口径。 */
+/** 禁用理由的下限：≥4 字，理由要能独立看懂。 */
 export const GLOBAL_GATE_DISABLE_REASON_MIN = 4
 
 function template(def) {

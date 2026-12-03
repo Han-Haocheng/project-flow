@@ -24,7 +24,7 @@ export { GATE_SCOPES }
 const GATE_ID_RE = /^[a-z0-9][a-z0-9-]{1,40}$/
 const GATE_PHASES = ['commit', 'release', 'manual']
 // precommit 性能档（T-20261115211300）：秒级检查可并行；tests/selftest 是重步骤。
-const FAST_STEP_IDS = new Set(['whitespace', 'decisions', 'tasks-format', 'commit-scope', 'description', 'module-domain', 'rules'])
+const FAST_STEP_IDS = new Set(['whitespace', 'decisions', 'tasks-format', 'commit-scope', 'description', 'module-domain'])
 const HEAVY_STEP_IDS = new Set(['tests', 'selftest'])
 const TEST_STEP_TIMEOUT_SECONDS = 180
 const TEST_PER_CASE_TIMEOUT_MS = 60000
@@ -223,7 +223,7 @@ export function updateGate(root, contract, id, patch, options = {}) {
   if (isGlobalGateId(id)) {
     throw new FlowError(
       'usage',
-      '全局门禁 ' + id + ' 由插件模板提供，不能在项目里修改；如需禁用，在 .agents/flow/flow.json 的 gates.disabled.' + id + ' 写明理由，再 flow gate rules --record',
+      '全局门禁 ' + id + ' 由插件模板提供，不能在项目里修改；如需禁用，在 .agents/flow/flow.json 的 gates.disabled.' + id + ' 写明理由',
     )
   }
   assertInitialized(root)
@@ -406,8 +406,10 @@ export async function runGate(root, contract, id, options = {}) {
   const results = new Array(prepared.length).fill(null)
   // 需要留逐用例证据的步骤：tests / tests-*（判定与 node --test 的步骤）。日志落在 .agents/flow/gate-logs/。
   const isTestStep = (step, run) => String(step.id).startsWith('tests') || /node\s+--test\b/.test(String(run))
+  /* node --test 的汇总行随 reporter 变：Node 22+ 的 spec 是 `ℹ fail N`，Node 20（非 TTY
+     默认 TAP，CI 用的就是它）是 `# fail N`。只认 ℹ 会让 CI 里的 failedCases 恒 undefined。 */
   const failedCasesOf = (text) => {
-    const match = /ℹ fail (\d+)/.exec(String(text ?? ''))
+    const match = /^\s*(?:ℹ|#) fail (\d+)\s*$/m.exec(String(text ?? ''))
     return match === null ? undefined : Number(match[1])
   }
   const runOne = async (index) => {

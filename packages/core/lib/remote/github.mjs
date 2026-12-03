@@ -187,6 +187,9 @@ export function createGithubAdapter(config = {}) {
         merged: parsed.merged === true,
         title: textOf(parsed.title),
         mergedAt: mergedAt === '' ? null : mergedAt,
+        /* M4（T-20261202131547）：派生要看「checks 跑在哪个提交」与「有没有待 review 请求」。 */
+        headSha: textOf(parsed.head?.sha),
+        requestedReviewers: Array.isArray(parsed.requested_reviewers) ? parsed.requested_reviewers.map((item) => textOf(item?.login)).filter((item) => item !== '') : [],
       }
     },
 
@@ -207,6 +210,53 @@ export function createGithubAdapter(config = {}) {
         provider,
       )
       return { id: Number(parsed?.id), url: textOf(parsed?.html_url) }
+    },
+
+    /**
+     * 读评论（M4）：REST `GET /repos/{o}/{r}/issues/{n}/comments`。
+     *
+     * PR 评论走**同一**端点（PR 也是 issue）：人工验证记录写在 PR 上，读也读这里。
+     * 只取判定要用的三个字段，不把整包塞进台账。
+     */
+    listIssueComments({ number } = {}) {
+      const parsed = parseJsonOutput(api('GET', '/issues/' + String(number) + '/comments?per_page=100'), provider)
+      if (Array.isArray(parsed) === false) return []
+      return parsed.map((item) => ({
+        id: Number(item?.id),
+        body: typeof item?.body === 'string' ? item.body : '',
+        createdAt: textOf(item?.created_at),
+      }))
+    },
+
+    /** 打标签（M4，best-effort）：REST `POST /repos/{o}/{r}/issues/{n}/labels`（PR 同样适用）。 */
+    addLabels({ number, labels } = {}) {
+      const list = Array.isArray(labels) ? labels.map(String).filter((item) => item.trim() !== '') : []
+      if (list.length === 0) return []
+      const parsed = parseJsonOutput(api('POST', '/issues/' + String(number) + '/labels', { labels: list }), provider)
+      return Array.isArray(parsed) ? parsed.map((item) => textOf(item?.name)) : []
+    },
+
+    /**
+     * checks 聚合结论（M4）：REST `GET /repos/{o}/{r}/commits/{ref}/check-runs`。
+     *
+     * 逐 job 压成总论：**任一**未结束 → pending；全部结束且任一失败类 → failure；否则 success。
+     * 没有 check-runs（仓库没配 CI）返回 pending ——「没配 CI」不等于「CI 通过」。
+     */
+    getChecks({ ref } = {}) {
+      const sha = textOf(ref)
+      if (sha === '') return { conclusion: 'pending', total: 0, completed: 0 }
+      const parsed = parseJsonOutput(api('GET', '/commits/' + sha + '/check-runs?per_page=100'), provider)
+      const runs = Array.isArray(parsed?.check_runs) ? parsed.check_runs : []
+      let completed = 0
+      let failed = false
+      for (const run of runs) {
+        if (textOf(run?.status) !== 'completed') continue
+        completed += 1
+        const conclusion = textOf(run?.conclusion)
+        if (conclusion === 'failure' || conclusion === 'timed_out' || conclusion === 'cancelled' || conclusion === 'action_required') failed = true
+      }
+      const conclusion = runs.length === 0 || completed < runs.length ? 'pending' : failed ? 'failure' : 'success'
+      return { conclusion, total: runs.length, completed }
     },
 
     /**

@@ -220,10 +220,12 @@ test('⑥ 有绑定 + --local：显式降级为厚卡，syncState=local-only，�
   assert.equal(card.notes, '正文')
   assert.equal(fs.existsSync(path.join(root, '.agents', 'flow', 'local-issues')), false, '--local 不许建 issue')
 
-  /* 绑定 + --branch 不许静默退回厚卡：开线是本地厚卡的能力，要开线必须显式 --local。 */
+  /* M4（T-20261202131547）：绑定 + --branch 不再要求 --local——薄卡也开线，线名从卡号派生
+     （line/<id>，不写 source.line），git 根的成功路径见 M4 用例 ⑭。本夹具不是 git 仓：
+     解析不到 base 必须在**建卡之前**拒绝，绝不留下孤儿卡。 */
   const branchAdd = runCli(root, ['task', 'add', '--title', '开线', '--type', 'feat', '--branch', '--json'])
-  assert.equal(branchAdd.code, 1, '绑定 + --branch 必须要求 --local：' + branchAdd.stdout)
-  assert.ok(branchAdd.json.error.message.includes('--local'), branchAdd.json.error.message)
+  assert.notEqual(branchAdd.code, 0, '非 git 根不能开线：' + branchAdd.stdout)
+  assert.ok(branchAdd.json.error.message.includes('base 不存在'), branchAdd.json.error.message)
   assert.equal(taskFiles(root).length, 1, '被拒绝时不许留下卡')
 })
 

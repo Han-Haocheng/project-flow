@@ -231,26 +231,30 @@ test('task done --pr：PR 已合并且 issue 开着 → REST 关闭并打印「�
   assert.equal(calls.includes('issues close') || calls.includes('--method DELETE'), false)
 })
 
-test('task done：人类输出打印「已关闭 issue #N」（local adapter，真实关闭伪 issue）', () => {
+test('task done：人类输出打印「已关闭 issue #N」（github adapter + 假 gh，真实 PATCH 关闭 issue）', () => {
+  /* M4（T-20261202131547）：薄卡收口必须 PR merged，local adapter 没有真 PR（getPullRequest 恒未合并），
+     所以这条「人类输出」用例改用假 gh 的 github adapter——断言意图不变：收口时真的关闭 issue 并打印。 */
   const { root } = freshProject('done-print')
-  const card = addTask(root, ['--remote', '--adapter', 'local'])
+  const gh = fakeGh(tempDir('gh-print'))
+  const card = addTask(root, ['--remote', '--adapter', 'github', '--repo', 'acme/flow'], { pathPrefix: gh.binDir })
   seedReviewing(root, card.id)
-  const done = runCli(root, ['task', 'done', card.id, '--no-artifact', '用例', '--no-dispatch', '--reason', '契约覆盖'])
+  const done = runCli(root, ['task', 'done', card.id, '--pr', '9', '--no-artifact', '用例', '--no-dispatch', '--reason', '契约覆盖'], { pathPrefix: gh.binDir })
   assert.equal(done.code, 0, done.stdout + done.stderr)
-  assert.match(done.stdout, /已关闭 issue #1/)
+  assert.match(done.stdout, /已关闭 issue #7/)
   assert.match(done.stdout, /已完成任务 T-\d+/)
-  const issue = JSON.parse(fs.readFileSync(path.join(root, '.agents', 'flow', 'local-issues', '1.json'), 'utf8'))
-  assert.equal(issue.state, 'closed')
+  assert.match(gh.calls(), /api --method PATCH repos\/acme\/flow\/issues\/7 --input -/)
 })
 
 test('task done：issue 已 CLOSED → 跳过关闭（不重复 PATCH），仍收口本地卡', () => {
+  /* M4：薄卡收口要有 merged PR，故用假 gh 的 github adapter（mode=issue-closed：GET issue 返回 closed）。 */
   const { root } = freshProject('done-closed')
-  const card = addTask(root, ['--remote', '--adapter', 'local'])
-  seedLocalIssue(root, 1, { state: 'closed' })
+  const gh = fakeGh(tempDir('gh-closed'), 'issue-closed')
+  const card = addTask(root, ['--remote', '--adapter', 'github', '--repo', 'acme/flow'], { pathPrefix: gh.binDir })
   seedReviewing(root, card.id)
-  const done = runCli(root, ['task', 'done', card.id, '--no-artifact', '用例', '--no-dispatch', '--reason', '契约覆盖'])
+  const done = runCli(root, ['task', 'done', card.id, '--pr', '9', '--no-artifact', '用例', '--no-dispatch', '--reason', '契约覆盖'], { pathPrefix: gh.binDir })
   assert.equal(done.code, 0, done.stdout + done.stderr)
-  assert.match(done.stdout, /issue #1 已是 closed（跳过）/)
+  assert.match(done.stdout, /issue #7 已是 closed（跳过）/)
+  assert.equal(gh.calls().includes('PATCH'), false, 'issue 已关闭时不许重复 PATCH')
   assert.equal(fs.existsSync(path.join(root, '.agents', 'tasks', card.id + '.json')), true)
 })
 
@@ -307,6 +311,13 @@ test('check issue-drift：无漂移 exit 0，state/title 漂移 exit 1，只报�
   assert.equal(clean.json.data.scanned, 1)
   assert.deepEqual(clean.json.data.drift, [])
 
+  /* M4（T-20261202131547）：薄卡「issue closed 且无 PR」派生 cancelled，不在漂移范围——
+     要给这张薄卡补一个**未合并的关联 PR**，派生才落在 implementing（closed 但有 PR 按 PR 规则走），
+     state 漂移这条路仍可判定（本地 status 仍是 draft）。 */
+  const cardFile = path.join(root, '.agents', 'tasks', card.id + '.json')
+  const seeded = JSON.parse(fs.readFileSync(cardFile, 'utf8'))
+  seeded.remote = { ...seeded.remote, pr: { number: 9, state: 'open', checksConclusion: 'pending', mergedAt: null } }
+  fs.writeFileSync(cardFile, JSON.stringify(seeded, null, 1))
   seedLocalIssue(root, 1, { state: 'closed' })
   const stateDrift = runCli(root, ['check', 'issue-drift'])
   assert.equal(stateDrift.code, 1, stateDrift.stdout + stateDrift.stderr)
@@ -326,11 +337,12 @@ test('check issue-drift：无漂移 exit 0，state/title 漂移 exit 1，只报�
 test('check issue-drift：done/cancelled 的卡不在范围，远程读不到是 exit 4 而不是「干净」', () => {
   const { root } = freshProject('drift-scope')
   const card = addTask(root, ['--remote', '--adapter', 'local'])
+  /* M4：薄卡的 cancelled 是**派生**的（issue closed 且无关联 PR），不再靠手写 stage——
+     core 也会拒绝给薄卡写 stage。这里先断言派生结论，再断言它不进漂移范围。 */
   seedLocalIssue(root, 1, { state: 'closed' })
-  const cancelled = runCli(root, ['task', 'update', card.id, '--stage', 'cancelled', '--reason', '不做了', '--json'])
-  assert.equal(cancelled.code, 0, cancelled.stdout + cancelled.stderr)
+  /* 派生用**远端读到的事实**（show 只用本地 lastKnown，不联网，这里没 sync 过所以仍是 created）。 */
   const skipped = runCli(root, ['check', 'issue-drift', '--json'])
-  assert.equal(skipped.code, 0, 'cancelled 的卡不参与漂移检查')
+  assert.equal(skipped.code, 0, '派生 cancelled 的卡不参与漂移检查')
   assert.equal(skipped.json.data.scanned, 0)
 
   const { root: root2 } = freshProject('drift-err')

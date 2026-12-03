@@ -292,6 +292,23 @@ const MODE_SET = obj(Object.assign({}, MODE_STATUS.fields, { changed: bool(), pr
 const SIMPLE_MODE = union(MODE_STATUS, MODE_SET, obj({ mode: enumOf(['simple', 'full']) }), obj({ skipped: str(), mode: str(), message: str() }))
 const TRACE_STAT = obj({ key: str(), count: int(), failed: int(), failureRate: { kind: 'number' } })
 const TRACE_SUMMARY = obj({ total: int(), tools: arr(TRACE_STAT), agents: arr(TRACE_STAT) })
+/* G3（T-20261202171525）：`flow trace record` 的回执。行本身（at/tool/agent/session/args/
+   status/durationMs/errorCode?）落在 .agents/flow/tool-trace.jsonl，回执只回报写没写成、
+   写到哪一行事实——`recorded:false` 只在 FLOW_TOOL_TRACE=0 时出现（并带 warning）。 */
+const TRACE_RECORD = obj(
+  {
+    recorded: bool(),
+    path: str(),
+    at: str(),
+    tool: str(),
+    status: enumOf(['ok', 'error']),
+    session: str(),
+    agent: str(),
+    durationMs: maybe(int()),
+    errorCode: str(),
+  },
+  { optional: ['errorCode'], note: 'durationMs 缺省为 null；errorCode 只在 status=error 时出现' },
+)
 const UNIT_ADD = obj({
   unit: ref('unit'),
   aspects: obj({
@@ -337,6 +354,8 @@ const TASK = obj(
     notes: str(),
     created_at: str(),
     updated_at: str(),
+    /* G1（T-20261202161503）：读时投影的并发签名，不是记录字段（不落盘）。 */
+    revision: maybe(str()),
     done_at: maybe(str()),
     archived_at: maybe(str()),
     experiment: maybe(str()),
@@ -350,9 +369,42 @@ const TASK = obj(
     ),
     /* 远程 issue 链接（M1 / T-20261129191458）：任务真源在远程时的编号与同步态。
        两者都只在拿到编号后由 core 写入，老记录缺省。 */
-    remote: maybe(obj({ provider: str(), owner: str(), repo: str(), number: int() })),
+    /* M1 远程链接 + M4 投影（T-20261202131547）：`issue` 是显式化的 issue 编号；`pr` 是
+       关联 PR 的投影——**merged 只认 mergedAt**，绝不按 state 推断（state=closed 的 PR 可能没合并）。 */
+    remote: maybe(
+      obj(
+        {
+          provider: str(), owner: str(), repo: str(), number: int(),
+          issue: maybe(int()),
+          pr: maybe(
+            obj(
+              { number: int(), state: str(), checksConclusion: str(), mergedAt: maybe(str()) },
+              { optional: ['state', 'checksConclusion', 'mergedAt'], note: 'M4：关联 PR 投影；合并由 mergedAt 判定' },
+            ),
+          ),
+        },
+        { optional: ['issue', 'pr'] },
+      ),
+    ),
     // M3（T-20261201233719）：local-only = 有绑定但本次显式 --local 降级为纯本地卡。
-    syncState: maybe(enumOf(['pending', 'linked', 'failed', 'local-only'])),
+    // M4（T-20261202131547）：closed = 薄卡已收口（薄卡没有 stage，收口事实记在同步态）。
+    syncState: maybe(enumOf(['pending', 'linked', 'failed', 'local-only', 'closed'])),
+    /* M4：审查方式（人显式声明，缺省 remote）与最近一次同步事实快照——派生阶段的唯一输入。
+       manualReview 是 PR 评论标记最后一条的投影（verdict=pass|fail）。 */
+    reviewMode: maybe(enumOf(['remote', 'manual', 'both'])),
+    lastKnown: maybe(
+      obj(
+        {
+          issueState: str(), prState: str(), mergedAt: maybe(str()), syncedAt: str(),
+          hasAnalysisComment: bool(), checksConclusion: str(),
+          manualReview: maybe(obj({ verdict: enumOf(['pass', 'fail']), at: str() })),
+        },
+        {
+          optional: ['issueState', 'prState', 'mergedAt', 'syncedAt', 'hasAnalysisComment', 'checksConclusion', 'manualReview'],
+          note: 'M4：远端事实快照（未同步时缺省）',
+        },
+      ),
+    ),
     // M3：薄卡的「title/type 是 issue 投影」标记（create-only；内容真源在 issue）。
     projectedFrom: maybe(enumOf(['remote'])),
     source: maybe(TASK_SOURCE),
@@ -445,6 +497,9 @@ const TASK = obj(
       'remote',
       'syncState',
       'projectedFrom',
+      'revision',
+      'reviewMode',
+      'lastKnown',
     ],
   },
 )
@@ -1195,6 +1250,40 @@ const WORKTREE_GC = obj({
 export const DATA_SHAPES = Object.freeze({
   init: obj({ root: str(), created: strArr(), warnings: strArr(), seededGates: strArr(), mode: maybe(enumOf(['simple', 'multi'])) }, { optional: ['seededGates', 'mode'] }),
   status: STATUS_DATA,
+  /* G6（T-20261202161503）：`flow contract --json` 的自描述载荷。
+     records/commands/toolShapes 是形状表本身（值是已登记的形状，键由注册表决定，故为开放对象）；
+     stages/roles 是阶段机与派工角色表的**运行时投影**，真源在 core/lib/stage.mjs 与
+     core/lib/dispatch.mjs，本形状只冻结对外字段。 */
+  contract: obj({
+    schemaVersion: int(),
+    surface: str(),
+    exitCodes: obj({}, { open: true, note: '退出码 → 含义（键是数字字符串）' }),
+    checkExitCodes: obj({}, { open: true, note: 'flow check 族的退出码 → 含义' }),
+    errorCodeToExit: obj({}, { open: true, note: 'error.code → 退出码' }),
+    checkErrorCodeToExit: obj({}, { open: true, note: 'flow check 族的 error.code → 退出码' }),
+    envelope: obj({
+      success: obj({ shape: strArr(), fields: obj({}, { open: true }) }),
+      failure: obj({ shape: strArr(), fields: obj({}, { open: true }) }),
+    }),
+    records: obj({}, { open: true, note: '记录形状表（RECORD_SHAPES）' }),
+    commands: obj({}, { open: true, note: '命令 data 形状表（DATA_SHAPES）' }),
+    toolShapes: obj({}, { open: true, note: '工具面形状表（非 --json 信封）' }),
+    stageIds: strArr(),
+    stages: arr(
+      obj({
+        id: str(),
+        zh: str(),
+        actor: maybe(str()),
+        terminal: bool(),
+        next: arr(obj({ to: str(), actor: str(), key: maybe(str()), back: bool() })),
+      }),
+    ),
+    roles: arr(obj({ id: str(), zh: str(), stages: strArr() })),
+    dispatchRoles: obj({}, { open: true, note: '阶段 → 派工角色（DISPATCH_ROLES 投影）' }),
+    workingStages: obj({}, { open: true, note: '派工入口阶段 → 插件写的工作阶段（WORKING_STAGE 投影）' }),
+    terminalStages: strArr(),
+    aggregateRound: str(),
+  }),
   /* M3（T-20261201233719）：项目 ↔ 远程仓绑定命令面（写 .agents/flow/remote.json）。 */
   'remote.bind': obj(
     {
@@ -1244,14 +1333,23 @@ export const DATA_SHAPES = Object.freeze({
       obj({ acquired: bool(), holder: maybe(ref('aspectLock')), waitedMs: int() }),
     ),
     // renew：续租成功带新 lock；失败只带 reason（no-lock | not-owner）。
-    union(obj({ renewed: bool(), lock: ref('aspectLock') }), obj({ renewed: bool(), reason: str() })),
+    // G7（T-20261202171525）：只给 --session 时是**会话级**续租——renewed 变成该会话持有
+    // 的全部 aspect 名（数组），与 core 的 renewAspectLocksForSession 同形。
+    union(
+      obj({ renewed: bool(), lock: ref('aspectLock') }),
+      obj({ renewed: bool(), reason: str() }),
+      obj({ session: str(), renewed: strArr() }, { note: '会话级续租：renewed 是 aspect 名列表' }),
+    ),
     // release：成功带 aspect/owner（force 释放还带 forced 与审计 reason）；失败只带 reason。
+    // G7（T-20261202171525）：只给 --session 时是**会话级**释放——released 变成已释放的
+    // aspect 名（数组），与 core 的 releaseAspectLocksForSession 同形（只碰本会话的锁）。
     union(
       obj(
         { released: bool(), aspect: str(), owner: obj({ session: str(), pid: maybe(int()) }), forced: bool(), reason: str() },
         { optional: ['forced', 'reason'], note: 'forced/reason 只在 --force 释放（必须给 reason 并写审计日志）时出现' },
       ),
       obj({ released: bool(), reason: str() }),
+      obj({ session: str(), released: strArr() }, { note: '会话级释放：released 是 aspect 名列表' }),
     ),
     // sweep：清扫可回收锁，released/kept 各一行摘要。
     obj({
@@ -1344,7 +1442,8 @@ export const DATA_SHAPES = Object.freeze({
   'exp.rm': obj({ id: str(), removed: bool() }),
 
   'task.list': arr(ref('task')),
-  'task.show': ref('task'),
+  // M4（T-20261202131547）：薄卡 show 额外带 derived（阶段/待审项由 GitHub 事实派生）。
+  'task.show': obj(Object.assign({}, TASK.fields, { derived: maybe(ANY) }), { required: TASK.required }),
   'task.add': ref('task'),
   'task.update': ref('task'),
   'task.claim': ref('task'),
@@ -1357,7 +1456,19 @@ export const DATA_SHAPES = Object.freeze({
   'task.dispatch': obj(Object.assign({}, TASK.fields, {
     dispatch: maybe(obj({ role: enumOf(['analyzer', 'implementer', 'reviewer']), owner: str(), from: str(), to: str(), artifact: maybe(ANY) }, { open: true })),
   }), { required: TASK.required, optional: ['dispatch'] }),
-  'task.review': ref('task'),
+  // M4：--manual-pass/--manual-fail 的结果是「PR 评论回执」，不是任务记录，单列一支。
+  'task.review': union(
+    ref('task'),
+    obj({ id: str(), url: str(), verdict: enumOf(['pass', 'fail']), stage: str(), reviewPending: strArr() }),
+  ),
+  /* M4：sync 逐卡 old → new（离线卡片保持上一次快照，计入 offline 不写盘）。 */
+  'task.sync': obj({
+    cards: arr(obj({ id: str(), before: str(), after: str(), reviewPending: strArr(), url: str() })),
+    offline: int(),
+    changed: int(),
+  }),
+  // M4：note 的评论回执（评论在 issue 上，本地只回链接与派生阶段）。
+  'task.note': obj({ id: str(), url: str(), stage: str() }),
   // M2-lite：收口 + 远端校验回执（issue 关闭状态 / PR merged），记录形状不变。
   'task.done': obj(Object.assign({}, TASK.fields, { remoteCheck: REMOTE_CHECK }), { required: TASK.required }),
   'decision.update': ref('decision'),
@@ -1368,6 +1479,7 @@ export const DATA_SHAPES = Object.freeze({
   'unit.show': ref('unit'),
   'unit.verify': UNIT_VERIFY,
   'trace.summary': TRACE_SUMMARY,
+  'trace.record': TRACE_RECORD,
   mode: SIMPLE_MODE,
   new: SIMPLE_CARD,
   done: SIMPLE_CARD,
@@ -1441,6 +1553,15 @@ export const DATA_SHAPES = Object.freeze({
     locked: bool(),
   }),
   'task.normalize': TASK_NORMALIZE,
+  /* G4（T-20261202171525）：分析期否决三种回执（同一命令键的三个分支）。
+     主任务否决：停在 analyzing，另建 modify/delete 决策（decision 指向它，created 说它是否新建）；
+     子任务否决：会话自决，不建决策，父任务 notes 记一行；
+     答否决：applied=false 表示已无待办决策（自动路径已应用过），不是失败。 */
+  'task.veto': union(
+    obj({ task: ref('task'), decision: ref('decision'), created: bool() }),
+    obj({ task: ref('task'), parent: maybe(ref('task')) }),
+    obj({ task: ref('task'), decision: maybe(ref('decision')), applied: bool() }),
+  ),
   'task.next': TASK_NEXT,
   'task.verify': TASK_VERIFY,
   'task.rm': obj({ id: str(), removed: bool() }),
@@ -1452,11 +1573,6 @@ export const DATA_SHAPES = Object.freeze({
   'gate.enable': ref('gate'),
   'gate.disable': ref('gate'),
   'gate.rm': obj({ id: str(), removed: bool() }),
-  'gate.rules': union(
-    obj({ files: strArr(), baselineAt: str() }, { open: true, note: '--init：建立基线' }),
-    obj({ ok: bool(), baselineAt: str() }, { open: true, note: '默认模式：校验通过（watched 为监视对象清单）' }),
-    obj({ changed: bool() }, { open: true, note: '--record：留痕并推进基线（changed=false 时无 entry）' }),
-  ),
   'gate.run': union(
     ref('gateRun'),
     obj({
@@ -1595,6 +1711,22 @@ export const DATA_SHAPES = Object.freeze({
     unreadCount: int(),
   }),
   'instruction.ack': obj({ acked: strArr(), unreadCount: int() }),
+  /* G5（T-20261202171525）：投递回执。deduplicated=true 表示同正文+同卡已在未读队列里
+     （面板重试不重复入队），此时 id/at 是既有那条的。delivery 只有 inbox|deduplicated
+     两个真值：投递到活会话是宿主能力，CLI 侧不声称。 */
+  'instruction.add': obj(
+    {
+      id: str(),
+      at: str(),
+      text: str(),
+      cardId: str(),
+      actor: str(),
+      delivery: enumOf(['inbox', 'deduplicated']),
+      deduplicated: bool(),
+      unreadCount: int(),
+    },
+    { optional: ['cardId'], note: 'cardId 只在投递时给了 --card-id 才回显' },
+  ),
 
   'desc.status': DESC_STATUS,
   'desc.build': DESC_BUILD,

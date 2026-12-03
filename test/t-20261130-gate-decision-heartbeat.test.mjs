@@ -23,8 +23,6 @@ import {
   loadContract,
   startHeartbeat,
 } from '../packages/core/lib/core.mjs'
-// 规则基线走 core 的公开面（插件侧也只能从这里进 core）。
-import { initRules } from '../packages/core/entry/records.mjs'
 
 const TEMP_ROOTS = []
 after(() => {
@@ -54,37 +52,6 @@ function exec(root) {
 /** 子会话的 exec：header.origin=subagent 让 lifecycle/update 被拒。 */
 function childExec(root) {
   return { agent: { id: 'sess-child', session: { cwd: root, header: { origin: 'subagent' } } } }
-}
-
-/** 规则文件防篡改的受控对象：CONTRACT.md 的两个区段 + docs/module-domain.json。 */
-const CONTRACT_TEXT = [
-  '# 契约',
-  '',
-  '## 1 总则',
-  '正文一',
-  '',
-  '## 2 门禁',
-  '正文二',
-  '',
-  '## 3 附录',
-  '附录正文（区段外，改它不需要留痕）',
-  '',
-].join('\n')
-
-function writeRuleFiles(root) {
-  fs.mkdirSync(path.join(root, 'docs'), { recursive: true })
-  const moduleDomain = {
-    schema: 1,
-    modules: {},
-    sections: {
-      'CONTRACT.md': {
-        c1: { from: '## 1 总则', to: '## 2 门禁' },
-        c2: { from: '## 2 门禁', to: '## 3 附录' },
-      },
-    },
-  }
-  fs.writeFileSync(path.join(root, 'docs/module-domain.json'), JSON.stringify(moduleDomain, null, 2) + '\n')
-  fs.writeFileSync(path.join(root, 'CONTRACT.md'), CONTRACT_TEXT)
 }
 
 function freshProject(label) {
@@ -299,49 +266,6 @@ test('flow_heartbeat：子会话可 gc、只能删自己的记录；删他人仅
   await assert.rejects(heartbeat.execute({ action: 'end', root }, childExec(root)), /is not a session action/)
 })
 
-test('flow_gate rules：主会话 verify 红→record 推进基线转绿；子会话被拒', async () => {
-  const { root, contract } = freshProject('rules')
-  writeRuleFiles(root)
-  initRules(root, contract)
-  const { gate } = tools(root)
-
-  const clean = await gate.execute({ action: 'rules', root, mode: 'verify' }, exec(root))
-  assert.equal(clean.ok, true)
-  assert.equal(clean.code, 'unchanged')
-
-  // 改受控区段正文 → verify 红并点名区段。
-  fs.writeFileSync(path.join(root, 'CONTRACT.md'), CONTRACT_TEXT.replace('正文一', '正文一（已改）'))
-  const red = await gate.execute({ action: 'rules', root, mode: 'verify' }, exec(root))
-  assert.equal(red.ok, false)
-  assert.equal(red.code, 'unrecorded-change')
-  assert.equal(red.changed[0].path, 'CONTRACT.md')
-
-  // record：reason 必填且至少 4 个字。
-  await assert.rejects(gate.execute({ action: 'rules', root, mode: 'record' }, exec(root)), /requires reason/)
-  await assert.rejects(
-    gate.execute({ action: 'rules', root, mode: 'record', reason: '改规则' }, exec(root)),
-    /至少 4 个字/,
-  )
-
-  const recorded = await gate.execute(
-    { action: 'rules', root, mode: 'record', reason: '补写门禁区段正文的说明', paths: ['CONTRACT.md'] },
-    exec(root),
-  )
-  assert.equal(recorded.changed, true)
-  assert.deepEqual(recorded.entry.changes.map((change) => change.path), ['CONTRACT.md'])
-
-  const green = await gate.execute({ action: 'rules', root, mode: 'verify' }, exec(root))
-  assert.equal(green.ok, true)
-  assert.equal(green.code, 'unchanged')
-
-  // 守卫：子会话两个模式都被拒；mode 缺失明确报错。
-  await assert.rejects(gate.execute({ action: 'rules', root, mode: 'verify' }, childExec(root)), /only serves main sessions/)
-  await assert.rejects(
-    gate.execute({ action: 'rules', root, mode: 'record', reason: '子会话想留痕' }, childExec(root)),
-    /only serves main sessions/,
-  )
-  await assert.rejects(gate.execute({ action: 'rules', root }, exec(root)), /requires mode/)
-})
 
 test('flow_heartbeat start/end 仍被拒：生命周期只归插件', async () => {
   const { root } = freshProject('lifecycle')

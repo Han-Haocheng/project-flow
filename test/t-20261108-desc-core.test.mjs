@@ -16,6 +16,9 @@
 //   - `apply` 幂等（首次 `implemented_at` 不变）、`--dry-run` 零写盘；
 //   - `check` 的 enforce 三态、`enabled:false`、strict 升级与每个 kind。
 
+/* 时间戳按 +08:00 表示：必须先钉时区再 import core（ISO_FORMATTER 在加载时定型）。 */
+import './helpers/pin-tz.mjs'
+
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'

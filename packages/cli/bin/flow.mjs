@@ -34,6 +34,7 @@ import { cmdCheck } from '../lib/cli/check.mjs'
 import { cmdAspect } from '../lib/cli/aspect.mjs'
 import { cmdBackup, cmdDoctor, cmdInit, cmdStatus, USAGE } from '../lib/cli/misc.mjs'
 import { cmdConfig } from '../lib/cli/config.mjs'
+import { cmdContract } from '../lib/cli/contract-cmd.mjs'
 import { cmdRemote } from '../lib/cli/remote.mjs'
 import { cmdMode } from '../lib/cli/mode.mjs'
 import { cmdTrace } from '../lib/cli/trace.mjs'
@@ -84,7 +85,6 @@ const BOOL_FLAGS = new Set([
   // T-20261111155622：门禁步骤 expect 手误默认拒绝，只有显式开这个开关才容错
   'allow-unknown-expect',
   // 2026-11-12 裁定 3：门禁分结构/行为；门禁运行默认跑完全部步骤，--fail-fast 才首败即停。
-  // `gate rules --init/--record` 是规则文件防篡改的写命令（裁定 1），都是纯开关。
   'fail-fast', 'init', 'record', 'purge', 'stale', 'force', 'orphan', 'unset', 'fast', 'multi', 'no-cancel', 'cancelable',
   // T-20261113153750：worktree 合流/清理开关
   'skip-gates', 'delete-branch',
@@ -101,6 +101,8 @@ const BOOL_FLAGS = new Set([
   // M3（T-20261201233719）：`task add --local` 显式降级为纯本地厚卡；
   // `remote bind --no-verify` 强制绑定（打警告）。
   'local', 'no-verify',
+  // M4（T-20261202131547）：人工验证是开关对（--manual-pass / --manual-fail 互斥），不带值。
+  'manual-pass', 'manual-fail',
 ])
 const VALUE_FLAGS = new Set([
   // M1：远程 adapter 选择与仓库覆盖（task add/list/show 用）。
@@ -133,8 +135,16 @@ const VALUE_FLAGS = new Set([
   'key', 'value', 'expected-revision', 'settings-json', 'actor', 'no-artifact', 'scope', 'module', 'anchor', 'semantics', 'from', 'to', 'since',
   // T-20261113153750：每线一 worktree（线名走位置参数，这里只登记附属取值）
   'card', 'base', 'message', 'goal', 'acceptance', 'test-cmd', 'naming', 'paths',
+  // M4（T-20261202131547）：薄卡同步/评论/人工验证（--evidence 必填；--review 声明审查方式）。
+  'evidence', 'review',
   // T-20261116：seed-migrate 按步骤 id 定向刷新（必须配 --force）。
   'refresh-step',
+  // G2/G3/G4/G5/G7（T-20261202171525）：捕获来源 JSON、否决面、工具留痕与指令投递的取值参数。
+  //   --source-json：与 core 的 task.source 同形（不再让插件自己拼 source）；
+  //   --target/--action：task veto 的两条正交维度（task|subtask / veto|answer）；
+  //   --tool/--status/--duration-ms/--error-code/--args-json：trace record 的行字段；
+  //   --card-id：instruction add 的卡片关联。
+  'source-json', 'target', 'action', 'tool', 'duration-ms', 'error-code', 'args-json', 'card-id',
 ])
 const REPEAT_FLAGS = new Set([
   'step', 'allow', 'claim', 'option', 'blocks', 'affects',
@@ -158,6 +168,8 @@ export const SPEC = Object.freeze({
   status: Object.freeze({ flags: ['no-health'] }),
   // 面板状态快照（T-20261112154725）：前端（web/TUI）唯一允许读的台账面。
   state: Object.freeze({ flags: [] }),
+  // G6（T-20261202161503）：契约表 + 阶段表 + 角色表的只读导出（插件只经 CLI 读）。
+  contract: Object.freeze({ flags: [] }),
   backup: Object.freeze({ flags: ['keep'] }),
   doctor: Object.freeze({ flags: ['stale-hours'] }),
   exp: Object.freeze({
@@ -183,15 +195,28 @@ export const SPEC = Object.freeze({
   task: Object.freeze({
     list: { flags: ['verbose', 'limit', 'remote', 'adapter', 'repo'] },
     show: { flags: ['id', 'remote', 'adapter', 'repo'] },
+    // M4：sync <id> | sync --all（--pr 关联/更新 PR；离线保持 lastKnown 不变）。
+    sync: { flags: ['id', 'all', 'pr', 'adapter', 'repo'] },
+    // M4：note <id> --text（分析/审查记录落 issue 评论区）。
+    note: { flags: ['id', 'text', 'adapter', 'repo'] },
     // T-20261128085512：`--branch` 建卡即开线（默认关）；`--base` 分支起点（默认 main）。
-    add: { flags: ['id', 'title', 'type', 'status', 'owner', 'notes', 'experiment', 'parent', 'stage', 'reason', 'merged-into', 'mount', 'mount-kind', 'branch', 'base', 'remote', 'adapter', 'repo', 'local'] },
+    // G2（T-20261202171525）：--source-json 把捕获来源原样交给 core（形状校验见 tasks.mjs），
+    // 插件不再自己拼 source；与 --branch 互斥（那条路径自己写 source.line）。
+    add: { flags: ['id', 'title', 'type', 'status', 'owner', 'notes', 'experiment', 'parent', 'stage', 'reason', 'merged-into', 'mount', 'mount-kind', 'branch', 'base', 'remote', 'adapter', 'repo', 'local', 'review', 'source-json'] },
     // `--commits` 与 `flow exp update` 对齐（T-20261113110938 ①）：逗号分隔的短 sha 列表。
-    update: { flags: ['id', 'title', 'type', 'status', 'owner', 'notes', 'experiment', 'parent', 'stage', 'commits', 'no-dispatch', 'no-artifact', 'reason', 'merged-into', 'mount', 'mount-kind', 'role'] },
+    // G1（T-20261202161503）：--expected-revision 透传 core 的 CAS（先 show 取 revision）。
+    update: { flags: ['id', 'title', 'type', 'status', 'owner', 'notes', 'experiment', 'parent', 'stage', 'commits', 'no-dispatch', 'no-artifact', 'reason', 'merged-into', 'mount', 'mount-kind', 'role', 'expected-revision'] },
     // M2-lite（T-20261129212045）：收口 + 远端校验（issue 关闭 / --pr 已合并）。
     done: { flags: ['id', 'pr', 'adapter', 'repo', 'reason', 'no-dispatch', 'no-artifact', 'role'] },
     // T-20261116-card-schema：分析/审查结果 append-only。
     analysis: { flags: ['id', 'text', 'author'] },
-    review: { flags: ['id', 'text', 'author', 'role', 'verdict'] },
+    // M4：--manual-pass/--manual-fail + --evidence 走「人工验证落 PR 评论」那条路。
+    review: { flags: ['id', 'text', 'author', 'role', 'verdict', 'manual-pass', 'manual-fail', 'evidence', 'adapter', 'repo'] },
+    // G4（T-20261202171525）：分析期否决（对齐 core/lib/veto.mjs 的 flow_veto 语义）。
+    //   --target task    ：主任务否决 → 停在 analyzing，另建 modify/delete 决策（decision 指向它）；
+    //   --target subtask ：子任务否决 → 会话自决，stage=done + notes [removed]，不建决策；
+    //   --action answer  ：执行用户答案（--choice modify|delete），幂等、不重复推进阶段。
+    veto: { flags: ['id', 'target', 'action', 'reason', 'choice', 'session'] },
     // T-20261113163323：派工回执原语（claim 开放 → release 闭合）。
     claim: { flags: ['id', 'agent', 'role', 'session', 'reason'] },
     release: { flags: ['id', 'agent', 'outcome', 'reason', 'role', 'summary', 'file'] },
@@ -237,8 +262,6 @@ export const SPEC = Object.freeze({
     logs: { flags: ['id', 'limit'] },
     // T-20261113163505：把 commit 阶段门禁绑到 git pre-commit（默认不自动安装）。
     'install-hook': { flags: ['force', 'uninstall', 'phase'] },
-    // 2026-11-12 裁定 1：规则文件校验和的初始化与「改规则必须留痕」。
-    rules: { flags: ['init', 'record', 'reason', 'by', 'paths'], repeat: ['paths'] },
     'card-format': { flags: ['warn-only'] },
     'docs-sync': { flags: ['warn-only'] },
     'seed-migrate': { flags: ['refresh-step', 'force'] },
@@ -268,6 +291,9 @@ export const SPEC = Object.freeze({
   }),
   trace: Object.freeze({
     summary: { flags: ['since'] },
+    // G3（T-20261202171525）：工具留痕的写入面（现有只有汇总读面）。行形状与宿主
+    // 埋点同一份（core/lib/tool-trace.mjs 的 appendToolTrace），不另造第二套。
+    record: { flags: ['tool', 'status', 'agent', 'session', 'duration-ms', 'error-code', 'args-json'] },
   }),
   // mode=simple：三个命令（T-simple），不引入 stage/claim。
   mode: { flags: [], set: { flags: [] } },
@@ -307,6 +333,9 @@ export const SPEC = Object.freeze({
   instruction: Object.freeze({
     list: { flags: ['unread'] },
     ack: { flags: ['id', 'all'] },
+    // G5（T-20261202171525）：投递面（面板不再直写 inbox/审计）。投递只入收件箱，
+    // 不做「注入活会话」——那是宿主能力，CLI 侧只保证队列与审计的单一写法。
+    add: { flags: ['text', 'card-id', 'actor'] },
   }),
   // T-20261108 D4：描述台账命令面（spec §9）。每个 handler 真正读的 flag 都在这张
   // 表里；`id` 声明在 plan/apply 上，是因为位置参数 `<T-id>` 由 main 归一到 flags.id。
@@ -551,6 +580,8 @@ async function dispatch(ctx, parsed) {
       return cmdStatus(ctx)
     case 'state':
       return runState(ctx)
+    case 'contract':
+      return cmdContract(ctx, sub)
     case 'backup':
       return cmdBackup(ctx)
     case 'doctor':
@@ -592,7 +623,7 @@ async function dispatch(ctx, parsed) {
     case 'worktree':
       return cmdWorktree(ctx, sub)
     default:
-      throw new CliError('usage', `未知命令 "${command}"（可用 init|status|exp|task|gate|heartbeat|decision|instruction|desc|check|config|remote|unit|worktree；-h 查看帮助）`)
+      throw new CliError('usage', `未知命令 "${command}"（可用 init|status|state|contract|backup|doctor|exp|task|gate|heartbeat|decision|instruction|desc|check|config|remote|unit|worktree；-h 查看帮助）`)
   }
 }
 
@@ -727,8 +758,14 @@ async function main() {
   /* flow config get|explain <key> / set <key> <value>：key/value 是位置参数（也可用 --key/--value）。 */
   /* flow task analysis|review set <id>：第二段是 set，第三段才是 id。 */
   if (command === 'task' && (action === 'analysis' || action === 'review')) {
-    const verb = extra.shift()
-    if (verb !== 'set') throw new Error('用法: flow task ' + action + ' set <id> …')
+    /* 两种形态：`flow task review set <id> --text …`（追加本地记录）与
+       `flow task review <id> --manual-pass|--manual-fail --evidence …`（M4：人工验证落 PR 评论）。 */
+    const manual = parsed.flags['manual-pass'] === true || parsed.flags['manual-fail'] === true
+    const verb = extra[0] === 'set' ? extra.shift() : manual ? undefined : extra[0]
+    if (manual === false && verb !== 'set') {
+      throw new Error('用法: flow task ' + action + ' set <id> …（人工验证：flow task review <id> --manual-pass|--manual-fail --evidence "…"）')
+    }
+    if (verb === 'set') extra.shift()
     const idArg = extra.shift()
     if (idArg !== undefined && parsed.flags.id === undefined) parsed.flags.id = idArg
     extra.length = 0
@@ -811,6 +848,10 @@ async function main() {
         'art',
         // T-20261113155234：`flow task dispatch-queue|ack|close <id>`
         'dispatch-queue', 'dispatch-ack', 'dispatch-close', 'dispatch',
+        // M4（T-20261202131547）：`flow task sync <id>` / `flow task note <id> --text …`
+        'sync', 'note',
+        // G4（T-20261202171525）：`flow task veto <T-id> --reason …`（id 可作位置参数）。
+        'veto',
         // T-20261115110334：`flow instruction ack <I-id>`（--id 仍可用）。
         'ack',
       ].includes(action) &&
@@ -819,6 +860,8 @@ async function main() {
       !(command === 'unit' && action === 'verify') &&
       !(command === 'unit' && action === 'add') &&
       !(command === 'instruction' && action === 'ack' && parsed.flags.all === true) &&
+      // M4：`flow task sync --all` 没有 id（批量刷新薄卡）。
+      !(command === 'task' && action === 'sync' && parsed.flags.all === true) &&
       !(command === 'desc' && action === 'show')) ||
     // 心跳只有 `rm <session>` 把会话 id 作为位置参数（start/update/end 的
     // `--session` 是 flag，不走这条路径）。

@@ -1,32 +1,16 @@
-// project-flow — Host state read path: the forked state worker pool, the
-// request-scoped snapshot call, the HTTP state route, the panel-state assembly
-// and the TUI reader. Split out of index.js so the read seam has its own write
-// region (docs/module-boundaries.md).
+// project-flow — Host state read path: the CLI read pool, the request-scoped
+// snapshot call, the HTTP state route, the panel-state assembly and the TUI
+// reader. Split out of index.js so the read seam has its own write region
+// (docs/module-boundaries.md).
+//
+// D-20261202-01 = strict: this module imports **nothing** from `packages/core`
+// — not even `core/entry/`. The store is read by a spawned CLI child
+// (`node packages/cli/bin/flow.mjs state --json --root <root>`); the isolation
+// section below states the deadline / error-code contract that child keeps.
 
-import { execFile, fork } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
+import { execFile, spawn } from 'node:child_process'
 import { stat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import {
-  brief,
-  buildSnapshot,
-  clip,
-  coreAvailable,
-  coreModule,
-  coreUnavailableMessage,
-  decisionCountsOf,
-  decisionRemindMax,
-  emptyDecisionCounts,
-  heartbeatRowVisible,
-  isPlainObject,
-  isoLocal,
-  readManifestName,
-  storeContractPath,
-  takeCoreWarnings,
-  timeValue,
-  toPosix,
-} from '../../core/entry/state.mjs'
 import {
   EMPTY_STORE_NOTE,
   hasStore,
@@ -42,23 +26,12 @@ import {
 // The one mount implementation: service lookup, ctx.effect registration, the
 // core-warning wrapper and the mount-warning channel are shared with the three
 // module sub-plugins (tasks.js / gates.js / experiments.js).
-import { STAGE_ZH, actorForEdge, edgeOf, nextStages } from '../../core/entry/state.mjs'
-import { readTeamBoard, reconcileLinks, teamStatusOf } from '../../core/entry/state.mjs'
 import { buildDefinition as buildSubtaskDefinition } from '../tools/subtasks.mjs'
-import { answerDecisionAndApply, applyVetoAnswer, vetoSubtask, vetoTask } from '../../core/entry/state.mjs'
-import { commandNameOf, parseCommand } from '../../core/entry/dispatch.mjs'
-import {
-  buildStatusBlock,
-  createCaptureState,
-  flushCapture,
-  noteCaptureGate,
-  recordPreStep,
-  stackTop,
-  textOfContent,
-} from '../../core/entry/state.mjs'
 
 import { presetMeta } from './presets.mjs'
 import {
+  applyMountWarnings,
+  drainCoreWarnings,
   mountWarnings,
   provide,
   registerToolDefinitions,
@@ -115,36 +88,94 @@ import {
 import { handleGate, handleInit } from '../host/routes.mjs'
 import { applyTeamBoard } from './team.mjs'
 
+// --------------------------------------------------------- read-path primitives
+//
+// `brief` / `isPlainObject` / `isoLocal` came from `core/entry/state.mjs`. Under
+// D-20261202-01 (strict) this module may import nothing from core — not even the
+// public face — and these three are pure formatting/shape helpers with no store
+// knowledge, so they live here. `isoLocal` is byte-for-byte the core formatter:
+// the payload's `generatedAt` shape is part of the panel contract.
+
+/** Locale-shaped ISO-8601 timestamp with the host offset, e.g. 2026-10-28T11:30:00+08:00. */
+function isoLocal(date) {
+  const pad = (n) => String(n).padStart(2, '0')
+  const offset = -date.getTimezoneOffset()
+  const sign = offset >= 0 ? '+' : '-'
+  const hours = pad(Math.floor(Math.abs(offset) / 60))
+  const minutes = pad(Math.abs(offset) % 60)
+  return (
+    `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}` +
+    `T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}` +
+    `${sign}${hours}:${minutes}`
+  )
+}
+
+/** Plain-object guard (`typeof === 'object'`, not null, not an array). */
+function isPlainObject(value) {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/** One-line, bounded error text suitable for an error field or a warning. */
+function brief(error, max = 200) {
+  const text =
+    error === undefined || error === null
+      ? 'unknown error'
+      : typeof error === 'string'
+        ? error
+        : typeof error.message === 'string' && error.message.length > 0
+          ? error.message
+          : String(error)
+  const flat = text.replace(/\s+/g, ' ').trim()
+  return flat.length > max ? flat.slice(0, max) : flat
+}
+
 // ------------------------------------------------------- state read isolation
 //
-// The blocking part of a state request is the store read: core's readers are
-// synchronous, `resolveHeartbeatWorkspace` shells out to git, and a root on a hung
-// mount can park a thread in a syscall for seconds. That work therefore runs in a
-// forked child, never on the host event loop.
+// The blocking part of a state request is the store read: the readers behind the
+// CLI are synchronous, `resolveHeartbeatWorkspace` shells out to git, and a root
+// on a hung mount can park a process in a syscall for seconds. That work runs in
+// a child process, never on the host event loop.
 //
-// `child_process.fork` (not `worker_threads`): a worker's `terminate()` cannot
-// interrupt a blocked syscall (measured >3s on a FIFO), while fork + SIGKILL
-// reclaims the process in ~3ms. The deadline is the host's only hard guarantee.
+// D-20261202-01 (strict) makes the child the **CLI**:
 //
-// The pool is per `apply()` (a WeakMap keyed by ctx), so a re-apply disposes the
-// previous children instead of leaking them. A child is referenced only while a
-// fork is warming or a request is in flight (so the host stays alive until the
-// answer lands) and unref'd while idle (so an idle pool never keeps a test
-// process alive). Children exit on IPC disconnect and never write to
-// stdout/stderr (stdio: ignore).
+//     node packages/cli/bin/flow.mjs state --json --root <root>
+//
+// not a forked `packages/core/lib/state-snapshot.mjs`. The plugin may not reach
+// into core at all — not even `core/entry/` — so the CLI is the only reader of
+// the ledger, and the panel/TUI get exactly what the backend contract returns.
+// Three properties carry over unchanged from the fork worker:
+//
+//   * one child per request, never a shared pool member: the CLI is one-shot (one
+//     `--json` envelope, then exit), so two requests cannot interleave inside one
+//     child and a hung read cannot poison its neighbour. `spawn` (not
+//     `worker_threads`): a blocked syscall ignores `terminate()`, while SIGKILL
+//     reclaims the process in ~3ms — the deadline is the host's only hard
+//     guarantee;
+//   * the child cap (`STATE_MAX_CHILDREN`) is still enforced: a burst beyond it
+//     answers `state-worker-unavailable` + retry instead of forking a K-th ~60MB
+//     node process;
+//   * the pool is per `apply()` (a WeakMap keyed by ctx), so a re-apply disposes
+//     the previous children instead of leaking them.
+//
+// The one thing the CLI process cannot know is the *host* side of the payload —
+// the live session registry, the mount config, the team board. Those stay here:
+// `collectPanelState` applies them to the CLI's answer, exactly as the production
+// route has done since T-20261112154725.
 
 /** 默认读期限：一次 store 读最多花这么久，超时 SIGKILL 子进程（可按请求注入更短值）。 */
 export const STATE_DEADLINE_MS = 1800
-const STATE_READY_MS = 4000
 /**
- * How long an unavailable-but-dying pool waits for the pending `exit` event
- * before it answers `state-worker-unavailable`. An exit is an event-loop turn
- * after SIGKILL (milliseconds); the bound only exists so a child whose exit
- * never arrives costs a retry hint instead of a hung request.
+ * How long an unavailable-but-dying pool waits for the pending `close` event
+ * before it answers `state-worker-unavailable`. A SIGKILLed child closes in
+ * milliseconds; the bound only exists so a child whose exit never arrives costs
+ * a retry hint instead of a hung request.
  */
 const STATE_EXIT_GRACE_MS = 250
-const STATE_MAX_IDLE = 1
 const STATE_MAX_CHILDREN = 8
+/** The `--json` envelope is ~40–60 KB today; the route uses the same 2 MB cap. */
+const STATE_CLI_MAX_BYTES = 2 * 1024 * 1024
+/** Bounded stderr kept for the failure message; never printed, never grown. */
+const STATE_CLI_STDERR_BYTES = 8 * 1024
 
 /**
  * Test seam: lowering the child cap requires an explicit opt-in pair, so a
@@ -157,27 +188,27 @@ export function stateMaxChildren() {
   return Number.isInteger(raw) && raw > 0 ? raw : STATE_MAX_CHILDREN
 }
 
-const STATE_WORKER_DEFAULT_SCRIPT = fileURLToPath(new URL('../../core/lib/state-snapshot.mjs', import.meta.url))
-
 /**
- * Test seam: pointing the pool at another worker script requires an explicit
- * opt-in env pair, so a production host can never be redirected by a stray
- * `PF_STATE_WORKER_SCRIPT` in its environment.
+ * The CLI entry this read path spawns.
+ *
+ * `PROJECT_FLOW_CLI_BIN` is the documented override — the same variable
+ * `index.js`'s `cliStateEntry()` has always honoured, and the seam the
+ * startup-failure case uses (`index.js` delegates here, so there is one source
+ * of truth). The repo layout is the default.
  */
-export function stateWorkerScript() {
-  const allowed = process.env.PF_STATE_WORKER_SCRIPT_ALLOW === '1'
-  const override =
-    allowed && typeof process.env.PF_STATE_WORKER_SCRIPT === 'string' ? process.env.PF_STATE_WORKER_SCRIPT.trim() : ''
-  return override === '' ? STATE_WORKER_DEFAULT_SCRIPT : override
+export function stateCliEntry() {
+  const override = typeof process.env.PROJECT_FLOW_CLI_BIN === 'string' ? process.env.PROJECT_FLOW_CLI_BIN.trim() : ''
+  return override !== '' ? override : join(PACKAGE_ROOT, 'packages', 'cli', 'bin', 'flow.mjs')
 }
 
 /**
- * Environment one read worker needs: git resolution, the temp directory, the
- * locale and the clock. Nothing else is inherited — the child only reads the
- * store and has no use for the host's credentials or session variables.
+ * Environment one read child needs: the interpreter, git resolution, the temp
+ * directory, the locale and the clock. Nothing else is inherited — the child
+ * only reads the store and has no use for the host's credentials or session
+ * variables.
  */
-export function stateWorkerEnv() {
-  const env = { PF_STATE_WORKER: '1' }
+export function stateCliEnv() {
+  const env = {}
   const passthrough = [
     'PATH',
     'HOME',
@@ -212,54 +243,37 @@ export function statePoolOf(ctx) {
 }
 
 /**
- * One fork()ed read worker: JSON in, JSON out over the IPC channel.
+ * One CLI read child.
  *
- * A slot is `{ child, ready, busy, state }`; a request owns exactly one child
- * until it settles (reply, deadline, crash), so two requests never interleave
- * inside one child and a hung read cannot poison its neighbour.
+ * A slot is `{ child, state }`; a request owns exactly one child until it
+ * settles (answer, deadline, crash), so a hung read cannot poison its neighbour.
  *
- * `state` is the slot's lifecycle phase, and it is what the saturation test
- * reads. A slot is *live* (spending the cap) while it is `starting`, `idle` or
- * `busy`:
+ * `state` is the slot's lifecycle phase, and it is what the saturation logic
+ * reads. A slot is *live* (spending the cap) while it is `busy`:
  *
- *   starting ──ready──▶ idle ◀──reply──▶ busy ──SIGKILL──▶ awake ──exit──▶ dead
- *      │                 │
- *      └──crash/exit─────┴──▶ dead
+ *   busy ──close──▶ dead
+ *     │
+ *     └──SIGKILL (deadline / dispose)──▶ awake ──close──▶ dead
  *
- * `awake` (the 1800ms deadline fired: SIGKILL is in flight but the `exit` event
- * has not landed yet) and `dead` (exited, crashed before ready, or a warm-up
- * that never became ready) are **still in `children`** for a moment and cannot
- * take a request. Counting set size would therefore refuse a request because of
- * a child that cannot answer — the "saturated" answer a crash used to get. They
- * stop counting the moment they are known (`liveCount()`), and the `exit` event
- * reclaims them for good (retire()); the bookkeeping below is per slot and
- * covers every exit path.
+ * `awake` (the deadline fired: SIGKILL is in flight but the `close` event has not
+ * landed yet) and `dead` do **not** spend the cap (`liveCount()`). Counting them
+ * would refuse a request because of a child that cannot answer — the
+ * "saturated" answer a crash used to get — which is exactly the
+ * crash-vs-saturation discrimination the pool has always kept. The `close`
+ * event reclaims them for good (retire()).
  */
 export class StateWorkerPool {
   constructor() {
     this.children = new Set()
-    this.pending = new Map()
-    this.seq = 0
     this.disposed = false
     /** Child cap for this pool (production 8; the test seam may lower it). */
     this.maxChildren = stateMaxChildren()
-    /** In-flight warm-up fork; a second request must await it instead of forking again. */
-    this.starting = undefined
     /**
-     * Resolvers parked on the next child exit (`nextExit()`). `snapshot()` uses
+     * Resolvers parked on the next child close (`nextExit()`). `snapshot()` uses
      * one when it has to give a dying slot a chance to be reclaimed before it
      * reports the pool as saturated.
      */
     this.exitWaiters = new Set()
-  }
-
-  /** How many children are ready and unclaimed. */
-  idleCount() {
-    let count = 0
-    for (const slot of this.children) {
-      if (slot.state === 'idle') count += 1
-    }
-    return count
   }
 
   /** How many slots the cap is spending: children that can still hold a request. */
@@ -272,8 +286,8 @@ export class StateWorkerPool {
   }
 
   /**
-   * Slots that are dying or never became usable (kept in `children` only until
-   * their `exit` event reclaims them). Undefined when every slot is live.
+   * Slots that are dying (kept in `children` only until their `close` event
+   * reclaims them). Undefined when every slot is live.
    */
   dyingSlots() {
     for (const slot of this.children) {
@@ -283,10 +297,10 @@ export class StateWorkerPool {
   }
 
   /**
-   * Resolve on the next child exit. With `timeoutMs` it resolves anyway
-   * (never rejects, never leaks a referenced timer), so a caller that only wants
-   * to *give a dying slot a chance* cannot park forever on a child whose exit
-   * never arrives.
+   * Resolve on the next child close. With `timeoutMs` it resolves anyway (never
+   * rejects, never leaks a referenced timer), so a caller that only wants to
+   * *give a dying slot a chance* cannot park forever on a child whose close never
+   * arrives.
    */
   nextExit(timeoutMs) {
     return new Promise((settle) => {
@@ -305,246 +319,162 @@ export class StateWorkerPool {
     })
   }
 
-  /** The child exited: wake whoever parks on `nextExit()`. */
+  /** A child closed: wake whoever parks on `nextExit()`. */
   signalExit() {
     for (const waiter of [...this.exitWaiters]) waiter()
   }
 
-  /**
-   * Claim one ready, idle child atomically: it is marked busy (and referenced)
-   * before it is handed out, so two concurrent requests can never share a child.
-   */
-  takeIdle() {
-    for (const slot of this.children) {
-      if (slot.state === 'idle') {
-        slot.state = 'busy'
-        this.refSlot(slot)
-        return slot
-      }
-    }
-    return undefined
+  /** Whether one more request may spawn a child (the cap is counted in live slots). */
+  capacityFree() {
+    return this.disposed === false && this.liveCount() < this.maxChildren
   }
 
   /**
-   * Obtain a slot for one request.
-   *
-   * `snapshot()` calls this for every read, so a cold burst (N requests in the
-   * same tick) must get N children, up to the cap — never just the keep-warm
-   * spare. An idle child is claimed atomically. When the pool is cold, the warm-up in
-   * flight is awaited and its result is claimed — never handed out blind: a
-   * second concurrent request that loses the race spawns its own child instead
-   * of reusing the first request's busy one (the bug where a hung read took a
-   * normal read down with it). At the child cap the request is refused rather
-   * than forking a K-th ~59MB child.
-   *
-   * Saturation is counted in **live** slots (`liveCount()`), not in set size:
-   * a child that was killed on its deadline, exited, or failed to start is no
-   * longer a child the cap is spending — it cannot take a request and its `exit`
-   * event reclaims it within milliseconds. Counting it would report a single
-   * dead worker as a full pool (`state-worker-unavailable`) and hide the crash
-   * from the caller; the crash must reach the request as `state-worker-crashed`.
-   *
-   * @returns {Promise<object|undefined>} a claimed slot, or undefined
+   * Give a dying slot one chance to be reclaimed before the pool is reported
+   * saturated. A SIGKILLed child can still be in `children` with its `close`
+   * event in flight; that event retires the slot and the retry spawns a
+   * replacement. Bounded twice: one close (or `STATE_EXIT_GRACE_MS`) and one
+   * retry — a genuinely full pool still answers `state-worker-unavailable` with a
+   * retry hint.
    */
-  async acquire() {
-    if (this.disposed) return undefined
-    const claimed = this.takeIdle()
-    if (claimed !== undefined) return claimed
-    for (let guard = 0; guard < this.maxChildren * 4; guard += 1) {
-      if (this.disposed) return undefined
-      // Real saturation: every child the cap allows is alive and in flight. A
-      // dying slot the host has not reclaimed yet does not count; keep going and
-      // warm a replacement (the exit event frees the old slot just after).
-      if (this.liveCount() >= this.maxChildren) return undefined
-      if (this.starting !== undefined) {
-        const starting = this.starting
-        try {
-          await starting
-        } catch {
-          return undefined
+  async awaitExitGrace() {
+    if (this.dyingSlots() === undefined) return
+    await this.nextExit(STATE_EXIT_GRACE_MS)
+  }
+
+  /**
+   * The public one-request call: enforce the cap, spawn the CLI child, then
+   * enforce the deadline.
+   *
+   * `options.deadlineMs`（T-20261112202457，可选）：本次读的期限预算；不传 = 今天
+   * 的 `STATE_DEADLINE_MS`，既有行为与错误码不变。
+   */
+  async snapshot(request, options = {}) {
+    const input = isPlainObject(options) ? options : {}
+    const deadlineMs =
+      Number.isFinite(input.deadlineMs) && input.deadlineMs > 0 ? Math.floor(input.deadlineMs) : STATE_DEADLINE_MS
+    if (this.disposed) return { ok: false, code: 'state-worker-unavailable', message: 'state worker pool is disposed' }
+    if (this.capacityFree() === false) {
+      // Saturated *while a worker is dying* is not saturation: wait for the close
+      // event and retry once. The crash itself belongs to the request that owned
+      // the child (`state-worker-crashed`); this retry only keeps the pool from
+      // hiding it behind `state-worker-unavailable`.
+      await this.awaitExitGrace()
+      if (this.disposed) return { ok: false, code: 'state-worker-unavailable', message: 'state worker pool is disposed' }
+      if (this.capacityFree() === false) {
+        return {
+          ok: false,
+          code: 'state-worker-unavailable',
+          message: `state worker pool saturated (max ${this.maxChildren} read children); retry`,
         }
-        const slot = this.takeIdle()
-        if (slot !== undefined) return slot
-        continue
       }
-      // Cold pool / burst: fork one child for this request and claim it. Routing
-      // this through `ensureWarm` would stop at the keep-warm spare (ONE idle
-      // child), so a third concurrent request would be refused while the pool was
-      // nowhere near `STATE_MAX_CHILDREN`.
+    }
+    return await this.call(request, deadlineMs)
+  }
+
+  /**
+   * Spawn one CLI child and drain it to a snapshot answer under `deadlineMs`.
+   *
+   * The deadline is the only hard stop: on expiry the child is SIGKILLed and the
+   * request answers `state-timeout` — the same code, budget and kill behaviour as
+   * the forked worker it replaces.
+   */
+  call(request, deadlineMs = STATE_DEADLINE_MS) {
+    const budget = Number.isFinite(deadlineMs) && deadlineMs > 0 ? Math.floor(deadlineMs) : STATE_DEADLINE_MS
+    const root = isPlainObject(request) && typeof request.root === 'string' ? request.root : ''
+    return new Promise((settle) => {
+      let child
       try {
-        await this.spawn()
-      } catch {
-        return undefined
+        child = spawn(process.execPath, [stateCliEntry(), 'state', '--json', '--root', root], {
+          cwd: PACKAGE_ROOT,
+          // stdio is drained here (bounded); the host never inherits it.
+          stdio: ['ignore', 'pipe', 'pipe'],
+          windowsHide: true,
+          env: stateCliEnv(),
+          // No inherited debugger/flag surface: the child is a plain `node <cli>`.
+          execArgv: [],
+        })
+      } catch (error) {
+        settle({ ok: false, code: 'state-worker-unavailable', message: brief(error, 300) })
+        return
       }
-      const slot = this.takeIdle()
-      if (slot !== undefined) return slot
-    }
-    return undefined
-  }
-
-  /** Keep one spare warm so the next poll does not pay the fork cost. */
-  ensureWarm() {
-    if (this.disposed) return
-    if (this.idleCount() >= STATE_MAX_IDLE) return
-    if (this.starting !== undefined) return
-    if (this.children.size >= this.maxChildren) return
-    const starting = this.spawn()
-    this.starting = starting
-    starting.then(
-      () => {
-        if (this.starting === starting) this.starting = undefined
-      },
-      () => {
-        if (this.starting === starting) this.starting = undefined
-      },
-    )
-  }
-
-  /** Fork one child and resolve the slot once it reports ready. */
-  spawn() {
-    if (this.disposed) return Promise.reject(new Error('state worker pool is disposed'))
-    let child
-    try {
-      child = fork(stateWorkerScript(), [], {
-        cwd: PACKAGE_ROOT,
-        // No pipes to drain: stdout/stderr are discarded, only IPC remains.
-        stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
-        serialization: 'json',
-        env: stateWorkerEnv(),
-        execArgv: [],
-      })
-    } catch (error) {
-      return Promise.reject(error)
-    }
-    const slot = { child, ready: false, busy: false, state: 'starting' }
-    this.children.add(slot)
-    // Referenced until ready (an awaiting request must keep the host alive), then
-    // unreferenced for the idle life of the pool.
-    this.refSlot(slot)
-    const ready = new Promise((settle, fail) => {
-      const timer = setTimeout(() => {
+      const slot = { child, state: 'busy', stdout: [], stderr: [], bytes: 0, stderrBytes: 0, finish: null }
+      this.children.add(slot)
+      let settled = false
+      let timer
+      const finish = (value) => {
+        if (settled) return
+        settled = true
+        if (timer !== undefined) clearTimeout(timer)
+        settle(value)
+      }
+      slot.finish = finish
+      timer = setTimeout(() => {
         this.kill(slot)
-        fail(new Error(`state worker did not report ready within ${STATE_READY_MS}ms`))
-      }, STATE_READY_MS)
-      if (typeof timer.unref === 'function') timer.unref()
-      slot.onReady = () => {
-        clearTimeout(timer)
-        settle(slot)
-      }
-      slot.onStartFail = (error) => {
-        clearTimeout(timer)
-        fail(error)
-      }
-    })
-    child.on('message', (message) => this.onMessage(slot, message))
-    child.on('error', (error) => this.onChildFailure(slot, error))
-    child.on('exit', (code, signal) => this.onChildExit(slot, code, signal))
-    return ready
-  }
-
-  /** A pending request must keep the host alive; an idle pool must never do so. */
-  refSlot(slot) {
-    try {
-      if (typeof slot.child.ref === 'function') slot.child.ref()
-      if (slot.child.channel !== null && slot.child.channel !== undefined && typeof slot.child.channel.ref === 'function') {
-        slot.child.channel.ref()
-      }
-    } catch {
-      // ignore
-    }
-  }
-
-  unrefSlot(slot) {
-    try {
-      if (typeof slot.child.unref === 'function') slot.child.unref()
-      if (slot.child.channel !== null && slot.child.channel !== undefined && typeof slot.child.channel.unref === 'function') {
-        slot.child.channel.unref()
-      }
-    } catch {
-      // ignore
-    }
-  }
-
-  onMessage(slot, message) {
-    if (message === null || typeof message !== 'object') return
-    if (message.type === 'ready') {
-      // A reclaimed slot's late 'ready' must not revive it.
-      if (this.children.has(slot) === false) return
-      slot.ready = true
-      if (slot.state === 'starting') slot.state = 'idle'
-      this.unrefSlot(slot)
-      const onReady = slot.onReady
-      slot.onReady = null
-      if (typeof onReady === 'function') onReady()
-      return
-    }
-    const pending = this.pending.get(message.id)
-    if (pending === undefined || pending.slot !== slot) return
-    if (message.ok === true) {
-      pending.finish({ ok: true, payload: message.payload })
-      return
-    }
-    const error = message.error !== null && typeof message.error === 'object' ? message.error : {}
-    pending.finish({
-      ok: false,
-      code: typeof error.code === 'string' && error.code !== '' ? error.code : 'state-internal',
-      message: typeof error.message === 'string' && error.message !== '' ? error.message : 'state snapshot failed',
-    })
-  }
-
-  onChildFailure(slot, error) {
-    const onStartFail = slot.onStartFail
-    slot.onStartFail = null
-    if (typeof onStartFail === 'function') onStartFail(error)
-    this.retire(slot, { ok: false, code: 'state-worker-crashed', message: brief(error, 300) })
-  }
-
-  onChildExit(slot, code, signal) {
-    const onStartFail = slot.onStartFail
-    slot.onStartFail = null
-    if (typeof onStartFail === 'function') {
-      onStartFail(new Error(`state worker exited before ready (code ${String(code)}, signal ${String(signal)})`))
-    }
-    this.retire(slot, {
-      ok: false,
-      code: 'state-worker-crashed',
-      message: `state worker exited (code ${String(code)}, signal ${String(signal)})`,
+        finish({ ok: false, code: 'state-timeout', message: `store read exceeded ${budget}ms` })
+      }, budget)
+      child.stdout.on('data', (chunk) => {
+        slot.bytes += chunk.length
+        if (slot.bytes > STATE_CLI_MAX_BYTES) {
+          this.kill(slot)
+          finish({
+            ok: false,
+            code: 'state-worker-unavailable',
+            message: `flow state output exceeded ${STATE_CLI_MAX_BYTES} bytes`,
+          })
+          return
+        }
+        slot.stdout.push(chunk)
+      })
+      child.stderr.on('data', (chunk) => {
+        if (slot.stderrBytes >= STATE_CLI_STDERR_BYTES) return
+        slot.stderrBytes += chunk.length
+        slot.stderr.push(chunk)
+      })
+      // A pipe error is the child dying: `close` carries the verdict, so only the
+      // spawn-level `error` (nothing ran at all) gets its own answer.
+      child.stdout.on('error', () => {})
+      child.stderr.on('error', () => {})
+      child.on('error', (error) => {
+        this.retire(slot)
+        finish({ ok: false, code: 'state-worker-unavailable', message: brief(error, 300) })
+      })
+      child.on('close', (code, signal) => {
+        this.retire(slot)
+        if (settled) return
+        finish(
+          classifyCliExit({
+            code,
+            signal,
+            stdout: Buffer.concat(slot.stdout).toString('utf8'),
+            stderr: Buffer.concat(slot.stderr).toString('utf8'),
+          }),
+        )
+      })
     })
   }
 
   /**
-   * Drop one slot and settle everything that still waited on it.
+   * Drop one slot and wake anything parked on `nextExit()`.
    *
-   * Called from every exit path, including the `exit` event of a child this pool
-   * already abandoned (deadline kill, crashed before ready): the slot then
-   * leaves `children` for good, and anyone parked in `nextExit()` learns that
-   * one more dying slot has been reclaimed.
+   * Called from every exit path, including the close event of a child this pool
+   * already abandoned (deadline kill, spawn failure): the slot then leaves
+   * `children` for good. Nothing is warmed afterwards — the next request spawns
+   * its own child — so a crashed worker can never take the endpoint down.
    */
-  retire(slot, failure) {
-    const wasLive = slot.state !== 'dead' && slot.state !== 'awake'
-    slot.ready = false
-    slot.busy = false
+  retire(slot) {
     slot.state = 'dead'
     this.children.delete(slot)
-    for (const [id, pending] of this.pending) {
-      if (pending.slot !== slot) continue
-      this.pending.delete(id)
-      pending.finish(failure)
-    }
-    // A crashed worker must not take the endpoint down: the next request rebuilds.
-    if (this.disposed === false && wasLive === true) this.ensureWarm()
     this.signalExit()
   }
 
   /**
-   * Abandon one slot and SIGKILL it. The slot stops being a child the cap
-   * spends immediately (`awake`), but stays in `children` until `exit` — a
-   * killed process is only *guaranteed* gone once that event arrives, and the
-   * cap must stay honest until then.
+   * Abandon one slot and SIGKILL it. The slot stops being a child the cap spends
+   * immediately (`awake`), but stays in `children` until `close`: a killed
+   * process is only *guaranteed* gone once that event arrives, and the cap must
+   * stay honest until then.
    */
   kill(slot) {
-    slot.ready = false
-    slot.busy = false
     if (slot.state !== 'dead') slot.state = 'awake'
     try {
       slot.child.kill('SIGKILL')
@@ -553,132 +483,100 @@ export class StateWorkerPool {
     }
   }
 
-  /**
-   * Drain one snapshot request with the deadline as the only hard stop.
-   *
-   * `deadlineMs` is a **per-call** budget (T-20261112202457): the default is the
-   * production `STATE_DEADLINE_MS`, and a caller may hand a shorter one. Nothing
-   * else about the timing contract changes — the killed slot, the
-   * `state-timeout` code and the SIGKILL behaviour are exactly as before.
-   */
-  call(slot, request, deadlineMs = STATE_DEADLINE_MS) {
-    const budget = Number.isFinite(deadlineMs) && deadlineMs > 0 ? Math.floor(deadlineMs) : STATE_DEADLINE_MS
-    return new Promise((resolve) => {
-      const id = ++this.seq
-      let settled = false
-      const finish = (value) => {
-        if (settled) return
-        settled = true
-        clearTimeout(timer)
-        this.pending.delete(id)
-        slot.busy = false
-        // Only a child that answered returns to the idle pool; one killed on the
-        // deadline (`awake`) or already gone (`dead`) must never be handed out.
-        if (slot.state === 'busy') slot.state = 'idle'
-        this.unrefSlot(slot)
-        if (this.disposed === false) this.ensureWarm()
-        resolve(value)
-      }
-      const timer = setTimeout(() => {
-        this.kill(slot)
-        finish({
-          ok: false,
-          code: 'state-timeout',
-          message: `store read exceeded ${budget}ms`,
-        })
-      }, budget)
-      this.pending.set(id, { slot, finish })
-      try {
-        slot.child.send({ id, type: 'snapshot', ...request }, (error) => {
-          if (error === null || error === undefined) return
-          finish({ ok: false, code: 'state-worker-crashed', message: brief(error, 300) })
-        })
-      } catch (error) {
-        finish({ ok: false, code: 'state-worker-crashed', message: brief(error, 300) })
-      }
-    })
-  }
-
-  /**
-   * Give a dying slot one chance to be reclaimed before the pool is reported
-   * saturated. A SIGKILLed or just-exited child can still be in `children` with
-   * its `exit` event in flight; that event retires the slot, and the retry that
-   * follows warms the replacement. Bounded twice: one exit (or
-   * `STATE_EXIT_GRACE_MS`) and one retry — a genuinely full pool still answers
-   * `state-worker-unavailable` with a retry hint.
-   */
-  async awaitExitGrace() {
-    if (this.dyingSlots() === undefined) return
-    await this.nextExit(STATE_EXIT_GRACE_MS)
-  }
-
-  /**
-   * The public one-request call: claim a child, then enforce the deadline.
-   *
-   * `options.deadlineMs`（T-20261112202457，可选）：本次读的期限预算；不传 = 今天
-   * 的 `STATE_DEADLINE_MS`，逐字节保持既有行为与错误码。
-   */
-  async snapshot(request, options = {}) {
-    const input = isPlainObject(options) ? options : {}
-    const deadlineMs =
-      Number.isFinite(input.deadlineMs) && input.deadlineMs > 0 ? Math.floor(input.deadlineMs) : STATE_DEADLINE_MS
-    if (this.disposed) return { ok: false, code: 'state-worker-unavailable', message: 'state worker pool is disposed' }
-    this.ensureWarm()
-    let slot = await this.acquire()
-    if (slot === undefined) {
-      // Saturated *while a worker is dying* is not saturation: wait for the exit
-      // event and retry once. The crash itself belongs to the request that owned
-      // the child (`state-worker-crashed`); this retry only keeps the pool from
-      // hiding it behind `state-worker-unavailable`.
-      await this.awaitExitGrace()
-      if (this.disposed) return { ok: false, code: 'state-worker-unavailable', message: 'state worker pool is disposed' }
-      slot = await this.acquire()
-    }
-    if (slot === undefined) {
-      return {
-        ok: false,
-        code: 'state-worker-unavailable',
-        message: this.disposed
-          ? 'state worker pool is disposed'
-          : `state worker pool saturated (max ${this.maxChildren} read children); retry`,
-      }
-    }
-    return await this.call(slot, request, deadlineMs)
-  }
-
   /** Kill every child and settle pending requests (apply disposal). */
   dispose() {
     if (this.disposed) return
     this.disposed = true
-    for (const [id, pending] of this.pending) {
-      this.pending.delete(id)
-      pending.finish({ ok: false, code: 'state-worker-unavailable', message: 'state worker pool disposed' })
-    }
     for (const slot of this.children) {
+      const finish = slot.finish
       this.kill(slot)
-      try {
-        if (typeof slot.child.disconnect === 'function') slot.child.disconnect()
-      } catch {
-        // ignore
+      if (typeof finish === 'function') {
+        finish({ ok: false, code: 'state-worker-unavailable', message: 'state worker pool disposed' })
       }
     }
     this.children.clear()
-    // Nobody may park on an exit that can no longer matter.
+    // Nobody may park on a close that can no longer matter.
     this.signalExit()
   }
 }
 
 /**
- * 默认读：ctx 有 worker pool（宿主跑过 `apply`）就走 fork worker，否则进程内读
- * （bare unit-test double）。
+ * Turn one finished CLI read child into the seam's `{ok,...}` answer.
+ *
+ * The mapping keeps today's error codes and their meaning:
+ *
+ *   - `state-worker-unavailable`: nothing could run — the entry could not be
+ *     loaded, the interpreter refused the spawn, or the child was killed for an
+ *     oversize answer (the read path itself is unavailable, not slow);
+ *   - `state-worker-crashed`: the child died while answering — a signal from
+ *     outside, or a non-zero exit that is not a load failure;
+ *   - a coded error envelope / error payload: passed through, because that is the
+ *     child answering `{ok:false, code}` — the same shape the forked worker's
+ *     IPC error carried (`not-initialized` is how `flow state` reports a
+ *     store-less root), so the seam's error codes stay unchanged.
+ */
+function classifyCliExit({ code, signal, stdout, stderr }) {
+  const body = stdout.trim()
+  if (signal !== null && signal !== undefined) {
+    return { ok: false, code: 'state-worker-crashed', message: `flow state worker exited (signal ${String(signal)})` }
+  }
+  if (body === '' && code !== 0) {
+    const detail = brief(stderr, 300)
+    // The CLI could not even load the read entry (missing file, unloadable
+    // module, syntax error): the read path is unavailable, not a half answer.
+    if (/Cannot find module|ERR_MODULE_NOT_FOUND|ERR_UNSUPPORTED_ESM_URL_SCHEME|SyntaxError/.test(detail)) {
+      return { ok: false, code: 'state-worker-unavailable', message: detail }
+    }
+    return { ok: false, code: 'state-worker-crashed', message: detail }
+  }
+  let envelope
+  try {
+    envelope = JSON.parse(body)
+  } catch (error) {
+    return { ok: false, code: 'state-internal', message: `flow state returned non-JSON: ${brief(error, 300)}` }
+  }
+  if (isPlainObject(envelope) === false) {
+    return { ok: false, code: 'state-internal', message: 'flow state returned a non-object envelope' }
+  }
+  if (envelope.ok !== true) {
+    const error = isPlainObject(envelope.error) ? envelope.error : {}
+    return {
+      ok: false,
+      code: typeof error.code === 'string' && error.code !== '' ? error.code : 'state-internal',
+      message: typeof error.message === 'string' && error.message !== '' ? error.message : 'flow state failed',
+    }
+  }
+  const data = envelope.data
+  if (isPlainObject(data) === false) {
+    return { ok: false, code: 'state-internal', message: 'flow state returned no payload' }
+  }
+  if (data.ok === false) {
+    const error = isPlainObject(data.error) ? data.error : {}
+    return {
+      ok: false,
+      code: typeof error.code === 'string' && error.code !== '' ? error.code : 'state-internal',
+      message:
+        typeof error.message === 'string' && error.message !== '' ? error.message : 'flow state returned an error payload',
+    }
+  }
+  return { ok: true, payload: data }
+}
+
+/**
+ * 默认读：一律走 CLI 子进程（D-20261202-01 = strict，插件不再有任何进程内读）。
+ *
+ * ctx 有 pool（宿主跑过 `apply`）就用它，池上限/期限/错误码都由池负责；没有 pool
+ * 的 bare double（单测、注册失败的挂载）临时建一个一次性池，读完立刻 dispose ——
+ * 语义仍是「一次请求一个 CLI 子进程」，不会退回进程内 import core。
  */
 async function defaultStateSnapshot(ctx, request, deadlineMs) {
   const pool = statePoolOf(ctx)
   if (pool !== undefined) return await pool.snapshot(request, { deadlineMs })
+  const transient = new StateWorkerPool()
   try {
-    return { ok: true, payload: await buildSnapshot(request) }
-  } catch (error) {
-    return { ok: false, code: 'state-worker-unavailable', message: brief(error, 300) }
+    return await transient.snapshot(request, { deadlineMs })
+  } finally {
+    transient.dispose()
   }
 }
 
@@ -704,8 +602,8 @@ async function fallbackStateSnapshot(ctx, request, deadlineMs, reason) {
  * One snapshot for the requested root — **the injectable read seam**
  * （T-20261112202457）.
  *
- * 默认实现 = 今天的行为：ctx 的 fork worker（无池时进程内读），期限
- * `STATE_DEADLINE_MS`。两个可选参数：
+ * 默认实现 = CLI 子进程读（T-20261202151307：ctx 的 pool，无池时临时池；不再有进程内
+ * 读），期限 `STATE_DEADLINE_MS`。两个可选参数：
  * - `options.deadlineMs`：本次读的期限预算（默认 1800）；默认路径把它交给
  *   `pool.snapshot`，时序/错误码（state-timeout / state-worker-crashed /
  *   saturated）逐字节不变；
@@ -744,7 +642,7 @@ export async function stateSnapshot(ctx, request, options = {}) {
 /**
  * HTTP `/state` handler. `options`（T-20261112202457，可选）原样透传给
  * `collectPanelState` → `stateSnapshot`：`{ deadlineMs, readSnapshot }`。不传 =
- * 今天的 fork-worker 读法，时序与错误码不变。
+ * 默认的 CLI 子进程读法，时序与错误码不变。
  */
 export async function handleState(host, request, response, options = {}) {
   let url
@@ -834,11 +732,12 @@ export async function handleState(host, request, response, options = {}) {
  * same request. `ctx` is accepted for symmetry with the other handlers and is
  * not consulted for workspace discovery.
  *
- * The store read itself runs in the ctx's forked worker (`requestStateSnapshot`).
- * The host only resolves the root asynchronously, computes the display name and
- * applies the deadline, so a slow or hung root costs this request alone. A timed
- * out / crashed / unavailable worker becomes `ok:false` with a stable error code;
- * the endpoint still answers 200, exactly like `not-initialized`.
+ * The store read itself runs in a spawned CLI child (`stateSnapshot` →
+ * `StateWorkerPool` → `node packages/cli/bin/flow.mjs state --json`). The host only
+ * resolves the root asynchronously, computes the display name and applies the
+ * deadline, so a slow or hung root costs this request alone. A timed out /
+ * crashed / unavailable child becomes `ok:false` with a stable error code; the
+ * endpoint still answers 200, exactly like `not-initialized`.
  */
 /**
  * Run one git command asynchronously and return trimmed stdout, or '' on any
@@ -921,8 +820,29 @@ async function resolveLedgerRoot(root) {
 }
 
 /**
- * @param options（可选，T-20261112202457）`{ deadlineMs?, readSnapshot? }`，透传给
- *   `stateSnapshot`；不传 = fork-worker 默认读，宿主富化仍在下面这一步做。
+ * Apply the host's mount-level auto-dispatch to a CLI payload (read-only).
+ *
+ * `flow state --json` resolves `settings.autoDispatch` from the contract only, so a
+ * project whose `dispatch.auto` lives in the plugin config reports `source:'default'`
+ * from the child. The host knows the mounted value, and the payload must resolve it
+ * with the same rule the plugin uses — but only when the contract itself has no
+ * opinion (`source:'project'` always wins). Kept idempotent: the production route
+ * applies the same rule to the same payload.
+ */
+function applyMountAutoDispatch(payload, mountAutoDispatch) {
+  if (typeof mountAutoDispatch !== 'boolean') return
+  if (isPlainObject(payload) === false) return
+  const settings = isPlainObject(payload.settings) ? payload.settings : undefined
+  if (settings === undefined) return
+  const current = isPlainObject(settings.autoDispatch) ? settings.autoDispatch : undefined
+  if (current === undefined) return
+  if (current.source === 'project') return
+  settings.autoDispatch = { ...current, value: mountAutoDispatch, source: 'settings', writable: true, degraded: false }
+}
+
+/**
+ * @param options（可选，T-20261112202457）`{ deadlineMs?, readSnapshot?, mountSettings? }`，
+ *   透传给 `stateSnapshot`；不传 = CLI 子进程默认读，宿主富化仍在下面这一步做。
  */
 export async function collectPanelState(ctx, root, workspaces, options = {}) {
   if (!Array.isArray(workspaces)) {
@@ -944,12 +864,14 @@ export async function collectPanelState(ctx, root, workspaces, options = {}) {
     }
   }
 
-  // Warning channel across the fork boundary: the child's own core warnings travel
-  // inside the payload (built from its core instance), while this process's core
-  // warning buffer is drained and dropped — a 2.5s poll must never leave
-  // diagnostics behind for the next tool call to copy into its result, which is
-  // exactly the contract the in-process projection used to provide.
-  takeCoreWarnings()
+  /* Warning channel, host side (T-20261202151307 保留原契约): the panel poll drains
+     and **drops** this process's core warning buffer. The literal store read now runs
+     in the CLI child, so the poll itself produces no store diagnostics here, but the
+     host-side enrichment below (team board, manifest probes) still can — and a 2.5s
+     poll must never leave diagnostics behind for the next tool call to copy into its
+     result. The drain is borrowed from plugin/mount.mjs so this read path keeps its
+     no-core-import boundary (D-20261202-01). */
+  drainCoreWarnings()
   /* 面板判活与 claims 门禁同源（T-20261112202457）：把宿主注册表里的活会话与宿主 pid
      随读请求送进去，worker 用同一份 `livenessOf` 判据；拿不到 agents 服务时不传，
      payload 会显式标 `livenessEvidence:'ttl-only'`。数组/整数可过 IPC。 */
@@ -985,6 +907,19 @@ export async function collectPanelState(ctx, root, workspaces, options = {}) {
     payload.roots = [{ path: entry.path, name: entry.name }]
     payload.presetSource = presetMeta.source
     payload.presetFile = presetMeta.file
+    /* T-20261202151307: mount diagnostics no longer ride into the CLI child, but the
+       panel's warnings channel must still show them (a failed skills registration is
+       the classic case). Same prepend the forked worker used to do with
+       `request.hostWarnings`: mount lines first, store lines after. */
+    applyMountWarnings(payload)
+    /* T-20261202151307: the CLI child cannot see the host's mount config (D-20261202-01
+       = strict — nothing host-side rides along into the child any more), so this one
+       settings field is filled in here. Same rule as the production route's
+       `cliStateSnapshotReader`: when the contract (flow.json) carries
+       `dispatch.auto` the CLI already answered `source:'project'` and wins; only an
+       absent key takes the mount value (`source:'settings'`), with the remaining
+       fields — revision included — kept verbatim. */
+    applyMountAutoDispatch(payload, mountAutoDispatch)
     // Host agents 正向证据：live 会话打 liveness:'live'/reason:'agent-live'（dead 不覆盖）。
     // 顺序是「全量行 → agents 标注 → 宿主过滤」：快照层不做最终过滤，否则 stale 行
     // 在 agents 看到之前就消失了（task-143 修的语义缺口）。

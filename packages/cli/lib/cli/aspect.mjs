@@ -16,7 +16,9 @@ import {
   listAspectLocks,
   readAspectDefinitions,
   releaseAspectLock,
+  releaseAspectLocksForSession,
   renewAspectLock,
+  renewAspectLocksForSession,
   sweepAspectLocks,
 } from '../../../core/entry/dispatch.mjs'
 
@@ -152,6 +154,43 @@ export async function cmdAspect(ctx, sub) {
       if (dryRun) out('（dry-run，未写盘）')
     }
     return result
+  }
+
+  /* G7（T-20261202171525）：会话级续租 / 释放（对齐插件的 *ForSession 语义）。
+     插件在 turn-stopping 与会话收尾时一次处理「该会话持有的全部锁」，不该由它遍历 aspect
+     逐个调 CLI。给了 --aspect 仍走下面的单锁路径，行为完全不变。 */
+  if ((action === 'renew' || action === 'release') && readString(ctx.flags, 'aspect') === undefined) {
+    const sessionId = sessionOf(ctx, true)
+    if (
+      action === 'release' &&
+      (ctx.flags.force === true || readString(ctx.flags, 'reason') !== undefined || readString(ctx.flags, 'by') !== undefined)
+    ) {
+      throw new CliError(
+        'usage',
+        '会话级释放只释放本会话持有的锁，不接受 --force/--reason/--by：强制释放请指定 --aspect 走单锁路径',
+      )
+    }
+    if (action === 'renew') {
+      const ttlSeconds = optionalIntOf(ctx, 'ttl', { min: 1, unit: '秒' })
+      const result = renewAspectLocksForSession(ctx.root, contract, sessionId, ttlSeconds === undefined ? {} : { ttlSeconds })
+      const data = { session: sessionId, renewed: Array.isArray(result?.renewed) ? result.renewed : [] }
+      if (jsonMode === true) return data
+      out(
+        data.renewed.length === 0
+          ? '会话 ' + sessionId + ' 没有可续租的 aspect 锁'
+          : '已为会话 ' + sessionId + ' 续租 ' + data.renewed.length + ' 条 aspect 锁：' + data.renewed.join('、'),
+      )
+      return data
+    }
+    const result = releaseAspectLocksForSession(ctx.root, contract, sessionId)
+    const data = { session: sessionId, released: Array.isArray(result?.released) ? result.released : [] }
+    if (jsonMode === true) return data
+    out(
+      data.released.length === 0
+        ? '会话 ' + sessionId + ' 没有可释放的 aspect 锁'
+        : '已释放会话 ' + sessionId + ' 持有的 ' + data.released.length + ' 条 aspect 锁：' + data.released.join('、'),
+    )
+    return data
   }
 
   const aspect = aspectOf(ctx, true)

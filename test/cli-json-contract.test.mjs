@@ -267,7 +267,9 @@ test('契约形状：每条命令真实 --json 输出都符合登记形状', () 
     assert.equal(result.status, 0, 'git ' + args.join(' ') + ': ' + result.stderr)
     return result.stdout
   }
-  git(['init', '-q'])
+  /* 默认分支必须显式 -b main：`git init` 的分支名受宿主 init.defaultBranch 影响
+     （CI runner 上是 master），而 core 的 worktree adopt 按 main 推 base，会推出空。 */
+  git(['init', '-q', '-b', 'main'])
   git(['add', '-A'])
   git(['-c', 'user.email=contract@test', '-c', 'user.name=contract', 'commit', '-qm', 'init'])
 
@@ -302,7 +304,6 @@ test('契约形状：每条命令真实 --json 输出都符合登记形状', () 
     const result = run(root, args.concat(['--json']))
     assert.equal(result.json?.ok, false, key + ' 期望失败：' + result.stdout)
     // checks.runCheck 的失败载荷带 check/exitCode/stdout/stderr；成功 data 才带 durationMs。
-    // 内置检查（gate rules）不跑子进程，所以只有 check/exitCode。
     for (const field of fields) {
       if (Object.hasOwn(result.json.error, field) === false) {
         problems.push(key + ' 的 error 缺少运行结果字段 ' + field)
@@ -320,6 +321,8 @@ test('契约形状：每条命令真实 --json 输出都符合登记形状', () 
   assert.ok(Array.isArray(statusRun.json.data.health.findings))
   assert.equal(typeof statusRun.json.data.health.truncated, 'boolean')
   expect('state', ['state'])
+  // G6（T-20261202161503）：只读导出面（契约表 + 阶段表 + 角色表）。
+  expect('contract', ['contract'])
   expect('aspect', ['aspect', 'list'])
   expect('doctor', ['doctor'])
   expect('backup', ['backup'])
@@ -352,6 +355,8 @@ test('契约形状：每条命令真实 --json 输出都符合登记形状', () 
   expect('config.set', ['config', 'set', 'dispatch.auto', 'true'])
   expect('config.explain', ['config', 'explain', 'dispatch.auto'])
   expect('trace.summary', ['trace', 'summary'])
+  /* T-20261202171525（G3）：工具留痕写入面真跑一次（只登记形状不真跑就是假绿）。 */
+  expect('trace.record', ['trace', 'record', '--tool', 'flow_task', '--status', 'ok', '--session', 'contract-s1', '--duration-ms', '12'])
   /* T-20261113155234：派工工单四命令（queue → ack → close → list）。 */
   expect('task.dispatch-queue', ['task', 'dispatch-queue', taskId, '--agent', 'contract-dispatch', '--role', 'implementer'])
   expect('task.dispatch-ack', ['task', 'dispatch-ack', taskId, '--agent', 'contract-dispatch'])
@@ -426,6 +431,17 @@ test('契约形状：每条命令真实 --json 输出都符合登记形状', () 
   expect('instruction.list', ['instruction', 'list', '--unread'])
   expect('instruction.ack', ['instruction', 'ack', '--id', 'I-contract'])
   expect('instruction.ack', ['instruction', 'ack', '--all'])
+  /* T-20261202171525（G5/G4）：投递面（含判重分支）与否决面三种回执各真跑一次。 */
+  expect('instruction.add', ['instruction', 'add', '--text', '契约测试投递', '--card-id', 'T-1'])
+  expect('instruction.add', ['instruction', 'add', '--text', '契约测试投递', '--card-id', 'T-1'])
+  const vetoAdded = run(root, ['task', 'add', '--title', '否决卡', '--type', 'feat', '--stage', 'analyzing', '--json'])
+  assert.equal(vetoAdded.json?.ok, true, vetoAdded.stdout + vetoAdded.stderr)
+  const vetoId = vetoAdded.json.data.id
+  expect('task.veto', ['task', 'veto', vetoId, '--reason', '契约覆盖：主任务否决'])
+  expect('task.veto', ['task', 'veto', vetoId, '--action', 'answer', '--choice', 'modify'])
+  const vetoChild = run(root, ['task', 'add', '--title', '否决子卡', '--type', 'feat', '--parent', vetoId, '--json'])
+  assert.equal(vetoChild.json?.ok, true, vetoChild.stdout + vetoChild.stderr)
+  expect('task.veto', ['task', 'veto', vetoChild.json.data.id, '--target', 'subtask', '--reason', '契约覆盖：子任务否决'])
 
   expect('desc.status', ['desc', 'status'])
   expect('desc.build', ['desc', 'build'])
@@ -446,7 +462,6 @@ test('契约形状：每条命令真实 --json 输出都符合登记形状', () 
   expect('check.decisions', ['check', 'decisions'])
   expectErrorRun('check.description', ['check', 'description'])
   run(root, ['mode', 'set', 'multi', '--json'])
-  expectErrorRun('gate.rules', ['gate', 'rules'], ['check', 'exitCode'])
   fs.writeFileSync(path.join(root, 'b.txt'), 'y\n')
   git(['add', 'b.txt'])
   expect('check.staged', ['check', 'staged', '--allow', 'b.txt'])
@@ -497,6 +512,16 @@ test('契约形状：每条命令真实 --json 输出都符合登记形状', () 
   assert.equal(bound.json?.data?.bound, true, bound.stdout)
   const remoteStatus = expect('remote.status', ['remote', 'status'])
   assert.equal(remoteStatus.json?.data?.bound, true, remoteStatus.stdout)
+  /* M4（T-20261202131547）：薄卡的 sync / note 走 local adapter（零网络）真跑一次——
+     只登记形状不真跑就是假绿。 */
+  const thinAdded = run(root, ['task', 'add', '--title', '薄卡同步', '--type', 'feat', '--review', 'manual', '--json'])
+  assert.equal(thinAdded.code, 0, thinAdded.stdout + thinAdded.stderr)
+  const thinId = thinAdded.json.data.id
+  const thinSynced = expect('task.sync', ['task', 'sync', thinId])
+  assert.equal(thinSynced.json?.data?.cards?.length, 1, thinSynced.stdout)
+  assert.equal(thinSynced.json?.data?.cards?.[0]?.after, 'created', thinSynced.stdout)
+  const thinNoted = expect('task.note', ['task', 'note', thinId, '--text', '契约覆盖：分析评论'])
+  assert.equal(thinNoted.json?.data?.stage, 'analyzing', thinNoted.stdout)
   expect('remote.unbind', ['remote', 'unbind'])
 
   /* T-20261115211221：simple 四命令在独立 git 仓库真跑（不污染 full 夹具）。 */

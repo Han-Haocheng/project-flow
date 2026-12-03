@@ -33,6 +33,7 @@ export const USAGE = `project-flow CLI（schema 2）
   remote status                 打印绑定信息 + 已链接/本地任务计数（排除 archived/cancelled）
   new <title> | done <id> | list   simple 模式最简流程（卡 + worktree + 合流）
   status    项目名、契约源、远程绑定、实验/任务/门禁/决策计数与最近记录（--no-health 跳过健康聚合）
+  contract                  导出 --json 契约（信封/退出码/记录形状/命令表）与阶段表/角色表（插件只经 CLI 读）
   backup [--keep N]          给 .agents 台账拍本地快照（默认保留 5 份，存到 .agents-backups/）
   doctor [--stale-hours N]   台账体检：契约/记录目录/git 忽略/快照新鲜度（error 时退出 1）
 
@@ -54,13 +55,21 @@ export const USAGE = `project-flow CLI（schema 2）
   task list | show <id> | next <id> | verify <id>
   task add --title T --type <t> [--id T-YYYYMMDDHHMMSS] [--status draft|active|done|archived|cancelled]
            [--stage <s>] [--owner O] [--notes N] [--experiment E-id] [--parent T-id] [--local]
+           [--source-json '<json>']  捕获来源原样交给 core：{kind:'utterance'|'control',key,at,…}
+           或 {line:{branch,base}}（可同时给）；与 --branch 互斥（那条路径自己写 source.line）
            有项目绑定时默认走远程：**先建 issue、再写薄卡**（本地只存 id/remote/scope/
            acceptance/stage/syncState，标题与类型是 issue 的投影）；--notes 只进 issue 正文，
            --parent/--experiment/--mount 在薄卡里无处安放，会显式拒绝（要厚卡请 --local）；
            --local 显式降级为纯本地厚卡（syncState=local-only），不建 issue。
            无绑定 = 纯本地厚卡（375 张存量卡的行为一字不变）。
+  task veto <id> --reason R [--target task|subtask] [--session S]
+           分析期否决：--target task（默认）停在 analyzing 并另建 modify/delete 决策（决策号回显）；
+           --target subtask 是会话自决（stage=done + notes [removed]，不建决策）
+  task veto <id> --action answer --choice modify|delete
+           执行用户对否决的答复（modify 退回 queued-analysis / delete 收口到 done；重复答幂等）
   task update <id> [--title T] [--type <t>] [--status draft|active|done|archived|cancelled]
            [--stage <s>] [--owner O] [--notes N] [--experiment E-id] [--parent T-id]
+           [--expected-revision 16HEX]  并发保护：先 show 取 revision，再带它写回；被别人改过就 conflict（exit 2）
   task done <id> [--pr <n>] [--reason R] [--no-dispatch] [--no-artifact R]
           收口这张卡：没有 remote 时等价于 task update <id> --stage done（行为一字不变）；
           有 remote 时先校验远端——issue 还开着就关闭（REST PATCH：gh issue close 走
@@ -143,8 +152,11 @@ export const USAGE = `project-flow CLI（schema 2）
          登记占用一个 aspect；被活着的占用方挡住时最多等 --wait（默认 1500ms），
          等不到**不阻断**：返回占用方与等待时长（裁定 6：登记与锁都放行，真重叠再升级）
   aspect renew --aspect X [--session S] [--ttl 秒]     续租（停止续期 = 放弃，TTL 到期自动释放）
+  aspect renew --session S [--ttl 秒]                 会话级续租：一次续该会话持有的**全部**锁
   aspect release --aspect X [--session S] [--force --reason R [--by WHO]]
          释放（只有占用方能释放；force 越过占用方，必须给 reason 并写审计日志）
+  aspect release --session S    会话级释放：一次释放该会话持有的全部锁（只碰自己的，
+          不接受 --force/--reason/--by；强制释放请指定 --aspect 走单锁路径）
   aspect sweep [--dry-run]      回收占用方已死/租约到期的锁（活着的占用方保留）
 
   decision ask --question Q --kind choice|approval|input
@@ -157,7 +169,15 @@ export const USAGE = `project-flow CLI（schema 2）
   decision gc [--days N] [--dry-run]
 
   instruction list [--unread]          列出面板指令 inbox（默认即未归档/未读）
+  instruction add --text T [--card-id C] [--actor A]
+           投递一条面板指令（写 inbox + instruction-audit.jsonl）；同正文+同卡未归档 = 判重，
+           返回既有 id 并记 delivery=deduplicated；投递到活会话是宿主能力，CLI 只入队
   instruction ack --id <I-id> | --all  读走即归档到 inbox/archive（审计 actor=cli）
+
+  trace summary [--since 24h]          工具留痕汇总（工具/agent 的次数与失败率）
+  trace record --tool T [--status ok|error] [--session S] [--agent A]
+            [--duration-ms N] [--error-code C] [--args-json '{"keys":[…],"lengths":{…}}']
+           追加一行工具留痕（与宿主埋点同形的 tool-trace.jsonl；只记参数名与长度，不记内容）
 
   desc status [--json]          描述台账计数与 enforce/enabled（未建立时只提示）
   desc build [--dry-run] [--force] [--reset-semantics]

@@ -84,7 +84,8 @@ stderr 只在极少数非契约场景出现（见 §8）。
 | flow init | 对象（必填 root·created·warnings） |
 | flow status | 对象（必填 root·name·initialized·contractSource·schema·store·counts·heartbeats·decisions·recent；可选 intents·status·health·remote —— health={level, findings[≤20], truncated}，--no-health 时省略；remote={bound, provider?, owner?, repo?, labels?, boundAt?, origin?, matchesOrigin?, tasks{linked,local,excluded}, error?}，未初始化时省略） |
 | flow state | 开放对象（必填 ok·generatedAt·root·roots；面板状态快照载荷） |
-| flow aspect | 联合（list：aspects/locks/counts + 可选 source·swept ；acquire：{acquired,lock} 或 {acquired,holder,waitedMs}；renew：{renewed,lock} 或 {renewed,reason}；release：{released,aspect,owner,forced?,reason?} 或 {released:false,reason}；sweep：{root,dir,dryRun,released,kept}） |
+| flow contract | 开放对象（必填 schemaVersion·surface·exitCodes·checkExitCodes·errorCodeToExit·checkErrorCodeToExit·envelope·records·commands·toolShapes·stageIds·stages·roles·dispatchRoles·workingStages·terminalStages·aggregateRound；stages 行=id·zh·actor·terminal·next[]（to·actor·key·back），roles 行=id·zh·stages[]） |
+| flow aspect | 联合（list：aspects/locks/counts + 可选 source·swept ；acquire：{acquired,lock} 或 {acquired,holder,waitedMs}；renew：{renewed,lock} 或 {renewed,reason}，只给 `--session` 时 {session,renewed[]}（会话级，对齐 core 的 `renewAspectLocksForSession`）；release：{released,aspect,owner,forced?,reason?} 或 {released:false,reason}，只给 `--session` 时 {session,released[]}（会话级，只碰本会话的锁，不接受 --force/--reason/--by）；sweep：{root,dir,dryRun,released,kept}） |
 | flow backup | 对象（必填 name·path·files·bytes·pruned） |
 | flow doctor | 对象（必填 ok·root·findings；可选 consistency —— 规则互斥只读检测：scannedAt·conflicts[互斥对 id/pair/level/objectKey/subject/strength/source/rules/why/suggestion/observed]·undetermined[前提求不出]·sequenceSensitivity[C 类顺序敏感性，非互斥]·checked{pairs,rules,sourcesResolved}；warn 语义，不影响 ok/退出码，未初始化时省略） |
 | flow exp list | 数组<记录 experiment> |
@@ -96,10 +97,13 @@ stderr 只在极少数非契约场景出现（见 §8）。
 | flow exp productize | 开放对象（必填 id·already） |
 | flow exp cleanup | 对象（必填 id·cleanup·cleanupAt·changed） |
 | flow exp rm | 对象（必填 id·removed） |
+| flow task veto | 联合（主任务否决 `--reason`：{task,decision,created}——停在 analyzing 并另建 modify/delete 决策；子任务否决 `--target subtask`：{task,parent}——stage=done、notes 记 [removed]、不建决策；`--action answer --choice modify|delete`：{task,decision,applied}——applied=false 表示已无待办决策（幂等，不重复推进阶段）） |
 | flow task list | 数组<记录 task> |
-| flow task show | 记录 task |
-| flow task add | 记录 task（有项目绑定时写**薄卡**：id/remote/syncState/projectedFrom=remote/scope/acceptance/source/stage/owner + 系统时间戳；notes/analysis/review 不落本地，内容归 issue。--local 显式降级为厚卡并标 syncState=local-only） |
-| flow task update | 记录 task |
+| flow task show | 记录 task + 可选 revision（16 位十六进制并发签名，用于 `task update --expected-revision`；薄卡额外带 derived={derived,stage,reviewPending,reviewMode}：阶段由 GitHub 事实派生） |
+| flow task sync | 对象（必填 cards[]{id,before,after,reviewPending,url}·offline·changed；`flow task sync <id> [--pr <n>]` 或 `flow task sync --all`：薄卡拉 issue/PR/checks 事实写 lastKnown，逐卡 old → new，离线卡片不写盘计入 offline） |
+| flow task note | 对象（必填 id·url·stage；评论发到 issue 评论区，本地不留副本） |
+| flow task add | 记录 task（有项目绑定时写**薄卡**：id/remote/syncState/projectedFrom=remote/scope/acceptance/source/stage/owner + 系统时间戳；notes/analysis/review 不落本地，内容归 issue。--local 显式降级为厚卡并标 syncState=local-only；--review remote|manual|both 声明审查方式（缺省 remote）；--branch 用 line/<id> 开线且不写 source.line；--source-json 把捕获来源原样交给 core（`{kind,key,at,...}` 与 `{line:{branch,base}}` 可同时给，至少给一组；与 --branch 互斥，因为那条路径自己写 source.line）） |
+| flow task update | 记录 task + 可选 revision（写入后的新签名；CAS 冲突时 exit 2 / `conflict`，磁盘不动） |
 | flow task done | 记录 task + remoteCheck（必填记录；可选 issue{number,state,closed}、pr{number,state,merged}——无 remote 时两个键都省略） |
 | flow task claim | 记录 task（追加一条 open claim 回执） |
 | flow task release | 记录 task（关闭匹配 agent 的 claim 回执，可携带产物指针） |
@@ -109,7 +113,7 @@ stderr 只在极少数非契约场景出现（见 §8）。
 | flow task dispatch-ack | 记录 task（工单 ackedAt + 同批 open claim；可选 session/requester） |
 | flow task dispatch-close | 记录 task（closedAt·outcome·reason?；任意 outcome 同批释放匹配 claim，--force 需 --reason 并写 claim note） |
 | flow task analysis | 记录 task（追加 analysis[]；CLI 形态 `flow task analysis set`） |
-| flow task review | 记录 task（追加 review[]；role=reviewer；CLI 形态 `flow task review set`） |
+| flow task review | 联合（追加本地 review[]：记录 task，CLI 形态 `flow task review set`；人工验证 `--manual-pass\|--manual-fail --evidence`：{id,url,verdict,stage,reviewPending}——记录落在 PR 评论，最后一条为准） |
 | flow task dispatch-list | 数组<记录 dispatchOrder>（含 taskId·claim·round/attempt；可选 --stale/--orphan/--session） |
 | flow config get | 对象（key·value（未设置 null）·revision）；key 支持 dispatch.auto / dispatch.presets / dispatch.presets.<role> |
 | flow config set | 对象（key·before·after·revision·audit{at,actor,key,from,to,reason?}）；dispatch.presets 值为 JSON 对象，单角色值为 1–40 位字母数字连字符或空串 |
@@ -118,6 +122,7 @@ stderr 只在极少数非契约场景出现（见 §8）。
 | flow remote unbind | 对象（必填 bound·removed·path；没有绑定 removed=false，不算错误） |
 | flow remote status | 对象（必填 bound·path·binding·origin·matchesOrigin·tasks{linked,local,excluded}；可选 error。未绑定时 binding/origin/matchesOrigin 为 null，matchesOrigin=null 表示判不出） |
 | flow trace summary | 对象（必填 total·tools·agents；每行 key·count·failed·failureRate） |
+| flow trace record | 对象（必填 recorded·path·at·tool·status·session·agent·durationMs；可选 errorCode。行落 `.agents/flow/tool-trace.jsonl`，形状与宿主埋点同源；recorded=false 仅当 FLOW_TOOL_TRACE=0，并带 warning；`--error-code` 只允许配 `--status error`） |
 | flow mode | 对象（mode）或 simple 跳过回执（skipped·mode·message） |
 | flow new | 开放对象（simple 卡：id·title·created·goal·acceptance·evidence·sha·merged_at·branch·worktree·file） |
 | flow done | 开放对象（simple 卡 + before·sha·state=done） |
@@ -150,7 +155,6 @@ stderr 只在极少数非契约场景出现（见 §8）。
 | flow gate disable | 记录 gate |
 | flow gate rm | 对象（必填 id·removed） |
 | flow gate run | 联合（记录 gateRun / 对象（必填 phase·runs·skipped·segments；可选 scope·docsOnly·skippedSteps·slowestSteps））；支持 --fast / --scope changed|full / --step <id> |
-| flow gate rules | 联合（开放对象（必填 files·baselineAt） / 开放对象（必填 ok·baselineAt） / 开放对象（必填 changed）） |
 | flow gate logs | 数组<记录 gateRun> |
 | flow gate install-hook | 对象（必填 hook·gitRoot·phase·installed·removed·changed·hooksPath —— hooksPath=core.hooksPath，null 表示 .git/hooks） |
 | flow gate card-format | 对象（必填 ok·cards·issues；可选 warnOnly —— issues 每项含 id/code/message/fix；--warn-only 下发现问题也 exit 0） |
@@ -172,6 +176,7 @@ stderr 只在极少数非契约场景出现（见 §8）。
 | flow decision gc | 对象（必填 removed·kept·dryRun） |
 | flow instruction list | 对象（必填 items·unreadCount；items 每项 id·at·text·cardId?，按 at 倒序，前 3 条即最近未读摘要） |
 | flow instruction ack | 对象（必填 acked·unreadCount；--id 未命中 exit 3，--all 归档全部） |
+| flow instruction add | 对象（必填 id·at·text·actor·delivery·deduplicated·unreadCount；可选 cardId。delivery=inbox|deduplicated：同正文+同卡仍在未读队列即判重、返回既有 id 并记一条 deduplicated 审计；投递到活会话是宿主能力，CLI 不声称） |
 | flow desc status | 对象（必填 established·name·semantics·files·modules·missingSemantics·plans·described·enabled·enforce） |
 | flow desc build | 对象（必填 created·updated·unchanged·pruned·warnings；可选 backup·backupSkipped·semanticsPreserved·semanticsReset） |
 | flow desc show | 联合（对象（必填 counts·files） / 描述文件记录（--path 命中，直接返回记录本身） / 对象（必填 path·record） / 对象（必填 graph）） |
@@ -192,6 +197,25 @@ stderr 只在极少数非契约场景出现（见 §8）。
 
 **`flow task update --commits a,b`**：逗号分隔的短 sha 列表，写回任务记录的 `commits` 数组
 （与 `flow exp update --commits` 同义；`--commits ""` 清空为 `[]`）。这是参数说明，不改任何 data 形状。
+
+**`flow task update --expected-revision <16hex>`**：任务记录的并发保护（CAS），与
+`flow config set --expected-revision` 同语义。取值来自 `flow task show <id> --json` 的
+`data.revision`（整条磁盘记录的 sha256 前 16 位，读时投影、不落盘）；记录在读取后已被并发
+修改时不写入，exit 2 且 `error.code='conflict'`，按提示重新 show 后用新 revision 重试。
+传了但为空/非法同样 exit 2（`invalid`）；不传则行为与旧版一致（无条件写）。
+
+**`flow contract --json`（G6，T-20261202161503）**：只读导出面，插件只经 CLI 取内部常量。
+在 `contractDocument()`（`schemaVersion`/`surface`/退出码表/`envelope`/`records`/`commands`/`toolShapes`）
+之上追加两张真源投影表：
+
+- `stages[]`：`{id, zh, actor, terminal, next[]}`，`next[]` 每条边是 `{to, actor, key, back}`
+  （`key` 无关键字边时为 null；`back=true` 是唯一的回退边 `reviewing → queued-implementation`）；
+  `stageIds[]` 是工作流顺序的阶段 id 列表，`terminalStages[]` 是终态集合。
+- `roles[]`：`{id, zh, stages[]}`，另有 `dispatchRoles`（阶段 → 派工角色）、`workingStages`
+  （派工入口 → 插件写的工作阶段）与 `aggregateRound`（汇总轮标记）。
+
+阶段表与角色表的真源分别是 `packages/core/lib/stage.mjs` 与 `packages/core/lib/dispatch.mjs`，
+本命令只做投影、不复制常量；`contractDocument()` 保持纯数据（不 import core）。
 
 **`task.claim` / `task.release` 的 data 形状**（`--json`）：都是写入后的记录 task。
 claim 追加一条 open 回执 `{kind:'claim', role, agent, session?, from, to, at}`，有 `--session` 时同时把
@@ -231,7 +255,11 @@ simple 三命令另有同构插件工具 `flow_new` / `flow_done` / `flow_list`�
 
 **experiment** — 必填：schema、id、title、hypothesis、direction、expected、primaryMetric、falsify、stopLoss、guardrails、windowDays、factor、parent、scale、status、measured、metrics、commits、notes、learned、cleanup、cleanupAt、productizedAt、productizeGate、created_at、updated_at
 
-**task** — 必填：schema、id、title、status、parent、owner、scope、acceptance、checkpoints、commits、notes、created_at、updated_at；可选：type、stage、done_at、archived_at、experiment、team、source、veto、decision、verification
+**task** — 必填：schema、id、title、status、parent、owner、scope、acceptance、checkpoints、commits、notes、created_at、updated_at；可选：type、stage、done_at、archived_at、experiment、team、source、veto、decision、verification、remote、syncState、projectedFrom、reviewMode、lastKnown、revision（读时投影的并发签名，不落盘）
+
+**task.remote** — 必填：provider、owner、repo、number；可选：issue（issue 编号）、pr{number,state,checksConclusion,mergedAt}（关联 PR 投影：**merged 只由 mergedAt 判定**，不看 state）
+
+**task.lastKnown** — 可选字段（未同步时缺省）：issueState、prState、mergedAt、syncedAt、hasAnalysisComment、checksConclusion、manualReview{verdict=pass|fail,at}；是派生阶段的唯一输入
 
 **gate** — 必填：schema、id、title、phase、scope、enabled、steps、created_at、updated_at；可选：allowUnknownExpect、kind、mount、failFast、description、lastRun（`scope=global` 是插件内置模板，项目只能新增 `project` 门禁）
 
@@ -252,6 +280,14 @@ simple 三命令另有同构插件工具 `flow_new` / `flow_done` / `flow_list`�
 - `cleanup` 的三个数组各 ≤20 项，空数组 = 该类无清理项；`cleanupAt` 为 ISO 时间戳或 null。
 - `metrics` 是自由指标表（对象，键名由实验决定，值为数字/字符串）。
 - `task.stage` 与 `task.type` 可为 null/缺省（legacy 记录、刚建的 draft）；状态机见 CONTRACT §3.2.1。
+- **薄卡阶段派生（M4 / T-20261202131547）**：`projectedFrom=remote` 的卡**不自维护 stage**，阶段由
+  `remote.pr`+`lastKnown` 派生（纯函数 `packages/core/lib/tasks/stage-derive.mjs`），取值只有
+  `created|analyzing|implementing|reviewing|done|cancelled`。规则：PR merged → done（最高优先，
+  issue 仍 open 也是 done）；issue closed 且无关联 PR → cancelled；PR 未合并时 checks 未结束 →
+  implementing，checks 已结束/失败/有 review 请求 → reviewing；无 PR 时 issue open + 有分析评论 →
+  analyzing，否则 created。`reviewing` 下另派生 `reviewPending: [remote|manual]`：remote = checks
+  未绿/有待 review；manual = `reviewMode` 含 manual 且 PR 评论最后一条 `flow:manual-review=pass` 才清空。
+  薄卡的 `stage` 由 core 拒写（`task update --stage` 会拒绝）；收口事实记在 `syncState=closed`。
 - `gate.scope` 取 `global|project`（缺省 project）：`global` 由插件模板提供，未初始化项目也能列出并运行；
   项目只能把全局门禁在契约 `gates.disabled.<id>` 里禁用（必须写 reason ≥ 4 字），不能删除或改 scope。
 - `gate.kind` 取 `structure|behavior`；`gate.mount.level` 取 `layer|module|feature|aspect`，
@@ -345,6 +381,11 @@ simple 三命令另有同构插件工具 `flow_new` / `flow_done` / `flow_list`�
 
 | 契约版本 | 日期 | 变更 |
 |---|---|---|
+| 1 | 2026-12-02 | G2+G3+G4+G5+G7（T-20261202171525 / feat）：补齐插件只经 CLI 连接还缺的五个面。**G2** `flow task add --source-json`（形状与 core 的 `task.source` 同形：`{kind,key,at,…}` 与 `{line:{branch,base}}` 可同时给、至少一组，与 `--branch` 互斥；薄卡同样投影 source）；**G4** 新增 `flow task veto`（`--target task|subtask`、`--action veto|answer`，对齐 core `vetoTask`/`vetoSubtask`/`applyVetoAnswer`）；**G3** 新增 `flow trace record`（工具留痕写入面，行形状与宿主埋点同源，复用 core 的 appendToolTrace）；**G5** 新增 `flow instruction add`（投递收件箱 + 审计，幂等判据与 HTTP 路由同一条）；**G7** `flow aspect renew|release` 支持只给 `--session` 的会话级语义（对齐 `*ForSession`）。纯增命令与可选字段，schemaVersion 不变；当前 113 条 |
+| 1 | 2026-12-02 | 线 line/plugin-cli-p0 再次合入 main（B5 T-20261202162544 删 `gate rules` ∪ T-20261202161503 G1+G6 ∪ T-20261202131547 M4）：`gate.rules` 已随 B5 删除，命令面并集 = `contract` + `task.sync` + `task.note`，parity 表与本文计数对齐实测值；当前 110 条 |
+| 1 | 2026-12-02 | B5 删 rules 受控文件留痕（T-20261202162544 / refactor）：移除 `flow gate rules` 命令与 `flow_gate.rules` 动作、`rule-guard.json` 基线读写、precommit 的 `rules` 步与 doctor 的 `rule-guard` 检查项。纯删命令，schemaVersion 不变；当前 109 条 |
+| 1 | 2026-12-02 | M4 薄卡阶段派生（T-20261202131547 / feat）：薄卡（`projectedFrom:remote`）不再自维护九段状态机，阶段由 GitHub 事实派生（`remote.pr`+`lastKnown`+`reviewMode`，纯函数 `packages/core/lib/tasks/stage-derive.mjs`），取值 `created\|analyzing\|implementing\|reviewing\|done\|cancelled`；新增 `flow task sync <id> [--pr <n>] \| --all`（拉 issue/PR/checks 事实写 lastKnown，逐卡 old → new，离线一字不写）、`flow task note <id> --text`（评论落 issue，本地不留副本）、`flow task review <id> --manual-pass\|--manual-fail --evidence`（人工验证落 PR 评论 `flow:manual-review=pass\|fail`，同 PR 以最后一条为准）；`task add --review remote\|manual\|both` 显式声明审查方式（缺省 remote，不按关键词猜）；`task done` 对薄卡要求在线核对 + PR merged + 含 manual 的卡人工验证 pass（否则 exit 4，卡一字不动）；`task show` 追加 `derived{stage,reviewPending,reviewMode}`；`worktree new --card` 省略 `<name>` 时按卡号派生命名，薄卡 `task add --branch` 用 `line/<id>` 开线且不写 `source.line`。纯增命令与可选字段，schemaVersion 不变；当时 110 条 |
+| 1 | 2026-12-02 | G1+G6（T-20261202161503 / feat）：`flow task update` 增 `--expected-revision <16hex>`（CAS，冲突 exit 2 / `conflict`；`task show`/`task update` 的 data 追加可选 `revision`，`task show` 是唯一读入口）；新增 `flow contract --json` 导出契约表 + 阶段表（`stageIds`/`stages`/`terminalStages`）+ 角色表（`roles`/`dispatchRoles`/`workingStages`/`aggregateRound`），供插件只经 CLI 读取。纯增命令与可选字段，schemaVersion 不变；当前 109 条 |
 | 1 | 2026-12-02 | `flow worktree gc` 回收目录缺失的幽灵登记（T-20261202120340-02 / fix）：目录缺失且无未合流提交 → 登记改 `removed` + `removed_at` + `reason=directory-missing`，有未合流提交仍只提示；`task prune` 引用索引不再把 `removed` 或目录缺失的登记当活引用；worktree 形状与 gc cleaned 增可选 `reason`，gc candidates reason 增 `directory-missing`。纯增可选字段，schemaVersion 不变；当前 108 条 |
 | 1 | 2026-12-01 | M3 远程绑定（T-20261201233719 / feat）：新增 `flow remote bind|unbind|status`（写 `.agents/flow/remote.json`，gitignore 内；默认从 origin 推导 owner/repo，`--repo` 覆盖，`--adapter local` 支持无远程仓；绑定前跑可达性探针，`--no-verify` 强制绑定但带 warning）；`flow status` 追加可选 `remote`（绑定投影 + 已链接/本地计数，排除 archived/cancelled）；`flow doctor` 追加 `remote-binding` 一项（绑定与 origin 不一致 warn）；`task add` 在有绑定时默认走远程并写**薄卡**（`projectedFrom:'remote'`，字段白名单见 CONTRACT；notes/analysis/review 不落本地），`--local` 显式降级为厚卡（`syncState:'local-only'`，TASK.syncState 增该值）；`task link <id> --issue <n>` 手动挂载；`gate card-format` 对 remote 卡跳过 analysis/review 内容检查并在输出标注 `skipped(node=remote)`（data 追加可选 `skipped`）。纯增命令与可选字段，schemaVersion 不变；当前 108 条 |
 | 1 | 2026-12-01 | 新增 `flow task prune [--status draft,cancelled,archived] [--older-than DAYS] [--dry-run|--apply] [--force]`（T-20261201233926 / feat）：物理清理过期任务卡（默认 dry-run、apply 前强制 backup、非终态一律拒绝、被引用默认跳过、审计 jsonl、doctor 只读提示）；插件工具面登记为 `absent`（破坏性，不经 flow_cli）。纯增命令与可选字段，schemaVersion 不变；当前 105 条 |
