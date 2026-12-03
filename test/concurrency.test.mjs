@@ -15,6 +15,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { waitFor } from './helpers/wait-for.mjs'
+
 import { addTask, initProject, loadContract, storePaths } from '../packages/core/lib/core.mjs'
 
 const CORE_PATH = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'packages', 'core', 'lib', 'core.mjs')
@@ -116,15 +118,6 @@ function collect(proc, label) {
       resolve({ label, timedOut: false, code, stdout, stderr })
     })
   })
-}
-
-function waitFor(check, label, timeoutMs = 15_000) {
-  const deadline = Date.now() + timeoutMs
-  const sleeper = new Int32Array(new SharedArrayBuffer(4))
-  while (!check()) {
-    if (Date.now() > deadline) assert.fail(label)
-    Atomics.wait(sleeper, 0, 0, 5)
-  }
 }
 
 /**

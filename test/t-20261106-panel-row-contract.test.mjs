@@ -10,6 +10,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { readLibSource } from './helpers/lib-source.mjs'
+
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const REPO = path.resolve(HERE, '..')
 const LIB_DIR = path.join(REPO, 'packages', 'core', 'lib')
@@ -24,15 +26,6 @@ const LIB_DIR = path.join(REPO, 'packages', 'core', 'lib')
  * 拼接顺序固定（`core.mjs` 最后），保证同样的实现总得到同样的文本，结论不随
  * 文件系统枚举顺序漂移。
  */
-function readLibSource() {
-  const files = fs
-    .readdirSync(LIB_DIR)
-    .filter((name) => name.endsWith('.mjs'))
-    .sort()
-  const ordered = [...files.filter((name) => name !== 'core.mjs'), ...files.filter((name) => name === 'core.mjs')]
-  return ordered.map((name) => fs.readFileSync(path.join(LIB_DIR, name), 'utf8')).join('\n')
-}
-
 /** §9.1.4 定稿顺序（也是 `panelTaskRow` 的返回顺序）。 */
 const ROW_KEYS = [
   'id', 'type', 'title', 'status', 'owner', 'notes', 'scope',
@@ -74,7 +67,7 @@ test('P2-2 A1：CONTRACT §9.1.4 逐字写出 15 键且顺序一致', () => {
 
 test('P2-2 A2：panelTaskRow 的源码键序与 §9.1.4 一致', () => {
   // task-56：读整个 `lib/**` 而不是只读 state-snapshot.mjs —— 位置无关，语义不变。
-  const src = readLibSource()
+  const src = readLibSource(LIB_DIR)
   const start = src.indexOf('function panelTaskRow(')
   assert.ok(start > 0, 'lib 下找不到 panelTaskRow')
   const body = src.slice(start, src.indexOf('\n}', start))
