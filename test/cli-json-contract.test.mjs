@@ -267,7 +267,9 @@ test('契约形状：每条命令真实 --json 输出都符合登记形状', () 
     assert.equal(result.status, 0, 'git ' + args.join(' ') + ': ' + result.stderr)
     return result.stdout
   }
-  git(['init', '-q'])
+  /* 默认分支必须显式 -b main：`git init` 的分支名受宿主 init.defaultBranch 影响
+     （CI runner 上是 master），而 core 的 worktree adopt 按 main 推 base，会推出空。 */
+  git(['init', '-q', '-b', 'main'])
   git(['add', '-A'])
   git(['-c', 'user.email=contract@test', '-c', 'user.name=contract', 'commit', '-qm', 'init'])
 

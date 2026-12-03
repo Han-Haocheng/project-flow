@@ -3,6 +3,9 @@
 // No host, no React: the fixture is a trimmed copy of the /api/project-flow/state
 // shape so the assertions stay readable and do not pin the whole payload.
 
+/* 面板模型按宿主本地时区渲染固定时间戳（快照哈希随之变）：先钉时区再 import 面板模块。 */
+import './helpers/pin-tz.mjs'
+
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'

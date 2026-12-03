@@ -758,6 +758,7 @@
         "test/t-20261112-client-pure.test.mjs",
         "test/t-20261118-panel-withdraw.test.mjs",
         "test/helpers/latency-budget.mjs",
+        "test/helpers/pin-tz.mjs",
         "test/t-20261128154729-timing-budget.test.mjs"
       ],
       "semantics": "面板模块：只读快照投影、Web 面板与 TUI 面板。"

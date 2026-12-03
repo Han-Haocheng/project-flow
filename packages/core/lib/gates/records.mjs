@@ -406,8 +406,10 @@ export async function runGate(root, contract, id, options = {}) {
   const results = new Array(prepared.length).fill(null)
   // 需要留逐用例证据的步骤：tests / tests-*（判定与 node --test 的步骤）。日志落在 .agents/flow/gate-logs/。
   const isTestStep = (step, run) => String(step.id).startsWith('tests') || /node\s+--test\b/.test(String(run))
+  /* node --test 的汇总行随 reporter 变：Node 22+ 的 spec 是 `ℹ fail N`，Node 20（非 TTY
+     默认 TAP，CI 用的就是它）是 `# fail N`。只认 ℹ 会让 CI 里的 failedCases 恒 undefined。 */
   const failedCasesOf = (text) => {
-    const match = /ℹ fail (\d+)/.exec(String(text ?? ''))
+    const match = /^\s*(?:ℹ|#) fail (\d+)\s*$/m.exec(String(text ?? ''))
     return match === null ? undefined : Number(match[1])
   }
   const runOne = async (index) => {

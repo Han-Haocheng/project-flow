@@ -42,12 +42,28 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          # 浅克隆（默认 fetch-depth 1）里本地没有可与分支比对的 main 祖先，
+          # 依赖真实历史的判据会推出空 base。取完整历史，测试与门禁都按真仓库跑。
+          fetch-depth: 0
 
       - uses: actions/setup-node@v4
         with:
           # 代码只用 Object.hasOwn（Node 16.9+）、node:test（18+）、randomUUID（14.17+），
           # 20 是安全下界。不锁小版本，跟随 20.x 最新补丁。
           node-version: '20'
+
+      # CI 环境补齐（checkout 之后、跑测试之前）：
+      #   · git 身份：一批用例在临时仓库里 git commit，runner 默认没有全局身份 → 先设；
+      #   · js-yaml：磁盘预设兜底路径（packages/dsh-plugin/host/presets.mjs 的 loadYaml）
+      #     按设计从**宿主安装**取 YAML 解析器。CI runner 没有宿主安装，故只为测试环境
+      #     装一份（--no-save：不改 package.json、不写 lockfile；node_modules 已 gitignore）。
+      #     不装的话 preset-composition 的 4 条磁盘/registry 兜底用例在 CI 恒红。
+      - name: ci env (git identity + test-only js-yaml)
+        run: |
+          git config --global user.name 'ci'
+          git config --global user.email 'ci@example.com'
+          npm install --no-save --no-package-lock --no-audit --no-fund --ignore-scripts js-yaml@4
 
       # ── 结构门禁（2026-11-12 增补，用户指示「加」） ──
       #

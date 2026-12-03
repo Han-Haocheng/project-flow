@@ -91,8 +91,9 @@ function runtimeTestCount() {
     env,
   })
   const text = `${result.stdout ?? ''}\n${result.stderr ?? ''}`
-  // 只认 `tests <N>` 汇总行；不同 reporter 的样式差异一律视为「拿不到」。
-  const match = /^\s*(?:ℹ\s*)?tests\s+(\d+)\s*$/m.exec(text)
+  // 只认 `tests <N>` 汇总行：spec 是 `ℹ tests N`，Node 20 的 TAP 是 `# tests N`，两种都认。
+  // 其它样式差异一律视为「拿不到」。
+  const match = /^\s*(?:ℹ|#)?\s*tests\s+(\d+)\s*$/m.exec(text)
   return match === null ? null : Number(match[1])
 }
 
