@@ -32,12 +32,12 @@
 
 | 类别 | 条数 | 说明 |
 |---|---|---|
-| import / re-export 语句 | **76** | 债务本体，21 个文件 |
+| import / re-export 语句 | **76** | 债务本体，文件数以其扫描输出为准 |
 | `fork` 目标路径 | **1** | `host/state.mjs:160`，静态 import 扫描看不见的第二类绕开 |
 | 注释提及 | 6 | `host/parity.mjs:11`、`host/routes.mjs:35`、`host/session.mjs:1054,1139`、`tools/cli.mjs:14`、`tools/tasks.mjs:141`，不计债务 |
 
 76 条语句按被 import 的入口文件分：**state 33 / dispatch 14 / backend 11 / fs 10 / records 8**。
-21 个文件的分布（降序）：
+各文件的分布（降序，文件数以其扫描输出为准）：
 
 | 文件 | 语句 | 入口分布 | 主要能力 |
 |---|---|---|---|
@@ -213,7 +213,7 @@
 
 | 断言 | 复算命令 | 本机结果 |
 |---|---|---|
-| 分母 76 处 / 21 文件 | `ops_grep({path:'packages/dsh-plugin', pattern:'core/'})` 后按「注释 / fork / import」分类 | 83 行 = 76 + 1 + 6；21 个文件有 import |
+| 分母 76 处 / 文件数以其扫描输出为准 | `ops_grep({path:'packages/dsh-plugin', pattern:'core/'})` 后按「注释 / fork / import」分类 | 83 行 = 76 + 1 + 6；有 import 的文件数以该复算输出为准 |
 | 第二类绕开 | 同上，`pattern:'fork\(|execFile|spawn|import\('` 过滤指向 `core/lib`/`core/entry` | 仅 `host/state.mjs:160` |
 | CLI 命令面 | `node --input-type=module -e "import('./packages/cli/lib/cli/contract.mjs').then(m=>console.log(m.commandKeys()))"` | 108 个命令键；SPEC 与之一一对应（契约测试 `test/cli-json-contract.test.mjs:214-233` 守「无漏登记 / 无幽灵形状」） |
 | 形状稳定性 | `contract.mjs:1195 DATA_SHAPES`；`state` 顶层 `open:true`（`:1224-1227`） | 大多数命令是闭合形状，字段增删会被契约测试抓；但 `state`、`exp.productize`（`:1336`）、`check.*` 的 `observed`（`:1288,1307`）都标了 `open:true`，**这些面的字段漂移不会被抓**，迁移后要补字段回归 |

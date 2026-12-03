@@ -86,10 +86,6 @@ jobs:
         run: node scripts/doc-counts.mjs
         # 红在这里 = README 声明的用例数/文件数与 test/ 实测不符。
         # 本地修复：node scripts/doc-counts.mjs --fix（**不要手抄数字**）
-      - name: dedup (ratchet)
-        run: node scripts/dup-scan.mjs check
-        # 红在这里 = 六类重复计数超过 docs/dup-baseline.json 的基线（code/symbol/fact/entry/config）。
-        # 本地复现：node scripts/dup-scan.mjs check；确需上调基线：--write-baseline --force --reason "..."
 
       # 只用语法检查，不执行任何模块：packages/cli/bin/flow.mjs 顶层会跑 main()，import 它会真的调 CLI。
       # 文件用 find 自动发现（不硬编码清单），新增模块不会静默漏检。
@@ -144,3 +140,9 @@ jobs:
           done
           exit "$failed"
         # 红在这里 = 六套自测之一失败，::error file= 直接指向出问题的 .mjs。
+
+      # 去重棘轮（T-20261203134401）：放在最后，前面任何一步红了都不必再花时间扫重复。
+      - name: dedup (ratchet)
+        run: node scripts/dup-scan.mjs check
+        # 红在这里 = 六类重复计数超过 docs/dup-baseline.json 的基线（code/symbol/fact/entry/config）。
+        # 本地复现：node scripts/dup-scan.mjs check；确需上调基线：--write-baseline --force --reason "..."
