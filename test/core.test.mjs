@@ -11,6 +11,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { expectFlowError } from './helpers/flow-error.mjs'
+
 import {
   FlowError,
   DECISION_GC_DAYS,
@@ -192,15 +194,6 @@ function deadPid() {
 
 /** 与 core 的 hostTag() 一致：hostname|platform（区分 WSL/Windows PID namespace）。 */
 const HOST_TAG = `${os.hostname()}|${process.platform}`
-
-function expectFlowError(fn, code, pattern) {
-  assert.throws(fn, (error) => {
-    assert.ok(error instanceof FlowError, `expected FlowError, got ${error?.name}: ${error?.message}`)
-    assert.equal(error.code, code)
-    if (pattern !== undefined) assert.match(error.message, pattern)
-    return true
-  })
-}
 
 function git(root, args) {
   const result = spawnSync('git', ['-C', root, ...args], { encoding: 'utf8' })

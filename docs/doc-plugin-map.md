@@ -13,7 +13,7 @@
 |---|---|---|---|---|---|
 | 1 | `docs/modes.md`（旧全文） | 三种运行模式 off/single/multi，读 `runtime.mode`，`resolveMode(contract)` | `packages/core/lib/modes/index.mjs` 已落地（a826709）：MODES/resolvePluginMode/setPluginMode/applyInitMode；旧值为只读别名 | 文档过时 | 已按实现重写（判定/capabilities/三模面/别名/回退） |
 | 2 | `docs/agent-context.md:44-55` | 运行模式 off/single/multi，用 `flow config set runtime.mode` 切换 | 旧三态 = 只读别名（source=legacy）；新真源 `resolvePluginMode` | 文档过时 | 改为三模 + 别名映射，指向 §modes |
-| 3 | `docs/agent-context.md:65` | precommit 固定步数并列出步骤（旧文写死数字） | `gate show precommit --json` = 12 步，含 `card-format (warn)` 与 `docs-sync (warn)` | 文档过时 | 已改为「以 gate show 为准（当前 12 步）」并补两步 |
+| 3 | `docs/agent-context.md:65` | precommit 固定步数并列出步骤（旧文写死数字） | `gate show precommit --json` 的输出为准（含 `card-format (warn)` 与 `docs-sync (warn)`） | 文档过时 | 已改为「以 gate show precommit --json 输出为准」并补两步 |
 | 4 | `docs/cli-contract.md:339` | 「当前 99 条」命令 | `commandKeys().length` = 99（会随三模/新命令变化） | 文档过时（硬编码） | 改为「以 commandKeys() 输出为准」+ 命令 |
 | 5 | `README.md:291` | 用例数声明 | 由 `node scripts/doc-counts.mjs` 校验（勿手写，漂移用 `--fix`） | 一致（自动同步例外） | 保留声明行，只经脚本同步 |
 | 6 | `README.md:293` | selftest「6 工具、3 技能」 | 工具/技能数量以注册面输出为准（复跑命令见开头） | 文档过时（硬编码） | 去掉数字，改为「工具/技能注册检查」 |
@@ -32,7 +32,7 @@
 | 19 | `docs/simple-mode.md:21-31` | 工具 `flow_new/flow_done/flow_list`、返回形状、`confirm:true`、固定测试 | `packages/core/lib/tools/simple.mjs` 与描述一致（P0-1 后无 testCmd/forceUnlock） | 一致 | 不改 |
 | 20 | `docs/worktree.md` 全文 | worktree new/list/merge/remove/gc/config 与「台账留主树」 | `commandKeys()` 含 worktree.*；实现一致 | 一致 | 未逐行改（抽查一致） |
 | 21 | `docs/cli-contract.md` 信封/退出码 | 0/1/2/3/4 与 data 形状 | `packages/cli/lib/cli/contract.mjs` DATA_SHAPES 为真源 | 一致 | 不改（形状表由 contract 维护） |
-| 22 | `docs/agent-context.md:65` 之外的门禁描述（verify 5 步） | `verify` 5 步 | `gate show verify --json` = 5 步 | 一致 | 不改 |
+| 22 | `docs/agent-context.md:65` 之外的门禁描述 | `verify` 的步骤清单 | `gate show verify --json` 的输出为准 | 一致 | 不改 |
 | 23 | `README.md:27-31` 初始化 | `flow init` 建 `.agents/` | 一致（`flow init` 可用） | 一致 | 不改 |
 | 24 | `docs/decision-log.md` | decision ask/answer/update/gate/gc | `commandKeys()` 含 decision.*；契约形状在 cli-contract | 一致 | 未改动（抽查一致） |
 | 25 | `docs/project-description.md:795/799/885` | 「九阶段」状态机 | `STAGE_IDS` 10 个 | 文档过时 | **不手改**：该文件是描述台账生成物，走 `flow desc` 流程更新（另卡） |

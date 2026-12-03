@@ -15,6 +15,9 @@ import path from 'node:path'
 import { PassThrough } from 'node:stream'
 import { fileURLToPath } from 'node:url'
 
+import { expectFlowError } from './helpers/flow-error.mjs'
+import { readLibSource } from './helpers/lib-source.mjs'
+
 import {
   FlowError,
   endHeartbeat,
@@ -43,23 +46,6 @@ const LIB_DIR = path.join(REPO_ROOT, 'packages', 'core', 'lib')
  * `core.mjs` 还是搬到某个 `lib/*.mjs` 是**实现细节**；源码级断言该对"整个实现"
  * 成立。拼接顺序固定（`core.mjs` 最后）让结论不随文件系统枚举顺序漂移。
  */
-function readLibSource() {
-  // 2026-11-11 Phase 1：实现开始按域拆进 lib/<domain>/，这里必须递归读整棵树，
-  // 否则"位置无关"的断言会变成"只认顶层文件"，一拆就假绿。
-  const files = []
-  const walk = (dir) => {
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      const full = path.join(dir, entry.name)
-      if (entry.isDirectory()) walk(full)
-      else if (entry.name.endsWith('.mjs')) files.push(full)
-    }
-  }
-  walk(LIB_DIR)
-  files.sort()
-  const ordered = [...files.filter((file) => file !== path.join(LIB_DIR, 'core.mjs')), path.join(LIB_DIR, 'core.mjs')]
-  return ordered.map((file) => fs.readFileSync(file, 'utf8')).join('\n')
-}
-
 const TEMP_DIRS = []
 after(() => {
   for (const dir of TEMP_DIRS) {
@@ -84,15 +70,6 @@ function freshProject(label) {
   initProject(root, { name: label, noGates: true })
   const { contract } = loadContract(root)
   return { root, contract }
-}
-
-function expectFlowError(fn, code, pattern) {
-  assert.throws(fn, (error) => {
-    assert.ok(error instanceof FlowError, `expected FlowError, got ${error?.name}: ${error?.message}`)
-    assert.equal(error.code, code)
-    if (pattern !== undefined) assert.match(error.message, pattern)
-    return true
-  })
 }
 
 function delay(ms) {
@@ -519,7 +496,7 @@ test('心跳 session：既有安全规则不回归（空/过长/穿越/控制字
 test('契约同步：CONTRACT.md 与实现同改（保留名/ADS/结尾点空格、win32 taskkill/grace）', () => {
   const contractText = fs.readFileSync(path.join(REPO_ROOT, 'CONTRACT.md'), 'utf8')
   // task-51：读整个 `lib/**` 而不是只读 core.mjs —— 位置无关，语义不变。
-  const coreText = readLibSource()
+  const coreText = readLibSource(LIB_DIR)
   const checksText = fs.readFileSync(path.join(REPO_ROOT, 'packages', 'core', 'lib', 'checks.mjs'), 'utf8')
 
   const required = [

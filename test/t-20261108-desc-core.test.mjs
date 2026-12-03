@@ -26,6 +26,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
+import { expectFlowError } from './helpers/flow-error.mjs'
+
 import {
   DESCRIPTION_ENFORCE_MODES,
   DESCRIPTION_SCHEMA,
@@ -183,15 +185,6 @@ function snapshotTree(dir) {
   }
   walk(dir, '')
   return out
-}
-
-function expectFlowError(fn, code, pattern) {
-  assert.throws(fn, (error) => {
-    assert.ok(error instanceof FlowError, `应抛 FlowError，实际 ${error?.name}: ${error?.message}`)
-    assert.equal(error.code, code, `错误码应为 ${code}，实际 ${error.code}：${error.message}`)
-    if (pattern !== undefined) assert.match(error.message, pattern)
-    return true
-  })
 }
 
 /** 给每条记录补文件 + 模块语义（check 全绿的前置）。 */

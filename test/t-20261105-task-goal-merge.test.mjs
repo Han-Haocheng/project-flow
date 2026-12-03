@@ -16,6 +16,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { expectFlowError } from './helpers/flow-error.mjs'
+
 import {
   FlowError,
   addTask,
@@ -83,15 +85,6 @@ function expectInvalid(fn, pattern) {
     fn,
     (error) => error instanceof FlowError && error.code === 'invalid' && pattern.test(error.message),
   )
-}
-
-function expectFlowError(fn, code, pattern) {
-  assert.throws(fn, (error) => {
-    assert.ok(error instanceof FlowError, `expected FlowError, got ${error?.name}: ${error?.message}`)
-    assert.equal(error.code, code)
-    if (pattern !== undefined) assert.match(error.message, pattern)
-    return true
-  })
 }
 
 /** Legacy record: written straight to disk (pre-② shape: has `goal`, may lack `type`). */

@@ -14,6 +14,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { readSkillFrontmatter } from './helpers/skill-frontmatter.mjs'
+
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const REPO = path.resolve(HERE, '..')
 const FLAT_SKILLS = ['project-flow-init', 'project-flow-usage']
@@ -26,29 +28,6 @@ const FLAT_SKILLS = ['project-flow-init', 'project-flow-usage']
  * 形状敏感：只认顶层 `description` 与 `metadata:` 块里的 `when-to-use`（连字符，不是
  * `whenToUse`），且只支持单行 `key: value` 标量。
  */
-function readSkillFrontmatter(content) {
-  const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n/.exec(content)
-  if (match === null) return { description: '', whenToUse: '' }
-  const seen = {}
-  let block = ''
-  for (const line of match[1].split(/\r?\n/)) {
-    if (line.trim().length === 0) continue
-    const pair = /^([A-Za-z0-9_-]+):[ \t]*(.*)$/.exec(line.trim())
-    if (pair === null) continue
-    if (/^[ \t]/.test(line)) {
-      if (block === 'metadata') seen[`metadata.${pair[1]}`] = pair[2].trim()
-    } else {
-      block = pair[1]
-      seen[block] = pair[2].trim()
-    }
-  }
-  const unquote = (value) => (typeof value === 'string' ? value.replace(/^["']|["']$/g, '').trim() : '')
-  return {
-    description: unquote(seen.description),
-    whenToUse: unquote(seen['metadata.when-to-use']),
-  }
-}
-
 const readSkill = (name) => fs.readFileSync(path.join(REPO, 'skills', `${name}.md`), 'utf8')
 
 test('平铺技能 A1：两个 md 都有 frontmatter，且解析出 description + metadata.when-to-use', () => {

@@ -140,3 +140,9 @@ jobs:
           done
           exit "$failed"
         # 红在这里 = 六套自测之一失败，::error file= 直接指向出问题的 .mjs。
+
+      # 去重棘轮（T-20261203134401）：放在最后，前面任何一步红了都不必再花时间扫重复。
+      - name: dedup (ratchet)
+        run: node scripts/dup-scan.mjs check
+        # 红在这里 = 六类重复计数超过 docs/dup-baseline.json 的基线（code/symbol/fact/entry/config）。
+        # 本地复现：node scripts/dup-scan.mjs check；确需上调基线：--write-baseline --force --reason "..."

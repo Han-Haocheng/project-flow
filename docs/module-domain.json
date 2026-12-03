@@ -339,18 +339,24 @@
         "test/t-20261121-module-suggest.test.mjs",
         "scripts/commit-scope.mjs",
         "scripts/doc-counts.mjs",
+        "scripts/dup-scan.mjs",
+        "test/helpers/flow-error.mjs",
+        "test/helpers/lib-source.mjs",
+        "test/helpers/skill-frontmatter.mjs",
+        "test/helpers/wait-for.mjs",
         "scripts/worktree-new.mjs",
         "scripts/worktree-merge.mjs",
         "scripts/migrate-card-fields.mjs",
         "scripts/migrate-paths.mjs",
         "test/t-20261114-worktree.test.mjs",
         "test/t-20261115102534-02-resume-scan.test.mjs",
-        "test/t-20261121-doc-counts-root.test.mjs"
+        "test/t-20261121-doc-counts-root.test.mjs",
+        "test/t-20261203134401-dup.test.mjs"
       ],
       "shared": [],
       "sections": {},
       "tests": [],
-      "semantics": "治理工具链：模块/文档计数、提交范围、worktree 与字段迁移脚本。"
+      "semantics": "治理工具链：模块/文档/重复扫描、提交范围、worktree 与字段迁移脚本，以及测试共用 helper。"
     },
     "store": {
       "title": "存储基础（契约骨架 / 锁 / 原子写 / 路径 / 进程）",

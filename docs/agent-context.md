@@ -135,9 +135,9 @@ lead 会话必须按固定节奏巡检工程状态，不允许长期不看。
 
 | 门禁 | 阶段 | 用途 |
 |---|---|---|
-| `precommit` | commit | 提交前检查；步骤以 `flow gate show precommit --json` 为准（当前 12 步，含 `card-format (warn)` 与 `docs-sync (warn)`） |
+| `precommit` | commit | 提交前检查；步骤以 `flow gate show precommit --json` 的输出为准（含 `card-format (warn)` 与 `docs-sync (warn)`） |
 | `tests` | commit | 单测：`node --test test/`（等价于 precommit 的 tests 步） |
-| `verify` | manual | 全流程验证 5 步：tests / description / module-domain / doc-counts / e2e-pipeline |
+| `verify` | manual | 全流程验证：tests / description / module-domain / doc-counts / e2e-pipeline（步骤以 `flow gate show verify --json` 的输出为准） |
 | `session-open` | manual | 会话心跳检查 |
 
 - 提交前：`node packages/cli/bin/flow.mjs gate run precommit` 必须全绿；中心在合并前后各复跑一次 `verify`。

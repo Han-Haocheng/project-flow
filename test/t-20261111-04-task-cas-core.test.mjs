@@ -21,6 +21,9 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { expectFlowError } from './helpers/flow-error.mjs'
+import { waitFor } from './helpers/wait-for.mjs'
+
 import {
   FlowError,
   addTask,
@@ -75,13 +78,6 @@ function captureFlowError(fn) {
     return error
   }
   assert.fail('expected a FlowError, but the call returned normally')
-}
-
-function expectFlowError(fn, code, pattern) {
-  const error = captureFlowError(fn)
-  assert.equal(error.code, code, `expected code ${code}, got ${error.code}: ${error.message}`)
-  if (pattern !== undefined) assert.match(error.message, pattern)
-  return error
 }
 
 // ------------------------------------------------------ ① revision 语义
@@ -320,15 +316,6 @@ try {
   )
 }
 `
-
-function waitFor(check, label, timeoutMs = 15_000) {
-  const deadline = Date.now() + timeoutMs
-  const sleeper = new Int32Array(new SharedArrayBuffer(4))
-  while (!check()) {
-    if (Date.now() > deadline) assert.fail(label)
-    Atomics.wait(sleeper, 0, 0, 5)
-  }
-}
 
 function collect(proc) {
   return new Promise((resolve) => {

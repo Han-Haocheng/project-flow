@@ -12,6 +12,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { expectFlowError } from './helpers/flow-error.mjs'
+
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const BIN = path.resolve(HERE, '..', 'packages', 'cli', 'bin', 'flow.mjs')
 
@@ -52,18 +54,6 @@ function freshProject(label) {
   initProject(root, { name: label, noGates: true })
   const { contract } = loadContract(root)
   return { root, contract }
-}
-
-function expectFlowError(fn, code) {
-  let caught = null
-  try {
-    fn()
-  } catch (error) {
-    caught = error
-  }
-  assert.ok(caught !== null, '应当抛错')
-  assert.equal(caught.code, code, `期望 FlowError(${code})，实际 ${caught.code}: ${caught.message}`)
-  return caught
 }
 
 test('默认分类：kind=behavior、挂功能层、failFast=false，步骤继承门禁分类', () => {
